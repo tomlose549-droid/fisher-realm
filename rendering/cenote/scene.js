@@ -1,0 +1,10 @@
+import * as THREE from '../../vendor/three.module.js';
+import {createRealistic as createShared} from '../scene.js';
+import {MAP,PROFILES} from './config.js';
+import {createBed,createGeology} from './geology.js';
+import {createWater} from './water.js';
+const visual={MAP,PROFILES,CHAIRS:[],manifest:'map-assets/sac-actun/manifest.json',terrain:createBed,props:createGeology,
+ vegetation:async()=>({root:new THREE.Group(),diagnostics:{batches:0,treeCount:0,collisionObjects:0}}),water:createWater,
+ lighting:{environment:.48,exposure:1,sun:[6,55,-20],target:[6,0,-20],intensity:3.1,hemisphere:['#bdd7dc','#40443b',.45]},fog:['#203d42',48,150],shadowInterval:.4,
+ diagnostics:(profile,root)=>({...root.children.find(o=>o.userData.caveDiagnostics)?.userData.caveDiagnostics,waterMeshCount:1,reflectionTargetCount:1,reflectionSize:profile.reflection,decorationColliders:0,giantTree:false,solidRoofThickness:3.1,scannedRockModels:2,paperCards:0,landmarks:['limestone-vault','clustered-flowstone','cenote-opening','left-rock-bank','submerged-wood','lantern']})};
+export const createRealistic=options=>createShared({...options,visual});

@@ -35,6 +35,7 @@ export function createFishing({scene,camera,player,mapContext,ownerState={fishNa
   for(const e of round.drainEvents()){
    if(e.type==='hooked'){sounds.play('hooked');pointerX=null;lastTrailAt=-Infinity;waves.pulse('hook',surface(),e.at,hookScale(session.profile.name));onHook();toast('已提竿 · 移动鼠标转竿，按住左键收线');}
    if(e.type==='missed')toast('竿'+(e.slot+1)+'错过咬钩 · 可补抛，补抛消耗1个亮片');
+   if(e.type==='shore-hit')toast('鱼撞岸 · 线韧性 -'+e.amount);
    if(e.type==='failed'){if(e.reason==='line-broken')sounds.play('broken');const messages={'line-broken':'鱼线断了',escaped:'鱼跑出50米',landed:'鱼跑到了10米外陆地','net-timeout':'未及时抄鱼，鱼逃走了','net-escaped':'未及时确认，鱼从网中逃走了'};if(e.reason!=='interrupted')toast((messages[e.reason]||'钓鱼失败')+' · 空格重新抛竿');onReady(session.castYaw);}
    if(e.type==='net-ready'){leftHeld=false;lastNetWave=-Infinity;waves.pulse('catch',surface(),e.at);toast('换上抄网 · 10秒内点击水波气泡处');}
    if(e.type==='scoop')props.updateNet.startedAt=e.at;

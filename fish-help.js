@@ -1,5 +1,6 @@
 import {FISH_DATA,DEFAULT_CATCH_COLOR} from './fish-data.js';
 import {getMapEncounterTable} from './map-registry.js';
+import {FISHING} from './fishing-rules.js';
 
 const colors={'#d3d3d3':'浅灰色','#808080':'灰色','#008000':'绿色','#90ee90':'浅绿色','#ffffff':'白色','#0000ff':'蓝色','#4c9fff':'蓝色','#301934':'深紫色','#40e0d0':'青绿色','#4b0082':'紫罗兰色','#00008b':'靛蓝色','#ffc0cb':'粉色','#ffff00':'黄色','#ffa500':'橙色','#ff0000':'红色','#8b0000':'深红色'};
 const colorText=value=>colors[value.toLowerCase()]??value;
@@ -35,4 +36,8 @@ export function renderFishHelp(doc=document,entries=FISH_DATA,encounters=getMapE
     return card;
   });
   doc.querySelector('#help-fish-profiles').replaceChildren(...cards);
+  // Cached entries predate this slot but keep the resource paragraph directly
+  // after the generated profiles. Update that paragraph too, without a reload.
+  const rules=doc.querySelector('#help-resource-rules')??doc.querySelector('#help-fish-profiles').nextElementSibling;
+  if(rules?.tagName==='P'){rules.id='help-resource-rules';rules.textContent=`通常鱼耐力为零后永久休息；具有特殊属性的鱼以鱼种说明为准。鱼挣扎且收线时扣线韧性并削减鱼耐力；离玩家大于${FISHING.landGraceDistance}米撞岸还会独立扣${FISHING.shoreHitDamage}点线韧性，立即正常换边，保留当前段剩余时间，不跳段、不插入停顿。同一次持续顶岸只扣一次，重新回到水中后再次撞岸才会再次扣除。松开左键或鱼休息时可等待线韧性恢复。线韧性为零或鱼超过${FISHING.maxDistance}米仍会失败。`;}
 }

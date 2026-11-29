@@ -47,9 +47,9 @@ test('exactly 50 m is permitted; exceeding 50 m fails between render frames',()=
   const fish={...TILAPIA,speed:1,struggle:{...TILAPIA.struggle,minAngle:90,maxAngle:90,firstDuration:100,secondDuration:100}},f=fight({fish});
   f.advance(33);close(f.distance,50);assert.equal(f.state,'fighting');f.advance(33.001);assert.equal(f.state,'idle');assert.equal(f.outcome,'escaped');close(f.failure.distance,50,1e-6);
 });
-test('land outside 10 m fails; land within 10 m permits the normal catch',()=>{
+test('land outside 10 m stops and damages the line once; land within 10 m permits the normal catch',()=>{
   const fish={...TILAPIA,stamina:0};
-  const far=fight({fish,isWater:(x,z)=>Math.hypot(x,z)>15});far.setReeling(true,6);far.advance(10);assert.equal(far.outcome,'landed');close(far.failure.distance,15,1e-5);
+  const far=fight({fish,isWater:(x,z)=>Math.hypot(x,z)>15});far.setReeling(true,6);far.advance(10);assert.equal(far.state,'fighting');assert.equal(far.failure,null);close(far.distance,15,1e-5);assert.equal(far.drainEvents().filter(e=>e.type==='shore-hit').length,1);
   const near=fight({fish,isWater:(x,z)=>Math.hypot(x,z)>10});near.setReeling(true,6);near.advance(11);assert.equal(near.outcome,'caught');assert.equal(near.catches,1);
 });
 test('one long update agrees with small frames for phase, ticks and movement',()=>{

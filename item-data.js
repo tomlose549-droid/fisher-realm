@@ -41,6 +41,8 @@ export function quantityFields(raw){
   if(!Number.isSafeInteger(quantity)||quantity<1||quantity>limit)throw Error('道具数量异常，已停止加载以保护存档，请保留浏览器数据并联系维护者。');
   return {...wearFields(raw),...(limit>1?{quantity}:{})};
 }
+// Applied to the selected lure name, including future products; never to image filenames.
+export const baitWaitReduction=name=>typeof name==='string'&&name.includes('假饵')?2:0;
 export function bestLure(items){
   return items.reduce((best,item)=>{
     if(item.x===null||!isShopName(item.name)||SHOP_BY_NAME[item.name].kind!=='lure'||quantityOf(item)<1)return best;

@@ -1,6 +1,6 @@
 import {tackleFor} from './equipment-rules.js';
 import {loadInventoryImage,inventoryImageSources} from './inventory-images.js';
-import {ITEMS,quantityOf,itemUnitSalePrice,stackLimit} from './item-data.js';
+import {ITEMS,quantityOf,itemUnitSalePrice,stackLimit,baitWaitReduction} from './item-data.js';
 
 export function createFishCard(item,{selected=false,positioned=true,canRetry=()=>true}={}){
   const meta=ITEMS[item.name],button=document.createElement('button');
@@ -9,14 +9,15 @@ export function createFishCard(item,{selected=false,positioned=true,canRetry=()=
   button.style.setProperty('--fish-color',meta.color);
   button.style.setProperty('--fish-label-color',['#008000','#0000ff','#301934','#4b0082','#00008b','#ff0000','#8b0000'].includes(meta.color)?'#ffffff':'#294137');
   const count=quantityOf(item),wear=tackleFor(item.name)?.maxWear,title=`${item.name} · 高${meta.h}格 × 宽${meta.w}格 · 售价 ${itemUnitSalePrice(item)} 金币 / 个`+(stackLimit(item.name)>1?` · 数量 ${count} / 100 · 整堆售价 ${count*itemUnitSalePrice(item)} 金币`:'')+(wear?` · 物品耐久 ${item.lineWear??wear} / ${wear}`:'');
-  button.title=title;button.setAttribute('aria-label',title);
+  const faster=meta.kind==='lure'?baitWaitReduction(item.name):0,description=title+(faster?` · 咬钩等待缩短${faster}秒`:'');
+  button.title=description;button.setAttribute('aria-label',description);
   if(positioned){button.style.gridColumn=`${item.x+1} / span ${meta.w}`;button.style.gridRow=`${item.y+1} / span ${meta.h}`;}
   let cleanup=()=>{};
   if(meta.image){
     const img=document.createElement('img');img.alt=item.name;img.draggable=false;img.decoding='async';button.append(img);
     cleanup=loadInventoryImage(img,inventoryImageSources(meta.image),state=>{
       button.dataset.imageState=state;button.setAttribute('aria-busy',String(state==='loading'));
-      button.title=title+(state==='error'?' · 图片加载失败，点击重试':'');button.setAttribute('aria-label',button.title);
+      button.title=description+(state==='error'?' · 图片加载失败，点击重试':'');button.setAttribute('aria-label',button.title);
     });
     button.addEventListener('click',event=>{if(button.dataset.imageState!=='error'||!canRetry())return;event.preventDefault();event.stopPropagation();cleanup.retry();});
   }else button.classList.add('inventory-fish-no-image');

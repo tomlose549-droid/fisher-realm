@@ -1,5 +1,6 @@
 import {FishingSession,FISHING} from './fishing-rules.js';
 import {FISH_DATA,FISH_CATALOG,FISH_QUALITIES} from './fish-data.js';
+import {baitWaitReduction} from './item-data.js';
 
 export const MULTI_ROD=Object.freeze({maxRods:3,minWait:15,maxWait:60,hookWindow:3.7,guaranteeLimit:24,guaranteeMin:20,guaranteeMax:24,netWindow:10,scoopDuration:.7,netStruggleDuration:2.6,netStruggleChance:.4});
 const unit=random=>Math.max(0,Math.min(1,random()));
@@ -26,14 +27,15 @@ export class ThreeRodSession{
   const prepared=this.prepareCast({forced:this.owner.remaining>0,deferWear:true,reuse});if(!prepared?.ok)return prepared??{ok:false};
   const empty=this.rods.length===0,slot=[0,1,2].find(i=>!this.rods.some(r=>r.slot===i)),s=this.createSession();
   s.cast(now,yaw,{encounters:prepared.encounters??this.encounters,equipment:prepared.equipment});
-  const rod={id:++this.sequence,slot,session:s,lure:prepared.lure??null,prepared};this.rods.push(rod);this.session=s;this.nextCastAt=now+FISHING.flight;
+  const waitReduction=baitWaitReduction(prepared.lure);s.biteAt-=waitReduction;s.hookDeadline=s.biteAt+MULTI_ROD.hookWindow;
+  const rod={id:++this.sequence,slot,session:s,lure:prepared.lure??null,waitReduction,prepared};this.rods.push(rod);this.session=s;this.nextCastAt=now+FISHING.flight;
   if(empty){this.batch=prepared;this.freeCasts=2;}else if(free)this.freeCasts--;
   this.collect(rod);this.ensureEarlyBite(now);this.advance(now);return {ok:true,id:rod.id,slot};
  }
  ensureEarlyBite(now){
-  if(this.rods.length!==3||!this.rods.every(r=>['casting','waiting'].includes(r.session.state)&&r.session.biteAt-r.session.castAt>24))return;
-  const rod=this.rods[Math.min(2,Math.floor(unit(this.random)*3))],delay=20+unit(this.random)*4;
-  rod.session.biteAt=Math.max(now,rod.session.castAt+delay);rod.session.hookDeadline=rod.session.biteAt+3.7;this.emit('guaranteed',now,{rodId:rod.id,delay});
+  if(this.rods.length!==3||!this.rods.every(r=>['casting','waiting'].includes(r.session.state)&&r.session.biteAt-r.session.castAt>MULTI_ROD.guaranteeLimit-r.waitReduction+1e-9))return;
+  const rod=this.rods[Math.min(2,Math.floor(unit(this.random)*3))],delay=MULTI_ROD.guaranteeMin+unit(this.random)*(MULTI_ROD.guaranteeMax-MULTI_ROD.guaranteeMin)-rod.waitReduction;
+  rod.session.biteAt=Math.max(now,rod.session.castAt+delay);rod.session.hookDeadline=rod.session.biteAt+MULTI_ROD.hookWindow;this.emit('guaranteed',now,{rodId:rod.id,delay});
  }
  collect(rod){for(const event of rod.session.drainEvents()){
   if(event.type==='missed'){this.rods=this.rods.filter(r=>r!==rod);this.batch=null;this.freeCasts=0;}

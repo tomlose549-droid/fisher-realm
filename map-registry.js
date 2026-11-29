@@ -15,7 +15,7 @@ const definitions=Object.freeze({[DEFAULT_MAP_ID]:Object.freeze({config:SUMMER_P
     isWater:isSummerPondWater,encounters:SUMMER_POND_ENCOUNTERS,load:()=>import('./pond-scene.js'),loadRealistic:()=>import('./rendering/scene.js')}),
   [AMAZON_CONFLUENCE.id]:Object.freeze({config:AMAZON_CONFLUENCE,isWater:isAmazonWater,encounters:AMAZON_CONFLUENCE_ENCOUNTERS,load:()=>import('./amazon-scene.js'),loadRealistic:()=>import('./rendering/amazon/scene.js'),renderDpr:{low:1.4,medium:1,high:1.1}}),
   [AMAZON_FLOODED_FOREST.id]:Object.freeze({config:AMAZON_FLOODED_FOREST,isWater:isFloodedForestWater,encounters:FLOODED_FOREST_ENCOUNTERS,load:()=>import('./flooded-forest-scene.js')}),
-  [SAC_ACTUN.id]:Object.freeze({config:SAC_ACTUN,isWater:isSacActunWater,encounters:SAC_ACTUN_ENCOUNTERS,load:()=>import('./cenote-scene.js')})});
+  [SAC_ACTUN.id]:Object.freeze({config:SAC_ACTUN,isWater:isSacActunWater,encounters:SAC_ACTUN_ENCOUNTERS,load:()=>import('./cenote-scene.js'),loadRealistic:()=>import('./rendering/cenote/scene.js'),renderDpr:{low:1.4,medium:1,high:1.05}})});
 export function getMapDefinition(id=DEFAULT_MAP_ID){
   if(!Object.hasOwn(definitions,id))throw new RangeError('Unknown map: '+id);
   return definitions[id];

@@ -79,3 +79,5 @@
 - 电脑版撞岸规则（0.79.0）：沿用每图isWater及严格大于10米判定，不新增景物碰撞。碰岸不直接失败，固定扣15战斗线韧性（非物品耐久/百分比，不受鱼扣韧倍率放大），挣扎鱼立即正常换边并重抽角度/转向特殊效果；保留phaseIndex/phaseEndsAt，不跳段、不重计时、不插停顿，休息/耗尽不因此重新挣扎。钳位最后水点，同一持续顶岸只扣一次，返回水中才重新启用下一次碰撞；碰撞零时刻也必须保证仿真推进。扣至0按line-broken正常单次结算，50米失败及10米内收竿宽限保留；帮助同源动态更新，包括旧HTML。tests/shore-collision.test.js及tests/browser/shore-collision.cjs覆盖，手机版不自动同步。
 
 - 0.80.0电脑版河道交汇区低档保留原场景，中高档使用rendering/amazon视觉适配器并复用共享rendering/scene.js生命周期；其余两图仍经典显示，手机版不自动同步。岸线地形在原riverBank/水域端点处经过原水位，植物落在显示地形上，保留浮叶，无景物碰撞。每图可声明独立素材清单并引用共用压缩文件，不重复打包。参考docs/realistic-amazon.md及REALISTIC_MAP_ID=amazon-confluence的浏览器测试。
+
+- 0.81.0电脑版sac-actun中高档改用rendering/cenote适配器：连续岩壁/厚度3.1米洞顶、非线性成簇钙华与压缩扫描岩块，去掉中央巨树；低档保留经典回退。原maps/sac-actun.js的水域、左岸与钓位不可因视觉造型改变；沉木/岩块/根系无碰撞。只加载当前图素材，复用共享渲染生命周期，画质切换保留三竿/拉鱼/抄网和存档，失败可重试且不重复收费。素材及真实性边界见docs/realistic-cave.md与map-assets/sac-actun/SOURCES.md；森林样板及手机版未包含。

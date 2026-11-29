@@ -39,5 +39,5 @@ export function renderFishHelp(doc=document,entries=FISH_DATA,encounters=getMapE
   // Cached entries predate this slot but keep the resource paragraph directly
   // after the generated profiles. Update that paragraph too, without a reload.
   const rules=doc.querySelector('#help-resource-rules')??doc.querySelector('#help-fish-profiles').nextElementSibling;
-  if(rules?.tagName==='P'){rules.id='help-resource-rules';rules.textContent=`通常鱼耐力为零后永久休息；具有特殊属性的鱼以鱼种说明为准。鱼挣扎且收线时扣线韧性并削减鱼耐力；离玩家大于${FISHING.landGraceDistance}米撞岸还会独立扣${FISHING.shoreHitDamage}点线韧性，立即正常换边，保留当前段剩余时间，不跳段、不插入停顿。同一次持续顶岸只扣一次，重新回到水中后再次撞岸才会再次扣除。松开左键或鱼休息时可等待线韧性恢复。线韧性为零或鱼超过${FISHING.maxDistance}米仍会失败。`;}
+  if(rules?.tagName==='P'){rules.id='help-resource-rules';rules.textContent=`通常鱼耐力为零后永久休息；具有特殊属性的鱼以鱼种说明为准。鱼挣扎且收线时扣线韧性并削减鱼耐力；离玩家大于${FISHING.landGraceDistance}米撞岸还会独立扣${FISHING.shoreHitDamage}点线韧性，立即正常换边，保留当前段剩余时间，不跳段、不插入停顿。转向后仍持续撞岸时，每${FISHING.shoreHitInterval}秒可再次扣除并换边；每次撞岸后的${FISHING.shoreStaminaGrace}秒内收线不削减鱼耐力，再次撞岸会重新计时。松开左键或鱼休息时可等待线韧性恢复。线韧性为零或鱼超过${FISHING.maxDistance}米仍会失败。`;}
 }

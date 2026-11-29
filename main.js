@@ -19,7 +19,7 @@ import {createInventory} from './inventory.js';
 import * as THREE from './vendor/three.module.js';
 import {createMapRuntime} from './map-runtime.js';
 import {createMapSession} from './map-session.js';
-import {getMapContext,DEFAULT_MAP_ID} from './map-registry.js';
+import {getMapContext,getMapDefinition,DEFAULT_MAP_ID} from './map-registry.js';
 import {createIdleRod} from './idle-rod.js';
 import {createOwnerPanel} from './owner-panel.js';
 import { createFishing } from './fishing.js';
@@ -36,7 +36,7 @@ const canvas=document.querySelector('#scene');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
 let adaptiveScale=1,renderBusy=false,renderOperation=0,initialPreparation=null,renderSettledAt=0;
 const renderMetrics=new Metrics(renderer),autoQuality=new AutoQuality();renderer.info.autoReset=false;
-function applyResolution(){const tier=renderSettings.value.quality,limit=map?.context.id==='summer-pond'?({low:1.4,medium:1,high:1.35}[tier]):tier==='medium'?1:1.4;renderer.setPixelRatio(Math.min(devicePixelRatio,limit)*adaptiveScale);renderer.setSize(innerWidth,innerHeight);map?.resize();sceneDirty=true;}
+function applyResolution(){const tier=renderSettings.value.quality,limit=getMapDefinition(map?.context.id).renderDpr?.[tier]??(map?.context.id==='summer-pond'?({low:1.4,medium:1,high:1.35}[tier]):tier==='medium'?1:1.4);renderer.setPixelRatio(Math.min(devicePixelRatio,limit)*adaptiveScale);renderer.setSize(innerWidth,innerHeight);map?.resize();sceneDirty=true;}
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.4));renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
@@ -136,11 +136,11 @@ document.querySelector('#reset').addEventListener('click',()=>{reset();setSettin
 const qualityNames={low:'低',medium:'中',high:'高'};
 function syncRenderControls(){document.querySelector('#quality span').textContent='画质 · '+qualityNames[renderSettings.value.quality];document.querySelector('#auto-render').checked=renderSettings.value.automatic;document.querySelector('#show-performance').checked=renderSettings.value.showStats;document.querySelector('#performance-panel').hidden=!renderSettings.value.showStats;}
 function loadingView(open){document.querySelector('#render-loading').hidden=!open;canvas.setAttribute('aria-busy',String(open));}
-function renderProgress(kind,done,total){document.querySelector('#render-progress').textContent=kind==='compile'?'正在准备湖岸光照…':'正在准备湖岸素材'+(total?'（'+done+'/'+total+'）':'…');}
+function renderProgress(kind,done,total){document.querySelector('#render-progress').textContent=kind==='compile'?'正在准备场景光照…':'正在准备场景素材'+(total?'（'+done+'/'+total+'）':'…');}
 const renderHooks={before(){rod.visible=false;fishing.hideReflection();},after(){fishing.restoreReflection();if(!mapSession.fishing)rod.visible=true;}};
 async function prepareMapView(id){renderBusy=true;loadingView(true);initialPreparation=new AbortController();try{
  try{return await createMapRuntime({scene,camera,renderer,id,quality:renderSettings.value.quality,onProgress:renderProgress,signal:initialPreparation.signal,hooks:renderHooks});}
- catch(error){if(id!=='summer-pond'||renderSettings.value.quality==='low'&&!initialPreparation.signal.aborted)throw error;renderSettings.set({quality:'low'});fine=false;syncRenderControls();toast('写实场景暂不可用，已切回当前场景');return await createMapRuntime({scene,camera,renderer,id,quality:'low',onProgress:renderProgress,hooks:renderHooks});}
+ catch(error){if(!getMapDefinition(id).loadRealistic||renderSettings.value.quality==='low'&&!initialPreparation.signal.aborted)throw error;renderSettings.set({quality:'low'});fine=false;syncRenderControls();toast('写实场景暂不可用，已切回当前场景');return await createMapRuntime({scene,camera,renderer,id,quality:'low',onProgress:renderProgress,hooks:renderHooks});}
 }finally{initialPreparation=null;renderBusy=false;loadingView(false);}}
 async function changeQuality(tier){if(!['low','medium','high'].includes(tier))throw Error('画质无效');renderSettings.set({quality:tier});fine=tier!=='low';syncRenderControls();
  if(initialPreparation){if(tier==='low')initialPreparation.abort();return;}

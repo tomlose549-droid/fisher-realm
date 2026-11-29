@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.79.0",
+  "version": "0.80.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -95,7 +95,12 @@
       "vendor/addons/objects/Reflector.js",
       "vendor/addons/utils/BufferGeometryUtils.js",
       "vendor/addons/utils/SkeletonUtils.js",
-      "vendor/addons/utils/WorkerPool.js"
+      "vendor/addons/utils/WorkerPool.js",
+      "rendering/amazon/config.js",
+      "rendering/amazon/vegetation.js",
+      "rendering/amazon/river-terrain.js",
+      "rendering/amazon/water.js",
+      "rendering/amazon/scene.js"
     ],
     "styles": [
       "style.css"

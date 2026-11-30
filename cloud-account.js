@@ -20,6 +20,9 @@ const canonical=data=>{
 /** Synchronous, atomic local journal + asynchronous cloud CAS. Never put a password in storage. */
 export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.randomUUID(),now=()=>Date.now(),schedule=setTimeout,cancel=clearTimeout}={}){
   let session=null,sessionText=null,cache=null,cacheText=null,phase='guest',error=null,expires=0,timer=null,inflight=null,initializing=null,tabId=null;
+  let networkTail=Promise.resolve(),connectionGeneration=0;
+  // Only local journal writes may overlap a request. Auth, refresh, upload and takeover serialize.
+  function serial(task){const run=networkTail.then(task,task);networkTail=run.catch(()=>{});return run;}
   const listeners=new Set();
   const key=()=>ACCOUNT_CACHE_PREFIX+session.profile.id;
   const status=()=>({phase,profile:session?clone(session.profile):null,error:error?.message??null,errorCode:error?.code??null,
@@ -58,9 +61,11 @@ export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.rando
     removeItem(name){if(!session)storage.removeItem(name);}
   };
   async function reconcile({takeover=false,replace=false}={}){
-    checkSession();const reply=await api.call('state',{token:session.token,client:tabId,takeover,...(cache&&!cache.dirty?{revision:cache.revision}:{})});
+    checkSession();const generation=connectionGeneration,base=cache?clone(cache):null,
+      reply=await api.call('state',{token:session.token,client:tabId,takeover,...(base&&!base.dirty?{revision:base.revision}:{})});
+    if(generation!==connectionGeneration)throw new CloudError('NETWORK');
     if(reply.profile&&reply.profile.id!==session.profile.id)throw new CloudError('SESSION_EXPIRED');
-    if(reply.unchanged&&cache&&!cache.dirty)reply.data=clone(cache.data);else canonical(reply.data);
+    if(reply.unchanged&&base&&!base.dirty&&reply.revision===base.revision)reply.data=base.data;else canonical(reply.data);
     if(!reply.writable)throw new CloudError('WRITER_CHANGED');
     if(cache?.dirty){
       if(same(cache.data,reply.data))persist({...cache,dirty:false,revision:reply.revision,epoch:reply.epoch,pending:null});
@@ -78,6 +83,7 @@ export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.rando
   async function upload(){
     if(!session)return true;
     try{
+      const generation=connectionGeneration;
       checkSession();if(!cache||now()>=expires||phase==='blocked')await reconcile();
       while(cache.dirty){
         // Persist the exact request before sending. A lost acknowledgement can be retried safely.
@@ -86,23 +92,22 @@ export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.rando
         const reply=await api.call('save',{token:session.token,client:tabId,...pending});
         persist({...cache,revision:reply.revision,epoch:reply.epoch,dirty:!same(cache.data,pending.data),pending:null});
         expires=now()+70000;
+        if(generation!==connectionGeneration)throw new CloudError('NETWORK');
       }
       phase='ready';error=null;emit();return true;
     }catch(cause){fail(cause);return false;}
   }
-  function flush(){cancel(timer);timer=null;if(!session)return Promise.resolve(true);if(!inflight)inflight=upload().finally(()=>{inflight=null;});return inflight;}
-  async function init(){
-    if(initializing)return initializing;
-    initializing=(async()=>{
+  function flush(){cancel(timer);timer=null;if(!session)return Promise.resolve(true);if(!inflight)inflight=serial(upload).finally(()=>{inflight=null;});return inflight;}
+  async function restoreSession(){
       try{
         sessionText=storage.getItem(ACCOUNT_SESSION_KEY);session=sessionText?JSON.parse(sessionText):null;
         if(!session){phase='guest';emit();return;}
         if(typeof session.token!=='string'||!session.profile?.id)throw new CloudError('SESSION_EXPIRED');
         tabId=id(tabStorage,'fisher-realm-cloud-tab-v1');cache=readCache();cacheText=storage.getItem(key());
-        phase='loading';emit();await reconcile({replace:true});if(cache.dirty)await flush();
+        phase='loading';emit();await reconcile({replace:true});if(cache.dirty)await upload();
       }catch(cause){fail(cause);}
-    })();return initializing;
   }
+  function init(){return initializing??=serial(restoreSession);}
   return {
     get storage(){
       // Existing game models keep this identity. A later login must not redirect old writes.
@@ -111,10 +116,10 @@ export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.rando
       return {getItem(name){guard();return scopedStorage.getItem(name);},setItem(name,text){guard();return scopedStorage.setItem(name,text);},removeItem(name){guard();return scopedStorage.removeItem(name);}};
     },status,init,flush,
     subscribe(fn){listeners.add(fn);fn(status());return ()=>listeners.delete(fn);},
-    async login({name,password,importLegacy=false}){
+    login({name,password,importLegacy=false}){return serial(async()=>{
       if(!api.configured)throw new CloudError('NOT_CONFIGURED');
       const reauth=!!session&&name.trim().normalize('NFKC').toLowerCase()===session.profile.name.normalize('NFKC').toLowerCase();
-      if(session&&!reauth&&!(await flush()))throw error;
+      if(session&&!reauth&&!(await upload()))throw error;
       let reply;
       try{
         const legacy=importLegacy?createSaveSlots({storage}).snapshot():null;
@@ -127,15 +132,14 @@ export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.rando
         // Mark migration success separately; guest data remains intact as a local backup.
         if(reply.imported)try{storage.setItem('fisher-realm-legacy-bound-v1',reply.profile.id);}catch{}
       }catch(cause){throw cause instanceof CloudError?cause:new CloudError('LOCAL_STORAGE');}
-      await init();return reply;
-    },
-    async refresh(){
-      if(!session)return true;if(inflight)await inflight;
-      try{await reconcile();return await flush();}catch(cause){fail(cause);return false;}
-    },
-    async useCloud(){
+      await restoreSession();initializing=Promise.resolve();return reply;
+    });},
+    refresh(){return serial(async()=>{
+      if(!session)return true;
+      try{await reconcile();return await upload();}catch(cause){fail(cause);return false;}
+    });},
+    useCloud(){return serial(async()=>{
       if(!session)return false;
-      if(inflight)await inflight;
       try{
         // Do not throw away an unsynced journal silently. Backup must persist first.
         if(cache?.dirty)storage.setItem(key()+':backup:'+now(),JSON.stringify(cache));
@@ -144,22 +148,22 @@ export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.rando
         persist({version:1,accountId:session.profile.id,revision:reply.revision,epoch:reply.epoch,data:reply.data,dirty:false,pending:null});
         error=null;expires=now()+70000;phase='ready';emit();return true;
       }catch(cause){fail(cause);return false;}
-    },
-    async takeover(){
-      if(!session)return false;if(inflight)await inflight;
-      try{await reconcile({takeover:true,replace:true});return await flush();}catch(cause){fail(cause);return false;}
-    },
-    async logout(){
+    });},
+    takeover(){return serial(async()=>{
+      if(!session)return false;
+      try{await reconcile({takeover:true,replace:true});return await upload();}catch(cause){fail(cause);return false;}
+    });},
+    logout(){return serial(async()=>{
       if(session){
         checkSession();if(!cache)throw new CloudError('INVALID_SAVE');
-        if(cache.dirty&&!(await flush()))throw error;
+        if(cache.dirty&&!(await upload()))throw error;
         try{await api.call('logout',{token:session.token,client:tabId});}
         catch(cause){if(!['NETWORK','NOT_CONFIGURED','SESSION_EXPIRED','ACCOUNT_BLOCKED','BROWSER_BLOCKED'].includes(cause.code))throw cause;}
         storage.removeItem(ACCOUNT_SESSION_KEY);
       }
       session=null;sessionText=null;cache=null;cacheText=null;expires=0;phase='guest';error=null;emit();
-    },
-    markOffline(){if(session)fail(new CloudError('NETWORK'));},
+    });},
+    markOffline(){connectionGeneration++;if(session)fail(new CloudError('NETWORK'));},
     externalSessionChanged(){if(session)fail(new CloudError('LOCAL_CHANGED'));},
     backup(){return cache?clone(cache):null;},
     // A malformed/missing session never grants writes to another account's cache.

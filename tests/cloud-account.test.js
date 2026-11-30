@@ -14,7 +14,7 @@ function fixture(){
     if(network)throw new CloudError('NETWORK');
     if(action==='auth'){selected=p.name;if(!docs.has(selected))docs.set(selected,{data:p.legacy??blank(),revision:0,epoch:1});return {ok:true,token:'session:'+selected,profile:{id:selected,name:selected}};}
     const id=p.token?.slice('session:'.length),doc=docs.get(id);if(!doc)throw new CloudError('SESSION_EXPIRED');
-    if(action==='state')return {ok:true,...structuredClone(doc),writable:true};
+    if(action==='state')return p.revision===doc.revision?{ok:true,revision:doc.revision,epoch:doc.epoch,unchanged:true,writable:true}:{ok:true,...structuredClone(doc),writable:true};
     if(action==='save'){
       if(p.epoch!==doc.epoch)throw new CloudError('WRITER_CHANGED');
       if(p.request===doc.request)return {ok:true,revision:doc.revision,epoch:doc.epoch};
@@ -83,6 +83,28 @@ test('jsonb object key ordering cannot cause a false sync conflict or duplicate 
   const reorder=v=>Array.isArray(v)?v.map(reorder):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).reverse().map(k=>[k,reorder(v[k])])):v;
   f.docs.get('a').data=reorder(f.docs.get('a').data);assert.equal(await m.refresh(),true);assert.equal(f.docs.get('a').revision,1);
   f.docs.get('a').data=reorder(f.docs.get('a').data);assert.equal(await m.refresh(),true);assert.equal(m.status().errorCode,null);
+});
+test('concurrent refresh, save and account switch serialize network replies',async()=>{
+  const f=fixture(),m=f.make();await m.init();await m.login({name:'a',password:'001234'});
+  let active=0,peak=0;const original=f.api.call;
+  f.api.call=async(...args)=>{active++;peak=Math.max(peak,active);try{await new Promise(r=>setImmediate(r));return await original(...args);}finally{active--;}};
+  f.change(m,'latest');const results=await Promise.all([m.refresh(),m.flush(),m.refresh(),m.login({name:'b',password:'001234'})]);
+  assert.equal(results[0],true);assert.equal(results[1],true);assert.equal(results[2],true);assert.equal(peak,1);
+  assert.equal(f.docs.get('a').data.slots[0].data.inventory.marker,'latest');assert.equal(m.status().profile.name,'b');assert.equal(m.status().phase,'ready');
+});
+test('a local transaction during a metadata-only heartbeat is retained and uploaded',async()=>{
+  const f=fixture(),m=f.make();await m.init();await m.login({name:'a',password:'001234'});
+  let notify,release;const started=new Promise(r=>notify=r),wait=new Promise(r=>release=r),original=f.api.call;
+  f.api.call=async(action,p)=>{if(action==='state'){notify();await wait;}return original(action,p);};
+  const refreshing=m.refresh();await started;f.change(m,'during-heartbeat');release();assert.equal(await refreshing,true);
+  assert.equal(f.docs.get('a').data.slots[0].data.inventory.marker,'during-heartbeat');assert.equal(f.docs.get('a').revision,1);
+});
+test('a late successful response cannot resume play after an offline event',async()=>{
+  const f=fixture(),m=f.make();await m.init();await m.login({name:'a',password:'001234'});
+  let notify,release;const started=new Promise(r=>notify=r),wait=new Promise(r=>release=r),original=f.api.call;
+  f.api.call=async(action,p)=>{if(action==='save'){notify();await wait;}return original(action,p);};
+  f.change(m,'acknowledged');const uploading=m.flush();await started;m.markOffline();release();assert.equal(await uploading,false);
+  assert.equal(m.status().canPlay,false);assert.equal(m.status().dirty,false);assert.equal(await m.refresh(),true);assert.equal(m.status().canPlay,true);
 });
 test('malformed cached document is protected instead of silently replaced by a blank save',async()=>{
   const f=fixture(),m=f.make();await m.init();await m.login({name:'a',password:'001234'});const invalid='{"version":1,"accountId":"a","revision":0,"data":{}}';

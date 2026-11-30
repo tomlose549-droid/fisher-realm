@@ -106,7 +106,8 @@
       "rendering/cenote/water.js",
       "rendering/cenote/scene.js",
       "rendering/cenote/habitat.js",
-      "rendering/cenote/life.js"
+      "rendering/cenote/life.js",
+      "rendering/cenote/skylight.js"
     ],
     "styles": [
       "style.css"

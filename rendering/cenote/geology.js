@@ -1,8 +1,9 @@
 import * as THREE from '../../vendor/three.module.js';
 import {habitatBed} from './habitat.js';
+import {createSkylight} from './skylight.js';
 import {createLife} from './life.js';
 import {mergeGeometries} from '../../vendor/addons/utils/BufferGeometryUtils.js';
-import {MAP,cenoteShorePoint,rng,noise,relief,ceilingHeight,aperture,isAperture,wallPoint,bedHeight} from './config.js';
+import {MAP,SKYLIGHT,cenoteShorePoint,rng,noise,relief,ceilingHeight,aperture,isAperture,wallPoint,bedHeight} from './config.js';
 
 function geometry(scope,positions,uv,indices){const g=scope.own(new THREE.BufferGeometry());g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('uv1',g.attributes.uv.clone());g.setIndex(indices);g.computeVertexNormals();return g;}
 function mesh(scope,root,g,mat,name,{shadow=true,under=false}={}){const m=new THREE.Mesh(g,mat);m.name=name;m.castShadow=shadow;m.receiveShadow=true;if(under)m.layers.enable(1);root.add(m);return m;}
@@ -24,8 +25,8 @@ function solidRock(scope,stone){const root=new THREE.Group(),p=[],uv=[],idx=[],N
  grid(2,(a,j)=>roof(a,34,j===1),(a,j)=>[a*4,j]);
  grid(2,(a,j)=>roof(a,0,j===1),(a,j)=>[a*20,j]);
  // The collapsed cenote shaft has a thick rim rather than a cut paper circle.
- grid(9,(a,j)=>{const u=j/8,[x,z]=aperture(a,1+u*.34);return [x,ceilingHeight(x,z)+u*9,z];},(a,j)=>[a*4,j/2]);
- grid(9,(a,j)=>{const u=j/8,[x,z]=aperture(a,1.12+u*.34);return [x,ceilingHeight(x,z)+u*9+.1,z];},(a,j)=>[a*4,j/2],true);
+ grid(9,(a,j)=>{const u=j/8,[x,z]=aperture(a,1+u*SKYLIGHT.flare);return [x,ceilingHeight(x,z)+u*SKYLIGHT.shaftHeight,z];},(a,j)=>[a*4,j/2]);
+ grid(9,(a,j)=>{const u=j/8,[x,z]=aperture(a,1.12+u*SKYLIGHT.flare);return [x,ceilingHeight(x,z)+u*SKYLIGHT.shaftHeight+.1,z];},(a,j)=>[a*4,j/2],true);
  const mat=scope.own(stone.clone());mat.color.set('#e0dfd2');calciteSurface(mat);mat.side=THREE.DoubleSide;mat.normalScale.setScalar(.75);mat.roughness=.87;
  mesh(scope,root,geometry(scope,p,uv,idx),mat,'continuous-limestone-vault');
  const ledgeShape=new THREE.Shape(MAP.water.ledge.map(([x,z])=>new THREE.Vector2(x,-z))),g=scope.own(new THREE.ExtrudeGeometry(ledgeShape,{depth:1.1,bevelEnabled:true,bevelSize:.25,bevelThickness:.15,bevelSegments:3,steps:1}));g.rotateX(-Math.PI/2);g.translate(0,-.35,0);mesh(scope,root,g,mat,'original-rock-ledge',{under:true});
@@ -53,13 +54,13 @@ export async function createGeology({scope,assets,manifest,profile,time}){const 
  const sg=flowstoneGeometry(scope,2,profile.detail),sm=scope.own(new THREE.InstancedMesh(sg,calcite,stalagmites.length));stalagmites.forEach((r,i)=>{dummy.position.set(r.x,Math.max(.15,bedHeight(r.x,r.z)),r.z);dummy.rotation.set(Math.PI,r.a,0);dummy.scale.set(.6,r.height,.6);dummy.updateMatrix();sm.setMatrixAt(i,dummy.matrix);});sm.castShadow=sm.receiveShadow=true;sm.name='bank-stalagmites';sm.computeBoundingSphere();root.add(sm);
  const scanned=await scanBatches({scope,assets,manifest,root,profile});
  // Root curtains remain attached to the shaft rim above the restored central tree.
- const bark=scope.own(new THREE.MeshStandardMaterial({color:'#66533c',roughness:.95})),rootGeos=[];for(let i=0;i<9;i++){const a=random()*6.28,[x,z]=aperture(a,1.30),[mx,mz]=aperture(a,1.13),[bx,bz]=aperture(a,1.01),top=ceilingHeight(bx,bz)+8,points=[[x,top,z],[mx,top-3,mz],[bx,ceilingHeight(bx,bz)-.5-random()*2,bz]].map(p=>new THREE.Vector3(...p));rootGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),12,.025+random()*.025,6,false));}const rg=scope.own(mergeGeometries(rootGeos));rootGeos.forEach(g=>g.dispose());mesh(scope,root,rg,bark,'opening-root-curtain');
+ const bark=scope.own(new THREE.MeshStandardMaterial({color:'#66533c',roughness:.95})),rootGeos=[];for(let i=0;i<9;i++){const a=random()*6.28,[x,z]=aperture(a,1.30),[mx,mz]=aperture(a,1.13),[bx,bz]=aperture(a,1.01),top=ceilingHeight(x,z)+SKYLIGHT.shaftHeight*.30/SKYLIGHT.flare,points=[[x,top,z],[mx,ceilingHeight(mx,mz)+SKYLIGHT.shaftHeight*.13/SKYLIGHT.flare,mz],[bx,ceilingHeight(bx,bz)-.5-random()*2,bz]].map(p=>new THREE.Vector3(...p));rootGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),12,.025+random()*.025,6,false));}const rg=scope.own(mergeGeometries(rootGeos));rootGeos.forEach(g=>g.dispose());mesh(scope,root,rg,bark,'opening-root-curtain');
  await addWood({scope,assets,manifest,root});
  const life=await createLife({scope,assets,manifest,profile,time});root.add(life);
  const steel=scope.own(new THREE.MeshStandardMaterial({color:'#303a39',roughness:.7,metalness:.2}));const cases=[];for(const [x,z,w]of [[-26,19,1.1],[-28,18.7,.85]]){const box=new THREE.BoxGeometry(w,.55,.65);box.translate(x,.65,z);cases.push(box);}const caseGeo=scope.own(mergeGeometries(cases));cases.forEach(g=>g.dispose());mesh(scope,root,caseGeo,steel,'tackle-cases');
  const lantern=scope.own(new THREE.MeshStandardMaterial({color:'#ffd08a',emissive:'#ffa944',emissiveIntensity:2})),lg=scope.own(new THREE.CylinderGeometry(.15,.18,.34,12));lg.translate(-26,1.1,19);mesh(scope,root,lg,lantern,'lantern',{shadow:false});const lamp=new THREE.PointLight('#ffd3a0',16,9,2);lamp.position.set(-26,1.3,19);root.add(lamp);
- const bounce=new THREE.PointLight('#a5d9dc',130,55,2);bounce.position.set(6,6,-20);root.add(bounce);
- root.userData.caveDiagnostics={scannedRockInstances:scanned,flowstoneCount:clusters.length,stalagmiteCount:stalagmites.length,solidRoofThickness:3.1,giantTree:true,paperCards:0,decorationColliders:0,...life.userData.lifeDiagnostics};
+ const bounce=new THREE.PointLight('#d7e2bc',180,55,2);bounce.position.set(8,9,-18);root.add(bounce);const skylight=createSkylight(scope);root.add(skylight);
+ root.userData.caveDiagnostics={scannedRockInstances:scanned,flowstoneCount:clusters.length,stalagmiteCount:stalagmites.length,solidRoofThickness:3.1,giantTree:true,paperCards:0,decorationColliders:0,...life.userData.lifeDiagnostics,skylightBeams:3,skylightRadius:SKYLIGHT.radii};
  return root;
 }
 

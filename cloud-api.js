@@ -1,0 +1,36 @@
+export const CLOUD_ERRORS={
+  NOT_CONFIGURED:'云服务尚未配置，游客游戏仍可正常使用。',
+  NETWORK:'暂时连接不到云服务，本机进度已保留。请恢复网络后重试。',
+  INVALID_CREDENTIALS:'名字需为1–10个字符，密码需为6–10位数字。',
+  WRONG_PASSWORD:'已有同名字账号，密码不正确。',DEVICE_QUOTA:'这个浏览器已经创建过2个账号，仍可登录其他已有账号。',
+  RATE_LIMIT:'密码尝试过多，请15分钟后再试。',REGISTRATION_CONFLICT:'账号或旧档绑定发生冲突，请重新登录核对。',
+  LEGACY_ALREADY_BOUND:'这份游客旧档已经绑定到其他账号，不能再次迁入。',ACCOUNT_NOT_EMPTY:'此账号已有云端进度，不能用游客旧档覆盖。',
+  INVALID_SAVE:'存档格式无效或超过1MB，未覆盖云端进度。',INVALID_REQUEST:'云服务拒绝了本次请求，进度未覆盖。',
+  SESSION_EXPIRED:'登录已过期，请重新登录。本机待同步进度仍保留。',ACCOUNT_BLOCKED:'该账号目前已被封禁。',BROWSER_BLOCKED:'此浏览器标识已被限制登录。',
+  WRITER_CHANGED:'账号已在其他窗口或设备游玩，当前窗口已暂停写入。',
+  SAVE_CONFLICT:'云端已有更新，已停止写入以避免覆盖。请先导出本机备份，再选择使用云端存档。',
+  LOCAL_STORAGE:'本机存储不可用或已满，本次操作未执行。',LOCAL_CHANGED:'其他窗口已经切换账号或修改本机缓存，请刷新后再操作。'
+};
+export class CloudError extends Error{
+  constructor(code){super(CLOUD_ERRORS[code]??CLOUD_ERRORS.INVALID_REQUEST);this.code=code;}
+}
+export function createCloudAPI({url='',publicKey='',fetcher=globalThis.fetch,timeout=15000}={}){
+  let endpoint=null;
+  try{const parsed=new URL(url);if(parsed.protocol==='https:'&&!parsed.username&&!parsed.password&&!parsed.search&&!parsed.hash)endpoint=new URL('/rest/v1/rpc/fr_account',parsed);}catch{}
+  // Both legacy anon JWTs and the newer publishable keys may be public. Secret keys never are.
+  let safeKey=typeof publicKey==='string'&&publicKey.startsWith('sb_publishable_');
+  if(typeof publicKey==='string'&&publicKey.startsWith('eyJ'))try{
+    const payload=JSON.parse(globalThis.atob(publicKey.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));safeKey=payload.role==='anon';
+  }catch{}
+  const configured=Boolean(endpoint&&safeKey);
+  return {configured,async call(action,p){
+    if(!configured)throw new CloudError('NOT_CONFIGURED');
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+    try{
+      const response=await fetcher(endpoint.href,{method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey},body:JSON.stringify({action,p}),signal:controller.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+      if(!response.ok)throw new CloudError('NETWORK');
+      const value=await response.json();if(value?.ok!==true)throw new CloudError(value?.error??'INVALID_REQUEST');return value;
+    }catch(error){if(error instanceof CloudError)throw error;throw new CloudError('NETWORK');}
+    finally{clearTimeout(timer);}
+  }};
+}

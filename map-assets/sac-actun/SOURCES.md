@@ -16,3 +16,10 @@
 颜色贴图约1K，法线和数据贴图约512；KTX2带mipmap，颜色/数据采用ETC1S，法线采用UASTC。模型导入沿用GLTFLoader，压缩制作采用glTF Transform与Khronos KTX-Software。Three.js、Basis解码器及其许可证沿用vendor已有文件，见map-assets/summer-pond/SOURCES.md。
 
 原始高精度下载、离线工具和制作缓存不随网页发布。新增目录总量约3.2MiB，进入该地图且选择中/高画质后才按需读取。
+
+## V0.82.0 树木与水下生态
+
+- Island Tree 01：https://polyhaven.com/a/island_tree_01 ，CC0-1.0。恢复洞口下的完整扫描树，复用初始湖现有LOD0模型及压缩贴图；树冠补密仍用同一叶片网格和材质。
+- Rock Moss Set 01：https://polyhaven.com/a/rock_moss_set_01 ，CC0-1.0。复用初始湖LOD1的扫描石块，按变体实例化于树根和近景湖底。
+- Fern 02：https://polyhaven.com/a/fern_02 ，CC0-1.0。复用初始湖LOD1，用于岩岸和树根基部。
+- 根系、树下浅滩和水下长叶草由本项目生成；不把新景物注册到碰撞判定。没有新增外部图片、AI背景或付费素材，也没有重复复制上述共用模型文件。

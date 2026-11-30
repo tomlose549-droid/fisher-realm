@@ -29,6 +29,34 @@ function fixture(){
   const change=(manager,value)=>{const slots=createSaveSlots({storage:manager.storage});slots.storage.setItem(PLAYER_STORAGE_KEY,JSON.stringify({version:1,items:[],marker:value}));};
   return {storage,tabStorage,api,docs,make,change,set network(v){network=v;},set loseAck(v){loseAck=v;},set clock(v){clock=v;}};
 }
+
+test('social RPC requires login, keeps its server token private and does not need a save lease',async()=>{
+  const f=fixture(),m=f.make();await m.init();await assert.rejects(m.social('pulse'),{code:'SESSION_EXPIRED'});
+  await m.login({name:'a',password:'001234'});const original=f.api.call;
+  f.api.call=async(action,p)=>{
+    if(action==='social'){assert.equal(p.token,'session:a');assert.equal(p.op,'pulse');return {ok:true,profile:{id:'a',name:'a',nameVersion:0},requestCount:0};}
+    if(action==='state')throw new CloudError('WRITER_CHANGED');return original(action,p);
+  };
+  await m.refresh();assert.equal(m.status().canPlay,false);assert.equal((await m.social('pulse',{token:'forged',op:'forged'})).requestCount,0);
+  assert.equal(m.status().errorCode,'WRITER_CHANGED');assert.ok(!JSON.stringify(m.status()).includes('session:a'));
+});
+test('social errors cannot block a healthy save and rename preserves the scoped save identity',async()=>{
+  const f=fixture(),m=f.make();await m.init();await m.login({name:'a',password:'001234'});const adapter=m.storage,original=f.api.call;
+  f.api.call=async(action,p)=>action==='social'?Promise.reject(new CloudError('NETWORK')):original(action,p);
+  await assert.rejects(m.social('pulse'),{code:'NETWORK'});assert.equal(m.status().canPlay,true);
+  f.api.call=async(action,p)=>action==='social'?{ok:true,profile:{id:'a',name:'renamed',nameVersion:1}}:original(action,p);
+  await m.social('rename',{name:'renamed'});assert.equal(m.status().profile.name,'renamed');assert.equal(m.status().profile.id,'a');
+  const slots=createSaveSlots({storage:adapter});slots.storage.setItem(PLAYER_STORAGE_KEY,JSON.stringify({version:1,items:[],marker:'same-save'}));assert.equal(await m.flush(),true);
+  assert.equal(f.docs.get('a').data.slots[0].data.inventory.marker,'same-save');
+  f.api.call=async(action,p)=>action==='social'?{ok:true,profile:{id:'a',name:'old-name',nameVersion:0}}:original(action,p);
+  await m.social('pulse');assert.equal(m.status().profile.name,'renamed');
+});
+test('a late social response cannot rename another account after account switching',async()=>{
+  const f=fixture(),m=f.make();await m.init();await m.login({name:'a',password:'001234'});const original=f.api.call;let release;
+  f.api.call=async(action,p)=>action==='social'?new Promise(r=>release=()=>r({ok:true,profile:{id:'a',name:'late',nameVersion:1}})):original(action,p);
+  const response=m.social('rename',{name:'late'});await m.login({name:'b',password:'001234'});release();
+  await assert.rejects(response,{code:'LOCAL_CHANGED'});assert.equal(m.status().profile.name,'b');assert.equal(JSON.parse(f.storage.getItem(ACCOUNT_SESSION_KEY)).profile.id,'b');
+});
 test('guest works without cloud configuration and credentials never persist',async()=>{
   const f=fixture(),m=f.make();await m.init();assert.equal(m.status().canPlay,true);f.change(m,'guest');const guest=f.storage.getItem(SAVE_SLOTS_KEY);
   await m.login({name:'a',password:'001234',importLegacy:true});assert.equal(m.status().phase,'ready');assert.equal(f.storage.getItem(SAVE_SLOTS_KEY),guest);

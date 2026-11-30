@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.82.0",
+  "version": "0.83.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -107,11 +107,19 @@
       "rendering/cenote/scene.js",
       "rendering/cenote/habitat.js",
       "rendering/cenote/life.js",
-      "rendering/cenote/skylight.js"
+      "rendering/cenote/skylight.js",
+      "cloud-config.js",
+      "cloud-api.js",
+      "cloud-account.js",
+      "account-session.js",
+      "account-panel.js"
     ],
     "styles": [
       "style.css"
     ],
     "preloadImages": []
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1"
   }
 }

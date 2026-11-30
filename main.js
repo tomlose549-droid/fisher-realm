@@ -6,6 +6,7 @@ import {createShop} from './shop.js';
 import {createLureCasting} from './lure-casting.js';
 import {createSaveSlots} from './save-slots.js';
 import {createSavePanel} from './save-panel.js';
+import {cloudAccount} from './account-session.js';
 import {createPlayerStorage} from './player-storage.js';
 import {createWarehouse,createCoinControls} from './warehouse.js';
 import {preloadInventoryImages} from './inventory-images.js';
@@ -64,8 +65,8 @@ function prepareModal(){
   for(const open of document.querySelectorAll('dialog[open]'))open.close();
   sceneDirty=true;
 }
-function finishModal(){discoveries.flush();playerStorage.flush();if(!inWorld&&!renderBusy&&!document.querySelector('dialog[open]')){gameTime.resume();fishing.resumeAudio();clock.reset();renderMetrics.resetWindow();nextFrame=performance.now();sampleStart=nextFrame;sampleFrames=0;}}
-const saveSlots=createSaveSlots();
+function finishModal(){discoveries.flush();playerStorage.flush();if(cloudAccount.status().canPlay&&!inWorld&&!renderBusy&&!document.querySelector('dialog[open]')){gameTime.resume();fishing.resumeAudio();clock.reset();renderMetrics.resetWindow();nextFrame=performance.now();sampleStart=nextFrame;sampleFrames=0;}}
+const saveSlots=createSaveSlots({storage:cloudAccount.storage});
 const playerStorage=createPlayerStorage({storage:saveSlots.storage,onSaveError:()=>toast('存储空间不足或不可用，请稍后重试保存')});
 const inventory=createInventory({store:playerStorage,toast,onOpen:prepareModal,onClose:finishModal});
 const discoveries=createFishDiscoveries({storage:saveSlots.storage,items:[...playerStorage.model.inventory.items,...playerStorage.model.boxes.flatMap(box=>box.items)],onSaveError:()=>toast('图鉴解锁记录暂未保存，本次游戏仍可查看')});
@@ -84,11 +85,11 @@ const mapSession=createMapSession({
 // UI/input listeners are registered once and forward to the currently owned fishing instance.
 const fishing={...Object.fromEntries(['key','pointerDown','pointerMove','mouseButtons','release','update','updateDistanceLabel','interrupt','pauseAudio','resumeAudio','view','hideReflection','restoreReflection','setForcedFish'].map(method=>[method,(...args)=>mapSession.fishing?.[method](...args)])),
   isActive:()=>mapSession.fishing?.isActive()??false,isFighting:()=>mapSession.fishing?.isFighting()??false,getState:()=>mapSession.getState(),getOwnerState:()=>mapSession.getOwnerState()};
-createSavePanel({saves:saveSlots,onOpen:prepareModal,onClose:finishModal,beforeChange:action=>{if(action!=='delete')fishing.interrupt();const itemsSaved=playerStorage.flush(),guideSaved=discoveries.flush();return itemsSaved&&guideSaved;}});
+createSavePanel({saves:saveSlots,onOpen:prepareModal,onClose:finishModal,beforeChange:async action=>{if(action!=='delete')fishing.interrupt();const itemsSaved=playerStorage.flush(),guideSaved=discoveries.flush();return itemsSaved&&guideSaved&&await cloudAccount.flush();},afterChange:()=>cloudAccount.flush()});
 canvas.style.cursor = 'grab';
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointerdown', e => {
-  if(renderBusy||inWorld||!settingsPanel.hidden||Boolean(document.querySelector('dialog[open]')))return;
+  if(!cloudAccount.status().canPlay||renderBusy||inWorld||!settingsPanel.hidden||Boolean(document.querySelector('dialog[open]')))return;
   if(fishing.pointerDown(e))return;
   if(fishing.isFighting())return;
   if (e.button !== 2 && e.pointerType !== 'touch') return;
@@ -97,7 +98,7 @@ canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId); canvas.style.cursor='grabbing';canvas.focus();
 });
 canvas.addEventListener('pointermove', e => {
-  if(renderBusy||inWorld||!settingsPanel.hidden||Boolean(document.querySelector('dialog[open]')))return;
+  if(!cloudAccount.status().canPlay||renderBusy||inWorld||!settingsPanel.hidden||Boolean(document.querySelector('dialog[open]')))return;
   fishing.pointerMove(e);if(fishing.isFighting())return;
   if (!dragging || e.pointerId !== touchId) return;
   const dx=e.clientX-lastX,dy=e.clientY-lastY;
@@ -107,7 +108,7 @@ canvas.addEventListener('pointermove', e => {
 canvas.addEventListener('pointerup', stopDragging);canvas.addEventListener('pointercancel',stopDragging);canvas.addEventListener('lostpointercapture',stopDragging);
 // Mouse events include intermediate button changes that pointerup omits in chords.
 canvas.addEventListener('mousedown',e=>{
-  if(renderBusy||inWorld||!settingsPanel.hidden||document.querySelector('dialog[open]'))return;
+  if(!cloudAccount.status().canPlay||renderBusy||inWorld||!settingsPanel.hidden||document.querySelector('dialog[open]'))return;
   fishing.mouseButtons(e);
 });
 document.addEventListener('mouseup',e=>{if(e.button===0)fishing.release();});
@@ -147,7 +148,7 @@ async function changeQuality(tier){if(!['low','medium','high'].includes(tier))th
  if(!map){adaptiveScale=1;applyResolution();return;}
  const token=++renderOperation;renderBusy=true;loadingView(true);keys.clear();stopDragging();fishing.release();if(!gameTime.paused){gameTime.pause();fishing.update(gameTime.now());fishing.pauseAudio();}
  try{await map.setQuality(tier);}catch(error){if(token!==renderOperation)return;if(tier!=='low'){renderSettings.set({quality:'low'});fine=false;syncRenderControls();await map.setQuality('low');toast('写实场景暂不可用，已切回当前场景');}else{toast('画面准备失败，请返回地图重试');throw error;}}
- finally{if(token===renderOperation){renderBusy=false;loadingView(false);autoQuality.reset();adaptiveScale=1;applyResolution();renderSettledAt=performance.now();renderMetrics.resetWindow();sceneDirty=true;clock.reset();nextFrame=performance.now();if(!inWorld&&!document.querySelector('dialog[open]')){gameTime.resume();fishing.resumeAudio();}canvas.focus({preventScroll:true});}}
+ finally{if(token===renderOperation){renderBusy=false;loadingView(false);autoQuality.reset();adaptiveScale=1;applyResolution();renderSettledAt=performance.now();renderMetrics.resetWindow();sceneDirty=true;clock.reset();nextFrame=performance.now();if(cloudAccount.status().canPlay&&!inWorld&&!document.querySelector('dialog[open]')){gameTime.resume();fishing.resumeAudio();}canvas.focus({preventScroll:true});}}
 }
 document.querySelector('#quality').addEventListener('click',()=>{const tiers=['low','medium','high'];void changeQuality(tiers[(tiers.indexOf(renderSettings.value.quality)+1)%3]).catch(console.error);});
 document.querySelector('#auto-render').addEventListener('change',event=>{renderSettings.set({automatic:event.target.checked});autoQuality.reset();adaptiveScale=1;map?.setAdaptive(1);applyResolution();});
@@ -171,7 +172,7 @@ document.querySelector('#help').addEventListener('click',()=>{prepareModal();ren
 dialog.addEventListener('close',finishModal);
 dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
 window.addEventListener('keydown',e=>{
-  if(renderBusy||inWorld||e.defaultPrevented||Boolean(document.querySelector('dialog[open]'))||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+  if(!cloudAccount.status().canPlay||renderBusy||inWorld||e.defaultPrevented||Boolean(document.querySelector('dialog[open]'))||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
   if(!/^(BUTTON|A)$/.test(e.target.tagName)&&settingsPanel.hidden&&fishing.key(e)){e.preventDefault();return;}
   if(fishing.isFighting()&&e.code.startsWith('Arrow'))return;
   if(!settingsPanel.hidden&&e.code.startsWith('Arrow'))return;
@@ -244,12 +245,19 @@ const mapEntry=createMapEntry({store:playerStorage,getFee:id=>getMapContext(id).
     const weather=document.querySelector('.location p'),icon=weather.querySelector('svg'),breeze=weather.querySelector('span');breeze.textContent=map.context.labels.breeze??'微风拂面';weather.replaceChildren(icon,document.createTextNode((map.context.labels.weather??'晴朗夏日')+' '),breeze);
     yaw=targetYaw=map.context.spawn.yaw;pitch=targetPitch=map.context.spawn.pitch;camera.rotation.set(pitch,yaw,0);camera.updateMatrixWorld();return map;
   },
-  activate(){inWorld=false;document.querySelector('#game').classList.remove('world-mode');gameTime.resume();fishing.resumeAudio();clock.reset();nextFrame=performance.now();sampleStart=nextFrame;sampleFrames=0;slowSamples=0;sceneDirty=true;canvas.focus({preventScroll:true});},
+  activate(){if(!cloudAccount.status().canPlay)throw Error('云存档连接已中断，请重试同步');inWorld=false;document.querySelector('#game').classList.remove('world-mode');gameTime.resume();fishing.resumeAudio();clock.reset();nextFrame=performance.now();sampleStart=nextFrame;sampleFrames=0;slowSamples=0;sceneDirty=true;canvas.focus({preventScroll:true});},
   rollback:returnToWorld
 });
 export const gameUI={
+  accountOpen:prepareModal,accountClose:finishModal,
+  prepareAccountChange:prepareWorldReturn,
   setWorldReturn(callback){worldReturn=callback;},
   subscribeBalance(callback){playerStorage.subscribe(()=>callback(playerStorage.model.coins,playerStorage.model.quests));callback(playerStorage.model.coins,playerStorage.model.quests);},
-  async enter(id=DEFAULT_MAP_ID){if(!inWorld)throw Error('请先返回世界地图');return mapEntry.enter(id);},
+  async enter(id=DEFAULT_MAP_ID){if(!cloudAccount.status().canPlay)throw Error('请先在账号界面恢复云存档同步');if(!inWorld)throw Error('请先返回世界地图');return mapEntry.enter(id);},
   openWarehouse(){document.querySelector('#warehouse-toggle').click();}
 };
+let cloudPaused=false;
+cloudAccount.subscribe(state=>{
+  if(!state.canPlay){cloudPaused=true;keys.clear();stopDragging();fishing.release();gameTime.pause();fishing.pauseAudio();sceneDirty=true;}
+  else if(cloudPaused){cloudPaused=false;finishModal();}
+});

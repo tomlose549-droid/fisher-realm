@@ -1,11 +1,11 @@
 import {isFishName,quantityOf} from './item-data.js';
 import {MAX_SAVE_SLOTS} from './save-slots.js';
 
-export function createSavePanel({saves,onOpen,onClose,beforeChange,reload=()=>location.reload()}){
+export function createSavePanel({saves,onOpen,onClose,beforeChange,afterChange=()=>true,reload=()=>location.reload()}){
   const chooser=document.querySelector('#save-select-dialog'),list=document.querySelector('#save-list'),status=document.querySelector('#save-select-status');
   const confirm=document.querySelector('#save-confirm-dialog'),title=document.querySelector('#save-confirm-title'),description=document.querySelector('#save-confirm-description'),message=document.querySelector('#save-confirm-message');
   const apply=document.querySelector('#save-confirm-apply'),chooseButton=document.querySelector('#save-confirm-choose');
-  let operation=null,busy=false,returnToList=false;
+  let operation=null,busy=false,returnToList=false,pendingResult=null;
   const label=id=>`存档 ${id}`;
   function summary(slot){
     const inventory=slot.data.inventory,warehouse=inventory.storage;
@@ -51,16 +51,19 @@ export function createSavePanel({saves,onOpen,onClose,beforeChange,reload=()=>lo
     const button=event.target.closest('[data-save-action]');if(!button||button.disabled)return;
     openConfirm(button.dataset.saveAction,button.closest('[data-save-id]').dataset.saveId);
   });
-  function cancel(){if(returnToList)openChoose();else confirm.close();}
+  function cancel(){if(busy)return;if(pendingResult){message.textContent='本机变更尚未同步，请重试同步后再关闭。';return;}if(returnToList)openChoose();else confirm.close();}
   document.querySelector('#save-confirm-cancel').addEventListener('click',cancel);
   confirm.addEventListener('cancel',event=>{event.preventDefault();cancel();});
-  document.querySelector('#save-confirm-form').addEventListener('submit',event=>{
+  document.querySelector('#save-confirm-form').addEventListener('submit',async event=>{
     event.preventDefault();if(busy||!operation||apply.disabled)return;
     // Settle pending catches/discoveries before changing the active slot or deleting another one.
-    if(!beforeChange(operation.action)){message.textContent='当前进度尚未保存，已取消操作。请释放浏览器存储空间后重试。';return;}
     busy=true;apply.disabled=true;
-    const {action,id}=operation,result=action==='create'?saves.create():action==='select'?saves.select(id):saves.remove(id);
+    if(!pendingResult&&!await beforeChange(operation.action)){busy=false;apply.disabled=false;message.textContent='当前进度尚未保存或云同步未完成，已取消操作。请恢复同步后重试。';return;}
+    const {action,id}=operation,result=pendingResult??(action==='create'?saves.create():action==='select'?saves.select(id):saves.remove(id));
     if(!result.ok){busy=false;apply.disabled=false;message.textContent=result.error;return;}
+    pendingResult=result;
+    if(!await afterChange()){busy=false;apply.disabled=false;apply.textContent='重试同步';message.textContent='变更已保留本机，云端尚未确认，请重试同步。';return;}
+    pendingResult=null;
     if(action==='delete'){openChoose();status.textContent=`${label(id)}已删除。`;return;}
     description.textContent=`正在进入${label(result.id)}…`;message.textContent='';reload();
   });

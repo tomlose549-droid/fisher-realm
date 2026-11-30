@@ -19,9 +19,10 @@ test('collision rerolls the species angle without invoking its normal turn pause
  const s=fight({fish:profile({speed:3,struggle:{minAngle:30,maxAngle:60,durations:[4,3],switchPause:.3}}),isWater:x=>x>-.1});s.phaseIndex=1;s.fishPhase='second';s.phaseEndsAt=15.5;s.random=()=>.5;s.advance(15.1);assert.equal(hits(s).length,1);assert.equal(s.phaseSide,-1);close(s.struggleYaw,-Math.PI/4);assert.equal(s.fishPhase,'second');assert.equal(s.phaseIndex,1);assert.equal(s.phaseEndsAt,15.5);s.advance(15.5);assert.equal(s.fishPhase,'rest');assert.equal(s.phaseEndsAt,18.5);
 });
 
-test('one continuous blocked contact cannot repeatedly charge, freeze time, or leave the fish on dry land', {timeout:1000},()=>{
+test('continuous contact retries every .1 second, turns each time and breaks once at every frame rate', {timeout:1000},()=>{
  const make=()=>fight({fish:profile({struggle:{minAngle:90,maxAngle:90,durations:[100,100]}}),isWater:(x,z)=>z> -23.2});
- for(const fps of [null,25,50,100]){const s=make();if(fps)for(let i=1;i<=4*fps;i++)s.advance(15+i/fps);else s.advance(19);assert.equal(hits(s).length,1);assert.equal(s.state,'fighting');assert.equal(s.lastTime,19);assert.equal(s.shoreContact,true);assert.ok(s.isWater(s.fishX,s.fishZ));close(s.fishZ,-23.2);assert.equal(s.durability,100);}
+ for(const fps of [null,25,50,100]){const s=make();if(fps)for(let i=1;i<=4*fps;i++)s.advance(15+i/fps);else s.advance(19);const events=s.drainEvents(),h=events.filter(e=>e.type==='shore-hit');assert.equal(h.length,7);h.forEach((e,i)=>close(e.at,15.2+i*.1,1e-7));assert.equal(s.state,'idle');assert.equal(s.outcome,'line-broken');assert.equal(s.lastTime,19);assert.equal(events.filter(e=>e.type==='failed').length,1);assert.equal(s.phaseSide,1);close(s.failure.at,15.8);close(s.failure.position.z,-23.2);assert.equal(s.shoreContact,false);}
+ const s=make(),ends=s.phaseEndsAt;s.advance(15.751);const h=hits(s);assert.equal(h.length,6);assert.equal(s.durability,10);assert.equal(s.phaseSide,1);assert.equal(s.phaseEndsAt,ends);assert.equal(s.phaseIndex,0);assert.ok(s.isWater(s.fishX,s.fishZ));close(s.nextShoreHitAt,15.8);close(s.staminaBlockedUntil,16.2);
 });
 
 test('returning to water rearms collision detection; a later real impact charges once again',()=>{
@@ -34,7 +35,7 @@ test('a collision during active reeling agrees between one long update and 25/50
 });
 
 test('collision damage starts the original .95-second regeneration delay and is flat with equipment bonuses',()=>{
- const s=fight({fish:profile({struggle:{minAngle:90,maxAngle:90,durations:[100]}}),isWater:(x,z)=>z> -23.2,equipment:{lineMaximum:125,reelBaseSpeed:3.75,fishSpeedScale:1}});s.advance(15.3);const at=hits(s)[0].at;assert.equal(s.durability,110);close(s.lastDamageAt,at);close(s.nextRegenAt,at+.95);s.advance(at+.949);assert.equal(s.durability,110);s.advance(at+.95);assert.equal(s.durability,112.5);
+ const s=fight({fish:profile({struggle:{minAngle:0,maxAngle:0,durations:[100]}}),isWater:x=>x>-.2,equipment:{lineMaximum:125,reelBaseSpeed:3.75,fishSpeedScale:1}});s.advance(15.3);const at=hits(s)[0].at;assert.equal(s.durability,110);close(s.lastDamageAt,at);close(s.nextRegenAt,at+.95);s.advance(at+.949);assert.equal(s.durability,110);s.advance(at+.95);assert.equal(s.durability,112.5);
 });
 
 test('collision refreshes arapaima turn effects like a normal change, without multiplying the flat 15 damage',()=>{
@@ -60,4 +61,28 @@ test('the real water boundary of each map triggers the same rule without adding 
 
 test('shore hits keep selected wear pending; only a subsequent broken line settles its saved broken branch',()=>{
  let disk=JSON.stringify({version:1,items:[],storage:{version:1,coins:67,equipment:{line:{id:'1',name:'1号鱼线',lineWear:20},reel:null}}});const io={getItem:()=>disk,setItem(k,v){disk=v;}},store=createPlayerStorage({storage:io}),c=getMapContext(),lures=createLureCasting({store,encounters:c.encounters,random:()=>.99}),m=new ThreeRodSession({random:()=>0,isWater:x=>x>-.1,fishPool:c.fishPool,encounters:c.encounters,prepareCast:o=>lures.prepare(o),beginFight:()=>lures.beginFight(),finishFight:o=>lures.finish(o)});m.setForcedFish('罗非鱼');m.cast(0,0);assert.equal(m.choose(0,15).ok,true);const pending=store.model.pendingCast.id;m.advance(15.1);assert.equal(m.state,'fighting');assert.equal(m.session.durability,89);assert.equal(store.model.pendingCast.id,pending);assert.equal(store.model.equipment.line.lineWear,20);assert.equal(m.ownerState.remaining,10);m.session.durability=10;m.session.struggleYaw=Math.PI/2;m.advance(15.3);assert.equal(m.session.outcome,'line-broken');assert.equal(store.model.pendingCast,null);assert.equal(store.model.equipment.line.lineWear,17);assert.equal(store.model.coins,67);assert.equal(m.catches,0);
+});
+
+test('after impact .5 seconds of reeling does not drain stamina, but regular line damage continues',()=>{
+ const s=fight({isWater:x=>x>-.1});s.advance(15.11);const at=hits(s)[0].at,until=at+FISHING.shoreStaminaGrace;
+ s.setRodYaw(s.struggleYaw,15.11);s.setReeling(true,15.11);s.advance(until-.0001);assert.equal(s.fishStamina,100);assert.ok(s.durability<85,'normal fighting strength still damages the line');close(s.staminaClock,0);s.advance(until+.2499);assert.equal(s.fishStamina,100);s.advance(until+.2501);assert.equal(s.fishStamina,97);
+});
+
+test('another impact refreshes the grace window while preserving partial stamina progress',()=>{
+ const s=fight({fish:profile({struggle:{minAngle:90,maxAngle:90,durations:[100]}}),isWater:(x,z)=>z> -23.2});s.advance(15.551);const h=hits(s);assert.equal(h.length,4);close(s.staminaBlockedUntil,16);s.isWater=()=>true;s.struggleYaw=Math.PI/2;s.setRodYaw(s.struggleYaw,15.551);s.setReeling(true,15.551);s.advance(15.999);assert.equal(s.fishStamina,100);s.advance(16.251);assert.equal(s.fishStamina,97);
+});
+
+test('a stamina tick exactly coincident with impact is deferred, and no lost clock time is drained during grace',()=>{
+ const fish=profile({strength:{interval:10,amount:3},speed:10});
+ const control=fight({fish,isWater:()=>true});control.setRodYaw(Math.PI/2,15);control.setReeling(true,15);control.advance(15.25);const boundary=control.fishX;
+ const s=fight({fish,isWater:x=>x>boundary});s.setRodYaw(Math.PI/2,15);s.setReeling(true,15);s.advance(15.25);assert.equal(hits(s).length,1);assert.equal(s.fishStamina,100);close(s.staminaClock,1);close(s.staminaBlockedUntil,15.75);s.advance(15.749);assert.equal(s.fishStamina,100);s.advance(15.75001);assert.equal(s.fishStamina,99.5);assert.ok(s.staminaClock<.001);
+});
+
+test('partial drain progress and the grace deadline agree across long updates and 25/50/100Hz',()=>{
+ const make=()=>{const s=fight({fish:profile({strength:{interval:10,amount:3},speed:2})});s.setRodYaw(.8,15);s.setReeling(true,15);return s;};const a=make();a.advance(17);const h=hits(a);assert.equal(h.length,1);
+ for(const fps of [25,50,100]){const b=make();for(let i=1;i<=2*fps;i++)b.advance(15+i/fps);const e=hits(b);close(e[0].at,h[0].at,1e-6);for(const key of ['fishStamina','staminaClock','staminaBlockedUntil','phaseEndsAt','durability'])close(a[key],b[key],1e-6);}
+});
+
+test('failing and casting again clear the shore retry and stamina grace clocks',()=>{
+ const s=fight({isWater:x=>x>-.1});s.advance(15.11);assert.ok(Number.isFinite(s.staminaBlockedUntil));s.fail('escaped',15.11);assert.equal(s.staminaBlockedUntil,-Infinity);assert.equal(s.nextShoreHitAt,-Infinity);s.cast(16,0);assert.equal(s.snapshot(16).staminaBlockedUntil,null);assert.equal(s.snapshot(16).nextShoreHitAt,null);
 });

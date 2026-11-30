@@ -1,7 +1,7 @@
 import {FISH_CATALOG,DEFAULT_CATCH_COLOR} from './fish-data.js';
 import {getMapEncounterTable} from './map-registry.js';
 // Meters, radians, monotonic seconds; resource ticks are independent of rendering.
-export const FISHING=Object.freeze({distance:23,flight:.8,minWait:15,maxWait:60,hookWindow:3.7,baseSpeed:3.75,catchDistance:1.25,recastDelay:.8,noticeDelay:.3,noticeFadeAt:4.5,noticeFadeDuration:.6,maxDistance:50,landGraceDistance:10,shoreHitDamage:15,lineMaximum:100,regenDelay:.95,regenInterval:.1,regenAmount:2.5});
+export const FISHING=Object.freeze({distance:23,flight:.8,minWait:15,maxWait:60,hookWindow:3.7,baseSpeed:3.75,catchDistance:1.25,recastDelay:.8,noticeDelay:.3,noticeFadeAt:4.5,noticeFadeDuration:.6,maxDistance:50,landGraceDistance:10,shoreHitDamage:15,shoreHitInterval:.1,shoreStaminaGrace:.5,lineMaximum:100,regenDelay:.95,regenInterval:.1,regenAmount:2.5});
 export const FISH_SPECIES=FISH_CATALOG.profiles;
 // Preserve named exports consumed by existing callers and species-specific tests.
 export const {TILAPIA,BLUEGILL,REDEAR,BLACKBERRY_BASS,GOLDEN_SHINER,NILE_TILAPIA,COMMON_CARP,EUROPEAN_PERCH,WHITE_CATFISH,CHANNEL_CATFISH,LARGEMOUTH_BASS,CHAIN_PICKEREL,LEOPARD_PLECO,LONGNOSE_GAR,MAYAN_CICHLID,OSCAR,FLORIDA_GAR,YELLOW_BULLHEAD,BOWFIN}=FISH_CATALOG.byId;
@@ -33,7 +33,7 @@ export class FishingSession{
     this.encounters=encounters;
     if(randomSpecies)pickFish(0,this.fishPool,encounters);
     this.timing=timing;this.requireNet=requireNet;this.random=random;this.randomSpecies=randomSpecies;this.profile=fish;this.player={x:player.x,z:player.z};this.isWater=isWater;
-    this.lastBurstUsed=false;this.turnDebuffActive=false;this.shoreContact=false;
+    this.lastBurstUsed=false;this.turnDebuffActive=false;this.shoreContact=false;this.nextShoreHitAt=-Infinity;this.staminaBlockedUntil=-Infinity;
     this.phaseIndex=0;this.lastCatchName=null;this.lastCatchColor=DEFAULT_CATCH_COLOR;
     this.forcedFish=null;this.forcedRemaining=0;this.forcedCastFish=null;
     this.state='idle';this.fishX=player.x;this.fishZ=player.z;this.castYaw=0;this.rodYaw=0;
@@ -80,7 +80,7 @@ export class FishingSession{
     this.catchAt=null;this.reeling=false;this.outcome=null;this.failure=null;
     this.durability=this.lineMaximum;this.fishStamina=this.profile.stamina;this.fishPhase=null;this.phaseEndsAt=Infinity;this.round=0;
     this.damageClock=0;this.staminaClock=0;this.lastDamageAt=null;this.nextRegenAt=Infinity;
-    this.lastBurstUsed=false;this.turnDebuffActive=false;this.shoreContact=false;
+    this.lastBurstUsed=false;this.turnDebuffActive=false;this.shoreContact=false;this.nextShoreHitAt=-Infinity;this.staminaBlockedUntil=-Infinity;
     this.events.push({type:'cast',at:now});return true;
   }
   hook(now){this.advance(now);if(this.state!=='bite')return false;this.state='fighting';this.reeling=false;this.beginRound(now);this.events.push({type:'hooked',at:now});return true;}
@@ -101,6 +101,7 @@ export class FishingSession{
   turnDirection(){this.phaseSide*=-1;this.chooseDirection();const special=this.profile.behavior?.turnDebuff;this.turnDebuffActive=!!special&&this.randomUnit()<special.chance;}
   nextLeg(t){this.fishPhase=PHASES[this.phaseIndex];this.turnDirection();this.phaseEndsAt=t+this.struggleDurations[this.phaseIndex];}
   hitShore(t){
+    this.nextShoreHitAt=t+FISHING.shoreHitInterval;this.staminaBlockedUntil=t+FISHING.shoreStaminaGrace;
     this.durability=Math.max(0,this.durability-FISHING.shoreHitDamage);this.lastDamageAt=t;this.nextRegenAt=t+FISHING.regenDelay;
     this.events.push({type:'shore-hit',at:t,amount:FISHING.shoreHitDamage});
     if(this.durability<=EPS){this.durability=0;this.fail('line-broken',t);return;}
@@ -134,7 +135,7 @@ export class FishingSession{
     if(this.durability===this.lineMaximum)this.nextRegenAt=Infinity;
   }
   fail(reason,t){
-    this.turnDebuffActive=false;this.shoreContact=false;
+    this.turnDebuffActive=false;this.shoreContact=false;this.nextShoreHitAt=-Infinity;this.staminaBlockedUntil=-Infinity;
     this.failure={reason,at:t,distance:this.distance,position:{x:this.fishX,z:this.fishZ}};
     this.state='idle';this.reeling=false;this.outcome=reason;this.fishPhase=null;this.phaseEndsAt=Infinity;
     this.fishX=this.player.x;this.fishZ=this.player.z;this.events.push({type:reason==='missed'?'missed':'failed',reason,at:t});
@@ -153,7 +154,7 @@ export class FishingSession{
     const d=this.distance;this.fishX=this.player.x+(this.fishX-this.player.x)*FISHING.catchDistance/d;this.fishZ=this.player.z+(this.fishZ-this.player.z)*FISHING.catchDistance/d;
     this.catchAt=t;this.lastCatchAt=t;this.state='caught';this.reeling=false;this.catches++;this.outcome='caught';this.fishPhase=null;this.phaseEndsAt=Infinity;this.events.push({type:'caught',at:t});
   }
-  move(dt){
+  move(dt,t){
     const x=this.fishX-this.player.x,z=this.fishZ-this.player.z,d=Math.hypot(x,z);
     let vx=0,vz=0;if(this.struggling){vx=-Math.sin(this.struggleYaw)*this.fishMoveSpeed;vz=-Math.cos(this.struggleYaw)*this.fishMoveSpeed;}
     if(this.reeling){const speed=this.speed;vx-=x/d*speed;vz-=z/d*speed;}
@@ -167,26 +168,36 @@ export class FishingSession{
       let low=0,high=1;for(let i=0;i<26;i++){const mid=(low+high)/2;if(isLand(mid))high=mid;else low=mid;}
       if(high<=fraction){
         travelFraction=low;
-        if(!this.shoreContact){event='shore-hit';fraction=high;this.shoreContact=true;}
-        // Still pushing into the same bank: stay at the last wet point but use
-        // the full time step, so neither repeated damage nor a zero-time loop occurs.
+        this.shoreContact=true;
+        if(t+EPS>=this.nextShoreHitAt){event='shore-hit';fraction=high;}
+        // Between impacts the fish stays at the last wet point and consumes
+        // simulation time; the next .1-second retry can turn and charge again.
         else{event=null;fraction=1;}
       }
     }else if(Math.hypot(dx*fraction,dz*fraction)>EPS)this.shoreContact=false;
     const travel=travelFraction??fraction;this.fishX+=dx*travel;this.fishZ+=dz*travel;return {event,fraction};
+  }
+  drainStamina(t,amount){
+    this.staminaClock=Math.max(0,this.staminaClock-1);this.fishStamina=Math.max(0,this.fishStamina-amount);
+    if(this.fishStamina<=EPS){this.fishStamina=0;this.fishPhase='exhausted';this.phaseEndsAt=Infinity;this.turnDebuffActive=false;this.events.push({type:'exhausted',at:t});this.tryLastBurst(t);}
   }
   simulate(from,to){
     let cursor=from;
     while(this.state==='fighting'&&cursor<to-EPS){
       this.transition(cursor);this.tryLastBurst(cursor);
       if(this.fishPhase==='exhausted'&&!this.reeling){this.restore(to);break;}
-      const active=this.struggling&&this.reeling,band=active&&this.fishPhase!=='last-burst'?staminaDrain(this.struggleAngle):null,damageRate=this.damageRateScale;
+      const active=this.struggling&&this.reeling,band=active&&cursor+EPS>=this.staminaBlockedUntil&&this.fishPhase!=='last-burst'?staminaDrain(this.struggleAngle):null,damageRate=this.damageRateScale;
+      // Freeze partial drain progress during the grace window, including
+      // a tick coincident with impact; resume only after the window ends.
+      if(band&&this.staminaClock>=1-EPS){this.drainStamina(cursor,band.amount);continue;}
       let dt=Math.min(STEP,to-cursor,this.phaseEndsAt-cursor);
+      if(this.nextShoreHitAt>cursor+EPS)dt=Math.min(dt,this.nextShoreHitAt-cursor);
+      if(this.staminaBlockedUntil>cursor+EPS)dt=Math.min(dt,this.staminaBlockedUntil-cursor);
       if(active)dt=Math.min(dt,(this.profile.strength.interval-this.damageClock)/damageRate);
       if(band)dt=Math.min(dt,(1-this.staminaClock)*band.interval);
       if(this.nextRegenAt>cursor+EPS)dt=Math.min(dt,this.nextRegenAt-cursor);else this.restore(cursor);
       if(dt<EPS)dt=Math.min(STEP,to-cursor);
-      const result=this.move(dt);dt*=result.fraction;cursor+=dt;
+      const result=this.move(dt,cursor);dt*=result.fraction;cursor+=dt;
       if(active)this.damageClock+=dt*damageRate;if(band)this.staminaClock+=dt/band.interval;
       if(result.event==='last-burst'){this.tryLastBurst(cursor);continue;}
       if(result.event==='shore-hit'){this.hitShore(cursor);if(this.state!=='fighting')break;}
@@ -196,10 +207,7 @@ export class FishingSession{
         this.durability=Math.max(0,this.durability-this.profile.strength.amount);this.lastDamageAt=cursor;this.nextRegenAt=cursor+FISHING.regenDelay;
         if(this.durability<=EPS){this.durability=0;this.fail('line-broken',cursor);break;}
       }
-      if(band&&this.staminaClock>=1-EPS){
-        this.staminaClock=Math.max(0,this.staminaClock-1);this.fishStamina=Math.max(0,this.fishStamina-band.amount);
-        if(this.fishStamina<=EPS){this.fishStamina=0;this.fishPhase='exhausted';this.phaseEndsAt=Infinity;this.turnDebuffActive=false;this.events.push({type:'exhausted',at:cursor});this.tryLastBurst(cursor);}
-      }
+      if(band&&cursor+EPS>=this.staminaBlockedUntil&&this.staminaClock>=1-EPS)this.drainStamina(cursor,band.amount);
       this.restore(cursor);
     }
     if(this.state==='fighting')this.transition(to);
@@ -215,5 +223,5 @@ export class FishingSession{
   }
   noticeOpacity(now){if(this.lastCatchAt===null)return 0;const age=now-this.lastCatchAt;if(age<FISHING.noticeDelay)return 0;if(age<FISHING.noticeFadeAt)return 1;return Math.max(0,1-(age-FISHING.noticeFadeAt)/FISHING.noticeFadeDuration);}
   drainEvents(){const e=this.events;this.events=[];return e;}
-  snapshot(now){return {lastBurstUsed:this.lastBurstUsed,lastBurstActive:this.fishPhase==='last-burst',turnSpecialActive:this.turnSpecialActive,fishMoveSpeed:this.fishMoveSpeed,damageRateScale:this.damageRateScale,ownerMode:this.ownerState,fishName:this.profile.name,lastCatchName:this.lastCatchName,lastCatchColor:this.lastCatchColor,phaseIndex:this.phaseIndex,state:this.state,distance:this.distance,rodYaw:this.rodYaw,fishYaw:this.fishYaw,castYaw:this.castYaw,fishPosition:{x:this.fishX,z:this.fishZ},angle:this.angle,efficiency:this.efficiency,speed:this.speed,reeling:this.reeling,castAt:this.castAt,biteAt:this.biteAt,hookDeadline:this.hookDeadline,catchAt:this.catchAt,lastCatchAt:this.lastCatchAt,catches:this.catches,outcome:this.outcome,failure:this.failure,noticeOpacity:this.noticeOpacity(now),durability:this.durability,durabilityMaximum:this.lineMaximum,reelBaseSpeed:this.reelBaseSpeed,fishSpeedScale:this.fishSpeedScale,durabilityTier:durabilityTier(this.durability,this.lineMaximum),lineColor:LINE_COLORS[durabilityTier(this.durability,this.lineMaximum)],fishStamina:this.fishStamina,fishStaminaMaximum:this.profile.stamina,fishPhase:this.fishPhase,phaseSide:this.phaseSide,phaseRemaining:Number.isFinite(this.phaseEndsAt)?Math.max(0,this.phaseEndsAt-now):null,round:this.round,roundYaw:this.roundYaw,struggleYaw:this.struggling?this.struggleYaw:null,struggleAngle:this.struggleAngle,lastDamageAt:this.lastDamageAt,nextRegenAt:Number.isFinite(this.nextRegenAt)?this.nextRegenAt:null};}
+  snapshot(now){return {nextShoreHitAt:Number.isFinite(this.nextShoreHitAt)?this.nextShoreHitAt:null,staminaBlockedUntil:Number.isFinite(this.staminaBlockedUntil)?this.staminaBlockedUntil:null,lastBurstUsed:this.lastBurstUsed,lastBurstActive:this.fishPhase==='last-burst',turnSpecialActive:this.turnSpecialActive,fishMoveSpeed:this.fishMoveSpeed,damageRateScale:this.damageRateScale,ownerMode:this.ownerState,fishName:this.profile.name,lastCatchName:this.lastCatchName,lastCatchColor:this.lastCatchColor,phaseIndex:this.phaseIndex,state:this.state,distance:this.distance,rodYaw:this.rodYaw,fishYaw:this.fishYaw,castYaw:this.castYaw,fishPosition:{x:this.fishX,z:this.fishZ},angle:this.angle,efficiency:this.efficiency,speed:this.speed,reeling:this.reeling,castAt:this.castAt,biteAt:this.biteAt,hookDeadline:this.hookDeadline,catchAt:this.catchAt,lastCatchAt:this.lastCatchAt,catches:this.catches,outcome:this.outcome,failure:this.failure,noticeOpacity:this.noticeOpacity(now),durability:this.durability,durabilityMaximum:this.lineMaximum,reelBaseSpeed:this.reelBaseSpeed,fishSpeedScale:this.fishSpeedScale,durabilityTier:durabilityTier(this.durability,this.lineMaximum),lineColor:LINE_COLORS[durabilityTier(this.durability,this.lineMaximum)],fishStamina:this.fishStamina,fishStaminaMaximum:this.profile.stamina,fishPhase:this.fishPhase,phaseSide:this.phaseSide,phaseRemaining:Number.isFinite(this.phaseEndsAt)?Math.max(0,this.phaseEndsAt-now):null,round:this.round,roundYaw:this.roundYaw,struggleYaw:this.struggling?this.struggleYaw:null,struggleAngle:this.struggleAngle,lastDamageAt:this.lastDamageAt,nextRegenAt:Number.isFinite(this.nextRegenAt)?this.nextRegenAt:null};}
 }

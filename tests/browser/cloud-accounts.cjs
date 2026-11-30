@@ -27,7 +27,7 @@ const server=http.createServer((req,res)=>{try{
           const {action,p}=route.request().postDataJSON();if(action==='save'&&c.failNextSave){c.failNextSave=false;return route.abort('failed');}const result=await call(action,p);
           return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(result)});
         });
-      }
+      }else await c.route('**/cloud-config.js*',route=>route.fulfill({contentType:'text/javascript',body:"export const CLOUD_CONFIG={url:'',publicKey:''};"}));
       await c.addInitScript(({legacy})=>{
         localStorage.setItem('fisher-realm-render-settings-v1',JSON.stringify({version:1,quality:'low',maxFps:25,auto:false}));
         if(legacy&&!localStorage.getItem('seeded')){
@@ -66,6 +66,10 @@ const server=http.createServer((req,res)=>{try{
     await b.page.locator('[data-close]').click();
     await open(a.page);await a.page.locator('#account-retry').click();await a.page.waitForFunction(()=>document.querySelector('#account-error').textContent.includes('其他窗口'));
     const after=await call('state',{token:aSession.token,client:require('node:crypto').randomUUID()});assert.equal(after.writable,false);
+    await a.page.locator('#account-change').click();await a.page.locator('#account-login-name').fill('小鱼');await a.page.locator('#account-login-password').fill('999999');await a.page.locator('#account-login-submit').click();
+    await a.page.waitForFunction(()=>document.querySelector('#account-error').textContent.includes('密码不正确'));
+    await a.page.locator('#account-login-name').fill('另一个测试');await a.page.locator('#account-login-password').fill('001234');
+    await reloadAfter(a.page,()=>a.page.locator('#account-login-submit').click());await open(a.page);assert.equal(await a.page.locator('#account-name').textContent(),'另一个测试');
     // Original game inputs and public commands continue to work with an account-scoped save.
     await require('./enter-lake.cjs')(b.page);await b.page.waitForFunction(()=>window.lakeside);await b.page.locator('#loading').waitFor({state:'hidden'});
     assert.equal((await b.page.evaluate(()=>window.lakeside.getState())).storage.coins,2345);
@@ -94,7 +98,7 @@ const server=http.createServer((req,res)=>{try{
     await require('./enter-lake.cjs')(g.page);assert.equal((await g.page.evaluate(()=>window.lakeside.getState())).storage.coins,0);
     assert.deepEqual(errors,[]);
     const report={result:'passed',realPostgresRPC:true,legacy2345CoinsPreserved:true,threeIndependentCloudSlots:true,deleteCurrentDenied:true,
-      crossBrowserTakeover:true,oldWriterBlocked:true,cloudCommandsPreserved:true,settingsCreateRetryNoDuplicate:true,offlinePausesGame:true,reconnectResumes:true,crossDevice111Coins:true,guestWithoutCloudWorks:true,pageErrors:errors};
+      crossBrowserTakeover:true,oldWriterBlocked:true,cleanLockedAccountCanSwitch:true,wrongPasswordShownOverLeaseStatus:true,cloudCommandsPreserved:true,settingsCreateRetryNoDuplicate:true,offlinePausesGame:true,reconnectResumes:true,crossDevice111Coins:true,guestWithoutCloudWorks:true,pageErrors:errors};
     fs.writeFileSync(path.join(output,'acceptance.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
   }finally{if(browser)await browser.close();if(server.listening)await new Promise(r=>server.close(r));await db.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

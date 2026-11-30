@@ -2,6 +2,28 @@
 
 范围仅电脑版。好友按钮目前打开账号界面；好友关系、聊天、赠鱼、追收和 searcher 后台分别属于后续阶段，尚未接入。手机版、鱼参数、地图概率、碰撞、装备与背包规则不变，公开测试指令仍可使用。
 
+## 2026-11-30 云端接入结果
+
+- 已接通用户创建的 `fisher-realm` 专用项目，项目ID `cqcrtrsngrpnvyduokaz`，API `https://cqcrtrsngrpnvyduokaz.supabase.co`。已核对组织为 Free、项目 `ACTIVE_HEALTHY`；实际区域为悉尼 `ap-southeast-2`，实例 Nano，未升级付费。
+- 初始迁移已部署，云端记录 `20261130151902 / accounts_cloud_save_foundation`，内容对应 `cloud/migrations/001_accounts.sql`。后续数据库变更须另加迁移，不得在此项目重跑初始建表文件。
+- `cloud-config.js` 仅包含公开 URL 和 `sb_publishable_...` 密钥，不含数据库密码、service_role 或 secret key。
+- 真实 Chromium 浏览器未拦截 API：2345金币旧档迁入、三个云槽、当前槽禁止删除、跨浏览器接管、旧窗口停止写入、断网暂停/恢复、111金币跨设备恢复、错误密码、每浏览器两个注册额度及重复旧档绑定拦截均通过，无页面错误。游客原始本机资料保留。
+- 私有 schema 的实际 REST 访问返回 `PGRST106`；数据库内复核6张表均开启 RLS，anon/authenticated 均无直接 SELECT 权限，匿名角色也无私有 schema USAGE 和内部函数 EXECUTE 权限。
+- 本次两个人工 QA 账号及三个测试浏览器标识已按记录的 UUID 清理，未修改用户现有浏览器存档。真实联调结果在 `.qa/cloud-live/acceptance.json`；测试密码与会话令牌不写入结果文件。
+- 复核补充：当前账号已经同步、只是写入权被另一设备接管时，仍可直接换账号；有待传进度时继续阻止切换。本次密码错误优先显示本次登录错误，不被旧的租约状态遮盖；单元测试和浏览器专项均覆盖这两个场景。
+- 这是第一阶段的云端接入验收；电脑版网页仍须经 PR #74 审查、用户批准后才合并发布。后续好友、聊天、赠礼及后台阶段尚未开发。
+
+### 数据库检查提示及处理依据
+
+安全、性能、健康检查均已完成，没有 critical 项；存在两项 warning，来自唯一公开入口 `public.fr_account` 的 SECURITY DEFINER 执行模式：
+
+| 检查 | 处理依据 |
+| --- | --- |
+| [匿名角色可执行 SECURITY DEFINER 函数（0028）](https://supabase.com/docs/guides/database/database-linter?lint=0028_anon_security_definer_function_executable) | 注册/登录是有意公开的入口；所有存档读写仍在服务器校验随机会话、账号状态、租约/epoch及版本。无效会话已实测拒绝，私有表不开放。 |
+| [authenticated 角色可执行 SECURITY DEFINER 函数（0029）](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable) | 同一入口对该角色也必须执行相同的自定义会话校验，不因具备 Supabase 角色就获得玩家资产权限。没有其他公开的游戏管理员函数。 |
+
+这两项保留为已解释、需持续复核的提示，不能把检查结果写成“零告警”。6张私有表的“RLS无策略”info 对应默认拒绝直接访问；新建外键及过期会话索引的“尚未使用”info 不代表应删除必要索引。今后新增账号入口、后台或赠礼操作时须重新检查授权边界。
+
 ## 服务与上线前置条件
 
 采用 Supabase PostgreSQL + 单个受保护 RPC `public.fr_account`。游戏仍由原 GitHub Pages 提供，无需把数据库密码或 service_role 放入网页，也不需要另开收费 Node 服务。这里没有使用 Supabase Auth 的邮箱登录，而是由数据库处理本游戏的名字与数字密码规则。
@@ -51,3 +73,5 @@
 `node tests/browser/cloud-accounts.cjs` 使用本机静态网页和真实 SQL 函数，浏览器只替换连接配置与 HTTP 传输。覆盖迁入2345金币、三槽创建/删除/切换、跨浏览器接管、旧窗口停写、原公开指令、弹窗暂停、断网暂停/恢复、跨设备111金币恢复及空配置游客玩法。结果及截图保存在 `.qa/cloud-accounts/`，不提交测试令牌。
 
 这些测试验证事务和前端接入，不能代替真正 Supabase 的网关、CORS、项目权限、实际延迟与免费额度验收。真实项目联调完成前，本阶段保持待接通状态，后续社交阶段不得先行发布。
+
+真实云端专项：设置 `FISHER_REALM_LIVE_CLOUD=1` 后运行 `node tests/browser/cloud-live.cjs`。它使用当前公开配置和独立浏览器上下文创建带 QA 前缀的人工账号，记录本次账号/设备 UUID，必须在结束后仅按该记录清理测试数据。不要用真实玩家账号、不要批量清空整张表，不要记录密码或令牌。此专项不属于日常新增普通鱼的验收，不应每次新增鱼重复运行。

@@ -29,6 +29,12 @@ create table fr_private.legacy_claims (
   source_id uuid primary key, content_hash bytea not null unique,
   account_id uuid not null references fr_private.accounts(id), claimed_at timestamptz not null default now()
 );
+-- Foreign-key lookups and expired-session cleanup must not scan all accounts/sessions.
+create index accounts_registered_device_idx on fr_private.accounts(registered_device);
+create index sessions_account_idx on fr_private.sessions(account_id);
+create index sessions_device_idx on fr_private.sessions(device_id);
+create index sessions_expires_idx on fr_private.sessions(expires_at);
+create index legacy_claims_account_idx on fr_private.legacy_claims(account_id);
 alter table fr_private.devices enable row level security;
 alter table fr_private.accounts enable row level security;
 alter table fr_private.documents enable row level security;

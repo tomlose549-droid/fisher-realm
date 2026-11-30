@@ -30,7 +30,7 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
     find('account-reload').hidden=s.errorCode!=='LOCAL_CHANGED';
     find('account-takeover').hidden=!s.profile||!['WRITER_CHANGED','SAVE_CONFLICT'].includes(s.errorCode);
     find('account-takeover').textContent=s.errorCode==='WRITER_CHANGED'?'在此设备接管并恢复同步':'另存本机备份，使用云端存档';
-    message.textContent=s.error??localError;
+    message.textContent=localError||s.error||'';
     find('account-login-submit').disabled=busy||!s.configured;
     if(!s.configured&&!s.profile)message.textContent='云服务尚未配置。游客游戏不受影响；云项目接通后才能注册登录。';
     if(dialog.open)renderSlots();

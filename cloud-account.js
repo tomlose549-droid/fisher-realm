@@ -119,7 +119,11 @@ export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.rando
     login({name,password,importLegacy=false}){return serial(async()=>{
       if(!api.configured)throw new CloudError('NOT_CONFIGURED');
       const reauth=!!session&&name.trim().normalize('NFKC').toLowerCase()===session.profile.name.normalize('NFKC').toLowerCase();
-      if(session&&!reauth&&!(await upload()))throw error;
+      if(session&&!reauth){
+        checkSession();if(!cache)throw error??new CloudError('INVALID_SAVE');
+        // Leaving a fully synced account does not require taking its write lease from another device.
+        if(cache.dirty&&!(await upload()))throw error;
+      }
       let reply;
       try{
         const legacy=importLegacy?createSaveSlots({storage}).snapshot():null;

@@ -57,6 +57,12 @@ test('offline sign-out permits guest play only when cloud progress was already c
   f.network=false;await m.login({name:'a',password:'001234'});f.change(m,'pending');f.network=true;m.markOffline();
   await assert.rejects(m.logout(),{code:'NETWORK'});assert.equal(m.status().profile.name,'a');assert.equal(m.backup().dirty,true);
 });
+test('switching away from a clean account does not require its lost write lease',async()=>{
+  const f=fixture(),m=f.make();await m.init();await m.login({name:'a',password:'001234'});f.change(m,'confirmed');await m.flush();
+  const original=f.api.call;f.api.call=async(action,p)=>{if(action==='state'&&p.token==='session:a')throw new CloudError('WRITER_CHANGED');return original(action,p);};
+  assert.equal(await m.refresh(),false);assert.equal(m.status().canPlay,false);assert.equal(m.status().dirty,false);
+  await m.login({name:'b',password:'001234'});assert.equal(m.status().profile.name,'b');assert.equal(f.docs.get('a').data.slots[0].data.inventory.marker,'confirmed');
+});
 test('lost acknowledgement recovers, including another local change while request is in flight',async()=>{
   const f=fixture(),m=f.make();await m.init();await m.login({name:'a',password:'001234'});f.change(m,'saved');f.loseAck=true;
   assert.equal(await m.flush(),false);assert.equal(f.docs.get('a').revision,1);assert.equal(await m.refresh(),true);assert.equal(f.docs.get('a').revision,1);

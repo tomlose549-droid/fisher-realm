@@ -1,3 +1,2 @@
-// Public connection settings only. Configure after creating the free Supabase project.
-// Never paste a service_role / secret key or a database password here.
-export const CLOUD_CONFIG=Object.freeze({url:'',publicKey:''});
+// Public connection settings only. Secret/service_role keys and database passwords are forbidden.
+export const CLOUD_CONFIG=Object.freeze({"url":"https://cqcrtrsngrpnvyduokaz.supabase.co","publicKey":"sb_publishable_25YIDIq-uO_s100wRdPp7Q_MxwqMxvp"});

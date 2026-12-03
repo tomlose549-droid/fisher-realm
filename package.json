@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.84.0",
+  "version": "0.85.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -113,7 +113,10 @@
       "cloud-account.js",
       "account-session.js",
       "account-panel.js",
-      "social-panel.js"
+      "social-panel.js",
+      "weather-rules.js",
+      "weather-audio.js",
+      "rendering/weather.js"
     ],
     "styles": [
       "style.css"

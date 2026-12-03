@@ -1,3 +1,4 @@
+import {WEATHER_ICONS} from './weather-rules.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
 import {Metrics,AutoQuality} from './rendering/performance.js';
 import {mapUnlocked} from './shop-progression.js';
@@ -61,11 +62,11 @@ gameTime.pause();
 // Closing a previous modal queues its close event; only the last modal may resume.
 function prepareModal(){
   setSettingsOpen(false);keys.clear();stopDragging();fishing.release();
-  if(!gameTime.paused){gameTime.pause();fishing.update(gameTime.now());fishing.pauseAudio();}
+  if(!gameTime.paused){gameTime.pause();fishing.update(gameTime.now());fishing.pauseAudio();map?.setPaused(true);}
   for(const open of document.querySelectorAll('dialog[open]'))open.close();
   sceneDirty=true;
 }
-function finishModal(){discoveries.flush();playerStorage.flush();if(cloudAccount.status().canPlay&&!inWorld&&!renderBusy&&!document.querySelector('dialog[open]')){gameTime.resume();fishing.resumeAudio();clock.reset();renderMetrics.resetWindow();nextFrame=performance.now();sampleStart=nextFrame;sampleFrames=0;}}
+function finishModal(){discoveries.flush();playerStorage.flush();if(cloudAccount.status().canPlay&&!inWorld&&!renderBusy&&!document.querySelector('dialog[open]')){gameTime.resume();fishing.resumeAudio();map?.setPaused(false);clock.reset();renderMetrics.resetWindow();nextFrame=performance.now();sampleStart=nextFrame;sampleFrames=0;}}
 const saveSlots=createSaveSlots({storage:cloudAccount.storage});
 const playerStorage=createPlayerStorage({storage:saveSlots.storage,onSaveError:()=>toast('存储空间不足或不可用，请稍后重试保存')});
 const inventory=createInventory({store:playerStorage,toast,onOpen:prepareModal,onClose:finishModal});
@@ -146,9 +147,9 @@ async function prepareMapView(id){renderBusy=true;loadingView(true);initialPrepa
 async function changeQuality(tier){if(!['low','medium','high'].includes(tier))throw Error('画质无效');renderSettings.set({quality:tier});fine=tier!=='low';syncRenderControls();
  if(initialPreparation){if(tier==='low')initialPreparation.abort();return;}
  if(!map){adaptiveScale=1;applyResolution();return;}
- const token=++renderOperation;renderBusy=true;loadingView(true);keys.clear();stopDragging();fishing.release();if(!gameTime.paused){gameTime.pause();fishing.update(gameTime.now());fishing.pauseAudio();}
+ const token=++renderOperation;renderBusy=true;loadingView(true);keys.clear();stopDragging();fishing.release();if(!gameTime.paused){gameTime.pause();fishing.update(gameTime.now());fishing.pauseAudio();map?.setPaused(true);}
  try{await map.setQuality(tier);}catch(error){if(token!==renderOperation)return;if(tier!=='low'){renderSettings.set({quality:'low'});fine=false;syncRenderControls();await map.setQuality('low');toast('写实场景暂不可用，已切回当前场景');}else{toast('画面准备失败，请返回地图重试');throw error;}}
- finally{if(token===renderOperation){renderBusy=false;loadingView(false);autoQuality.reset();adaptiveScale=1;applyResolution();renderSettledAt=performance.now();renderMetrics.resetWindow();sceneDirty=true;clock.reset();nextFrame=performance.now();if(cloudAccount.status().canPlay&&!inWorld&&!document.querySelector('dialog[open]')){gameTime.resume();fishing.resumeAudio();}canvas.focus({preventScroll:true});}}
+ finally{if(token===renderOperation){renderBusy=false;loadingView(false);autoQuality.reset();adaptiveScale=1;applyResolution();renderSettledAt=performance.now();renderMetrics.resetWindow();sceneDirty=true;clock.reset();nextFrame=performance.now();if(cloudAccount.status().canPlay&&!inWorld&&!document.querySelector('dialog[open]')){gameTime.resume();fishing.resumeAudio();map?.setPaused(false);}canvas.focus({preventScroll:true});}}
 }
 document.querySelector('#quality').addEventListener('click',()=>{const tiers=['low','medium','high'];void changeQuality(tiers[(tiers.indexOf(renderSettings.value.quality)+1)%3]).catch(console.error);});
 document.querySelector('#auto-render').addEventListener('change',event=>{renderSettings.set({automatic:event.target.checked});autoQuality.reset();adaptiveScale=1;map?.setAdaptive(1);applyResolution();});
@@ -236,16 +237,16 @@ function prepareWorldReturn(){
   return true;
 }
 function returnToWorld(){
-  inWorld=true;keys.clear();stopDragging();fishing.release();gameTime.pause();fishing.pauseAudio();mapSession.leave();map=null;document.querySelector('#game').classList.add('world-mode');worldReturn();return true;
+  inWorld=true;keys.clear();stopDragging();fishing.release();gameTime.pause();fishing.pauseAudio();map?.setPaused(true);mapSession.leave();map=null;document.querySelector('#game').classList.add('world-mode');worldReturn();return true;
 }
 const mapEntry=createMapEntry({store:playerStorage,getFee:id=>getMapContext(id).entryFee,isUnlocked:id=>mapUnlocked(playerStorage.model.quests,id),
   async prepare(id){
     map=await mapSession.enter(id);autoQuality.reset();adaptiveScale=1;applyResolution();renderSettledAt=performance.now();renderMetrics.resetWindow();
     document.querySelector('.location h2').textContent=map.context.name+' · '+(map.context.labels.spot??(id==='amazon-confluence'?'雨林木平台':'林间钓位'));
-    const weather=document.querySelector('.location p'),icon=weather.querySelector('svg'),breeze=weather.querySelector('span');breeze.textContent=map.context.labels.breeze??'微风拂面';weather.replaceChildren(icon,document.createTextNode((map.context.labels.weather??'晴朗夏日')+' '),breeze);
+    const weather=document.querySelector('.location p'),icon=weather.querySelector('svg'),breeze=weather.querySelector('span');icon.innerHTML=WEATHER_ICONS[map.weather.id];breeze.textContent=map.context.labels.breeze??'微风拂面';weather.replaceChildren(icon,document.createTextNode(map.weather.name+' '),breeze);
     yaw=targetYaw=map.context.spawn.yaw;pitch=targetPitch=map.context.spawn.pitch;camera.rotation.set(pitch,yaw,0);camera.updateMatrixWorld();return map;
   },
-  activate(){if(!cloudAccount.status().canPlay)throw Error('云存档连接已中断，请重试同步');inWorld=false;document.querySelector('#game').classList.remove('world-mode');gameTime.resume();fishing.resumeAudio();clock.reset();nextFrame=performance.now();sampleStart=nextFrame;sampleFrames=0;slowSamples=0;sceneDirty=true;canvas.focus({preventScroll:true});},
+  activate(){if(!cloudAccount.status().canPlay)throw Error('云存档连接已中断，请重试同步');inWorld=false;document.querySelector('#game').classList.remove('world-mode');gameTime.resume();fishing.resumeAudio();map?.setPaused(false);clock.reset();nextFrame=performance.now();sampleStart=nextFrame;sampleFrames=0;slowSamples=0;sceneDirty=true;canvas.focus({preventScroll:true});},
   rollback:returnToWorld
 });
 export const gameUI={
@@ -258,6 +259,6 @@ export const gameUI={
 };
 let cloudPaused=false;
 cloudAccount.subscribe(state=>{
-  if(!state.canPlay){cloudPaused=true;keys.clear();stopDragging();fishing.release();gameTime.pause();fishing.pauseAudio();sceneDirty=true;}
+  if(!state.canPlay){cloudPaused=true;keys.clear();stopDragging();fishing.release();gameTime.pause();fishing.pauseAudio();map?.setPaused(true);sceneDirty=true;}
   else if(cloudPaused){cloudPaused=false;finishModal();}
 });

@@ -9,7 +9,12 @@ export const CLOUD_ERRORS={
   SESSION_EXPIRED:'登录已过期，请重新登录。本机待同步进度仍保留。',ACCOUNT_BLOCKED:'该账号目前已被封禁。',BROWSER_BLOCKED:'此浏览器标识已被限制登录。',
   WRITER_CHANGED:'账号已在其他窗口或设备游玩，当前窗口已暂停写入。',
   SAVE_CONFLICT:'云端已有更新，已停止写入以避免覆盖。请先导出本机备份，再选择使用云端存档。',
-  LOCAL_STORAGE:'本机存储不可用或已满，本次操作未执行。',LOCAL_CHANGED:'其他窗口已经切换账号或修改本机缓存，请刷新后再操作。'
+  LOCAL_STORAGE:'本机存储不可用或已满，本次操作未执行。',LOCAL_CHANGED:'其他窗口已经切换账号或修改本机缓存，请刷新后再操作。',
+  INVALID_NAME:'名字需为1–10个字符，不能包含控制字符。',NAME_TAKEN:'已有同名字账号，请换一个名字。',
+  RENAME_COOLDOWN:'改名后需等待32天才能再次修改。',PLAYER_UNAVAILABLE:'该玩家目前不可用。',
+  INBOX_FULL:'对方已有10条好友申请，暂时无法发送。',REQUEST_INCOMING:'对方已经申请加你为好友，请到好友申请中处理。',
+  REQUEST_GONE:'这条申请已经处理或不存在，请刷新列表。',FRIEND_REQUIRED:'只能与已成为好友的玩家聊天。',
+  INVALID_MESSAGE:'请输入1–1000个字符的纯文字消息。',SOCIAL_RATE_LIMIT:'操作过于频繁，请稍等片刻再试。'
 };
 export class CloudError extends Error{
   constructor(code){super(CLOUD_ERRORS[code]??CLOUD_ERRORS.INVALID_REQUEST);this.code=code;}

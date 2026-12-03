@@ -2,15 +2,17 @@ import {createSaveSlots,SAVE_SLOTS_KEY} from './save-slots.js';
 import {PLAYER_STORAGE_KEY} from './player-storage.js';
 import {DISCOVERIES_KEY} from './fish-discoveries.js';
 import {CloudError} from './cloud-api.js';
+import {createSocialPanel} from './social-panel.js';
 
 const labels={guest:'游客 · 本机存档',loading:'正在读取云存档',ready:'云存档已同步',pending:'进度已保存本机 · 等待同步',saving:'正在同步云存档',blocked:'云存档已暂停写入'};
 export function createAccountPanel({account,getRuntime=()=>null,reload=()=>location.reload(),storage=localStorage}={}){
   const dialog=document.createElement('dialog');dialog.id='account-dialog';dialog.className='account-dialog';
   dialog.innerHTML=`<header><div><p>FISHER REALM · ACCOUNT</p><h2>好友与账号</h2></div><button type="button" data-close aria-label="关闭账号界面">×</button></header>
-    <p class="account-stage">账号与云存档。好友、聊天和赠礼尚未开放。</p>
+    <p class="account-stage">好友与纯文字聊天已开放。赠礼将在后续阶段开放。</p>
     <p id="account-sync-status" role="status"></p><p id="account-error" role="alert"></p>
-    <section id="account-current" hidden><h3 id="account-name"></h3><p>此账号最多3个独立存档，可在其他电脑登录继续游玩。</p><div id="account-slots"></div>
-    <button id="account-new-save" type="button">新建存档</button><button id="account-change" type="button">换账号</button><button id="account-logout" type="button">保存并返回游客</button></section>
+    <section id="account-current" hidden><div class="account-top"><h3 id="account-name"></h3><button id="account-change" type="button">换账号</button></div><div id="social-root"></div>
+    <h4>云存档管理</h4><p>此账号最多3个独立存档，可在其他电脑登录继续游玩。</p><div id="account-slots"></div>
+    <button id="account-new-save" type="button">新建存档</button><button id="account-logout" type="button">保存并返回游客</button></section>
     <form id="account-login"><h3>登录／创建账号</h3><p>新名字会创建账号；已有名字请填写原密码。一个浏览器累计最多创建2个账号。</p>
     <label>名字（最多10个字符）<input id="account-login-name" name="username" autocomplete="username" maxlength="40" required></label>
     <label>密码（6–10位数字）<input id="account-login-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{6,10}" maxlength="10" required></label>
@@ -20,6 +22,9 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
   document.body.append(dialog);
   const find=id=>dialog.querySelector('#'+id),form=find('account-login'),current=find('account-current'),message=find('account-error');
   let busy=false,changing=false,needsReload=false,localError='';
+  const social=createSocialPanel({account,root:find('social-root'),isOpen:()=>dialog.open&&!changing,onRequests(count){
+    for(const id of ['friends-toggle','world-account']){const button=document.querySelector('#'+id);button?.classList.toggle('has-request',count>0);button?.setAttribute('data-requests',String(count));}
+  }});
   const badge=document.createElement('button');badge.id='cloud-status';badge.type='button';badge.className='cloud-status';badge.setAttribute('aria-label','账号及存档同步状态');document.body.append(badge);
   function status(s){
     find('account-sync-status').textContent=labels[s.phase]??'';badge.textContent=(s.profile?s.profile.name+' · ':'')+(labels[s.phase]??'');
@@ -51,7 +56,7 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
       find('account-new-save').disabled=busy||needsReload||snapshot.slots.length>=3||!account.status().canPlay;
     }catch{find('account-new-save').disabled=true;}
   }
-  function open(){getRuntime()?.accountOpen();if(!dialog.open)dialog.showModal();localError='';changing=false;status(account.status());
+  function open(){getRuntime()?.accountOpen();if(!dialog.open)dialog.showModal();localError='';changing=false;status(account.status());social.open();
     try{const hasLegacy=[SAVE_SLOTS_KEY,PLAYER_STORAGE_KEY,DISCOVERIES_KEY].some(key=>storage.getItem(key)!==null),bound=storage.getItem('fisher-realm-legacy-bound-v1');find('account-import').disabled=!hasLegacy||!!bound;find('account-import').checked=false;
       find('account-import-note').textContent=bound?'本机旧档已经绑定过账号，不能再次迁入。':hasLegacy?'仅空白账号可以迁入，之后不能迁给第二个账号。本机游客资料保留备份。':'此浏览器还没有游客旧档，登录后使用账号的云存档。';}catch{find('account-import').disabled=true;}
   }
@@ -75,7 +80,7 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
     if(Array.from(name).length<1||Array.from(name).length>10||!/^[0-9]{6,10}$/.test(password))throw new CloudError('INVALID_CREDENTIALS');
     await settle();await account.login({name,password,importLegacy:find('account-import').checked});find('account-login-password').value='';reload();
   });});
-  find('account-change').addEventListener('click',()=>{changing=true;status(account.status());});
+  find('account-change').addEventListener('click',()=>{changing=true;social.close();status(account.status());});
   find('account-new-save').addEventListener('click',()=>void changeSave('create'));
   find('account-logout').addEventListener('click',()=>void run(async()=>{await settle();await account.logout();reload();}));
   find('account-retry').addEventListener('click',()=>void run(async()=>{if(!(await account.refresh()))throw Error(account.status().error);if(needsReload)reload();}));
@@ -91,7 +96,7 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
   find('account-reload').addEventListener('click',reload);
   dialog.querySelector('[data-close]').addEventListener('click',()=>{if(!busy)dialog.close();});
   dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
-  dialog.addEventListener('close',()=>{find('account-login-password').value='';getRuntime()?.accountClose();});
+  dialog.addEventListener('close',()=>{social.close();find('account-login-password').value='';getRuntime()?.accountClose();});
   badge.addEventListener('click',open);
   for(const id of ['friends-toggle','world-account'])document.querySelector('#'+id)?.addEventListener('click',open);
   account.subscribe(status);
@@ -102,5 +107,5 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
   window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
   window.addEventListener('storage',event=>{if(event.key==='fisher-realm-account-session-v1')account.externalSessionChanged();});
   window.addEventListener('pagehide',()=>{void account.flush();});
-  return {open,dispose(){clearInterval(interval);dialog.remove();badge.remove();}};
+  return {open,dispose(){social.dispose();clearInterval(interval);dialog.remove();badge.remove();}};
 }

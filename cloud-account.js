@@ -115,6 +115,25 @@ export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.rando
       const guard=()=>{if((session?.profile?.id??null)!==identity)throw new CloudError('LOCAL_CHANGED');};
       return {getItem(name){guard();return scopedStorage.getItem(name);},setItem(name,text){guard();return scopedStorage.setItem(name,text);},removeItem(name){guard();return scopedStorage.removeItem(name);}};
     },status,init,flush,
+    async social(op,p={}){
+      if(!session)throw new CloudError('SESSION_EXPIRED');
+      checkSession();const identity=session.profile.id,token=session.token;
+      // Social requests have no save lease and never queue behind or delay a game save.
+      const reply=await api.call('social',{...p,op,token});
+      if(session?.profile.id!==identity||session.token!==token)throw new CloudError('LOCAL_CHANGED');
+      checkSession();
+      if(reply.profile?.id!==identity)throw new CloudError('SESSION_EXPIRED');
+      if((reply.profile.nameVersion??0)>=(session.profile.nameVersion??0)&&reply.profile.name!==session.profile.name){
+        const next={...session,profile:{...session.profile,name:reply.profile.name,nameVersion:reply.profile.nameVersion??0}};
+        const text=JSON.stringify(next);try{storage.setItem(ACCOUNT_SESSION_KEY,text);}catch{throw new CloudError('LOCAL_STORAGE');}
+        session=next;sessionText=text;emit();
+      }else if((reply.profile.nameVersion??0)>(session.profile.nameVersion??0)){
+        const next={...session,profile:{...session.profile,nameVersion:reply.profile.nameVersion}};
+        const text=JSON.stringify(next);try{storage.setItem(ACCOUNT_SESSION_KEY,text);}catch{throw new CloudError('LOCAL_STORAGE');}
+        session=next;sessionText=text;
+      }
+      return reply;
+    },
     subscribe(fn){listeners.add(fn);fn(status());return ()=>listeners.delete(fn);},
     login({name,password,importLegacy=false}){return serial(async()=>{
       if(!api.configured)throw new CloudError('NOT_CONFIGURED');

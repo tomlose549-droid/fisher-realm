@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.js';
 import {getMapDefinition,getMapContext,DEFAULT_MAP_ID} from './map-registry.js';
 import {withDeadline,nextPaint,cancelable} from './rendering/preparation.js';
 import {chooseWeather,weatherUnit} from './weather-rules.js';
-import {createMapWeather} from './rendering/weather.js';
+import {createMapWeather,loadWeatherSky} from './rendering/weather.js';
 import {createRainAudio} from './weather-audio.js';
 
 // One map instance at a time. This factory does not create UI, saves or a render loop.
@@ -11,15 +11,15 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
  const definition=getMapDefinition(id),context=getMapContext(id),hasRealistic=typeof definition.loadRealistic==='function',reflections=createReflectionSchedule((definition.config.quality.fine.reflectionEvery??3)/25);
  let view=null,tier=null,controller=null,generation=0,disposed=false,busy=false;
  const weather=chooseWeather(weatherRandom),weatherSeed=Math.floor(weatherUnit()*4294967296),audio=weather.id==='rain'?createRainAudio({cave:id==='sac-actun'}):null;
- function decorate(candidate,next,previousChildren){
-  const roots=scene.children.filter(o=>!previousChildren.has(o));let layer=null;
-  const apply=value=>{layer=createMapWeather({scene,renderer,context,roots,weather,seed:weatherSeed,quality:value});};
-  try{apply(next);}catch(error){candidate.dispose();throw error;}
+ async function decorate(candidate,next,previousChildren,signal){
+  const roots=scene.children.filter(o=>!previousChildren.has(o));let layer=null,skyImage=null;
+  const apply=value=>{layer=createMapWeather({scene,renderer,context,roots,weather,seed:weatherSeed,quality:value,skyImage});};
+  try{skyImage=await loadWeatherSky(weather,signal);if(signal.aborted)throw signal.reason;apply(next);}catch(error){skyImage?.close();candidate.dispose();throw error;}
   const update=candidate.update.bind(candidate),dispose=candidate.dispose.bind(candidate),diagnostics=candidate.getDiagnostics.bind(candidate),set=candidate.setQuality?.bind(candidate);
   const pass=fn=>(...args)=>{layer.hideReflection?.();try{return fn.apply(candidate,args);}finally{layer.restoreReflection?.();}};
   return {...candidate,update(t){update(t);layer.update(t);},setQuality(value){layer.dispose();set?.(value!=='low');apply(value);},
    ...(candidate.renderPrepasses?{renderPrepasses:pass(candidate.renderPrepasses)}:{renderReflection:pass(candidate.renderReflection)}),
-   getDiagnostics:()=>({...diagnostics(),weather:layer.diagnostics()}),dispose(){layer?.dispose();dispose();}};
+   getDiagnostics:()=>({...diagnostics(),weather:layer.diagnostics()}),dispose(){layer?.dispose();skyImage?.close();skyImage=null;dispose();}};
  }
  const normalize=value=>typeof value==='boolean'?(value?'high':'low'):['low','medium','high'].includes(value)?value:'high';
  const measure=(name,fn)=>fn();
@@ -41,7 +41,7 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
      candidate=await module.createRealistic({parentScene:scene,renderer,camera,quality:next,progress:onProgress,signal:job.signal});
     }else{const {createMap}=await definition.load();if(job.signal.aborted)throw job.signal.reason??new DOMException('Cancelled','AbortError');candidate=createMap(scene,camera,renderer,definition.config,{sharedResources});candidate.setQuality(hasRealistic||next!=='low');}
     if(job.signal.aborted){release();throw job.signal.reason??new DOMException('Cancelled','AbortError');}
-    candidate=decorate(candidate,next,previousChildren);
+    candidate=await decorate(candidate,next,previousChildren,job.signal);
     // Retained fishing/rod materials were compiled against the previous environment
     // and shadow filter. Rebuild their programs once when replacing the visual view.
     const materials=new Set();scene.traverse(o=>{for(const m of [].concat(o.material??[]))materials.add(m);});for(const m of materials)m.needsUpdate=true;

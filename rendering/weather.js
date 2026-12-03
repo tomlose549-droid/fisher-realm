@@ -1,10 +1,19 @@
 import * as THREE from '../vendor/three.module.js';
 import {weatherRng,WEATHER_STYLE} from '../weather-rules.js';
 import {isAperture,ceilingHeight,MAP as CAVE_MAP} from './cenote/config.js';
+import {assetUrl} from '../release-assets.js';
 
-function skyTexture(kind,quality,random){
- const canvas=document.createElement('canvas');canvas.width=quality==='low'?512:1024;canvas.height=canvas.width/2;
+export const DUSK_SKY='map-assets/weather/dusk-sky-v2.jpg';
+export async function loadWeatherSky(weather,signal){
+ if(weather.id!=='dusk')return null;
+ try{const response=await fetch(assetUrl(DUSK_SKY),{signal});if(!response.ok)throw Error('Sky '+response.status);return await createImageBitmap(await response.blob());}
+ catch(error){if(signal?.aborted)throw signal.reason??error;console.warn('晚霞贴图暂不可用，保留程序天空');return null;}
+}
+
+function skyTexture(kind,quality,random,skyImage){
+ const canvas=document.createElement('canvas');canvas.width=skyImage&&quality==='high'?2048:quality==='low'?512:1024;canvas.height=canvas.width/2;
  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,s=WEATHER_STYLE[kind],g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,s.top);g.addColorStop(.5,s.horizon);g.addColorStop(1,s.ground);c.fillStyle=g;c.fillRect(0,0,w,h);
+ if(skyImage){c.drawImage(skyImage,0,0,w,h);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.mapping=THREE.EquirectangularReflectionMapping;return texture;}
  // Soft layered cloud bands, never billboard geometry or additional per-frame passes.
  for(let i=0;i<(kind==='rain'?170:45);i++){const x=random()*w,y=h*(.16+random()*.33),rx=20+random()*w*.15,ry=2+random()*h*.025;c.save();c.translate(x,y);c.scale(rx,ry);const cloud=c.createRadialGradient(0,0,0,0,0,1);cloud.addColorStop(0,kind==='rain'?'rgba(33,48,62,.15)':kind==='dusk'?'rgba(255,198,164,.18)':'rgba(175,193,220,.035)');cloud.addColorStop(1,'rgba(60,70,85,0)');c.fillStyle=cloud;c.fillRect(-1,-1,2,2);c.restore();}
  const dir=new THREE.Vector3(...s.direction).normalize(),u=.5+Math.atan2(dir.z,dir.x)/(Math.PI*2),v=.5-Math.asin(dir.y)/Math.PI,x=u*w,y=v*h;
@@ -45,14 +54,14 @@ function precipitation({root,context,cave,quality,random,time}){
 }
 
 // A reversible visual layer around either classic or PBR views. No input, game state or render loop.
-export function createMapWeather({scene,renderer,context,roots,weather,seed,quality}){
+export function createMapWeather({scene,renderer,context,roots,weather,seed,quality,skyImage=null}){
  const root=new THREE.Group();root.name='weather-effects-'+weather.id;
  if(weather.id==='day')return {update(){},dispose(){},diagnostics:()=>({id:'day',name:weather.name,rain:0,drips:0,rings:0,extraDrawCalls:0})};
  const style=WEATHER_STYLE[weather.id],random=weatherRng(seed),cave=context.id==='sac-actun',undo=[],time={value:0};let closed=false,sky=null,env=null,rain=null;
  const previous={background:scene.background,environment:scene.environment,fog:scene.fog,environmentIntensity:scene.environmentIntensity,backgroundIntensity:scene.backgroundIntensity,backgroundBlurriness:scene.backgroundBlurriness},rotation=scene.backgroundRotation.clone(),envRotation=scene.environmentRotation.clone();
  function dispose(){if(closed)return;closed=true;root.removeFromParent();rain?.dispose();for(const fn of undo.reverse())fn();Object.assign(scene,previous);scene.backgroundRotation.copy(rotation);scene.environmentRotation.copy(envRotation);env?.dispose();sky?.dispose();root.clear();}
  try{
-  sky=skyTexture(weather.id,quality,random);scene.background=sky;scene.backgroundRotation.set(0,0,0);scene.backgroundIntensity=1;scene.backgroundBlurriness=0;
+  sky=skyTexture(weather.id,quality,random,skyImage);scene.background=sky;scene.backgroundRotation.set(0,0,0);scene.backgroundIntensity=1;scene.backgroundBlurriness=0;
   if(renderer.isWebGLRenderer){const generator=new THREE.PMREMGenerator(renderer);try{env=generator.fromEquirectangular(sky);scene.environment=env.texture;scene.environmentRotation.set(0,0,0);}finally{generator.dispose();}}
   scene.environmentIntensity=(previous.environmentIntensity??1)*style.environment;
   const near=cave?38:weather.id==='rain'?45:75,far=cave?145:weather.id==='rain'?180:250;scene.fog=new THREE.Fog(style.horizon,near,far);
@@ -68,7 +77,16 @@ export function createMapWeather({scene,renderer,context,roots,weather,seed,qual
     undo.push(()=>{o.intensity=intensity;o.color.copy(color);if(ground)o.groundColor.copy(ground);o.position.copy(position);o.castShadow=cast;});
    }
    for(const m of [].concat(o.material??[])){
-    if(patched.has(m)||!m.isShaderMaterial)continue;
+    if(patched.has(m))continue;
+    if(weather.id==='night'&&m.isMeshStandardMaterial){
+     patched.add(m);const oldHook=m.onBeforeCompile,oldKey=m.customProgramCacheKey;
+     // A gentle albedo-based fill preserves actual texture/color detail in deep shadow.
+     // Reuse the already sampled diffuseColor: no duplicate texture or extra texture lookup.
+     m.onBeforeCompile=function(shader,...args){oldHook.call(this,shader,...args);shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=max(diffuseColor.rgb,vec3(.05,.06,.075))*vec3(.20,.25,.32);');};
+     m.customProgramCacheKey=()=>oldKey.call(m)+':night-albedo-fill-v2';m.needsUpdate=true;
+     undo.push(()=>{m.onBeforeCompile=oldHook;m.customProgramCacheKey=oldKey;m.needsUpdate=true;});continue;
+    }
+    if(!m.isShaderMaterial)continue;
     const water=m.uniforms.mirrorMap||m.uniforms.reflection,beam=o.userData.weatherBeam||o.name==='bounded-opening-sunbeams';
     if(!water&&!beam)continue;patched.add(m);
     const oldHook=m.onBeforeCompile,oldKey=m.customProgramCacheKey,light=new THREE.Vector3(...style.water);if(beam)light.multiplyScalar(style.beams);
@@ -81,10 +99,10 @@ export function createMapWeather({scene,renderer,context,roots,weather,seed,qual
    }
   });
   const fill=new THREE.HemisphereLight(style.ambient,weather.id==='night'?'#273c46':'#5e6761',cave?.28:.20);fill.layers.enable(1);root.add(fill);scene.add(root);
-  if(weather.id==='night'){const nearFill=new THREE.PointLight('#abc8ea',7,14,2);nearFill.position.set(context.spawn.position[0],context.spawn.position[1]+1.8,context.spawn.position[2]);nearFill.layers.enable(1);root.add(nearFill);}
+  if(weather.id==='night'){const nearFill=new THREE.PointLight('#b7cbea',12,18,2);nearFill.position.set(context.spawn.position[0],context.spawn.position[1]+1.8,context.spawn.position[2]);nearFill.layers.enable(1);root.add(nearFill);}
   if(weather.id==='rain')rain=precipitation({root,context,cave,quality,random,time});
   const passHidden=root.children.filter(o=>o.isMesh),passVisibility=passHidden.map(o=>o.visible);
   renderer.shadowMap.needsUpdate=true;
-  return {update(t){time.value=t;},hideReflection(){passHidden.forEach((o,i)=>{passVisibility[i]=o.visible;o.visible=false;});},restoreReflection(){passHidden.forEach((o,i)=>o.visible=passVisibility[i]);},diagnostics:()=>({id:weather.id,name:weather.name,elapsed:time.value,rain:rain?.rain??0,drips:rain?.drips??0,rings:rain?.rings??0,caveShelter:cave,extraDrawCalls:rain?(cave?3:2):0,environmentTargets:env?1:0}),dispose};
+  return {update(t){time.value=t;},hideReflection(){passHidden.forEach((o,i)=>{passVisibility[i]=o.visible;o.visible=false;});},restoreReflection(){passHidden.forEach((o,i)=>o.visible=passVisibility[i]);},diagnostics:()=>({id:weather.id,name:weather.name,skySource:skyImage?DUSK_SKY:'procedural',albedoFill:weather.id==='night',elapsed:time.value,rain:rain?.rain??0,drips:rain?.drips??0,rings:rain?.rings??0,caveShelter:cave,extraDrawCalls:rain?(cave?3:2):0,environmentTargets:env?1:0}),dispose};
  }catch(error){dispose();throw error;}
 }

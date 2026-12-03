@@ -8,7 +8,7 @@ export function weatherUnit(){return crypto.getRandomValues(new Uint32Array(1))[
 export function chooseWeather(random=weatherUnit){const n=random();if(!Number.isFinite(n)||n<0||n>=1)throw new RangeError('Invalid weather random');let sum=0;for(const w of WEATHER){sum+=w.percent;if(n*100<sum)return w;}return WEATHER.at(-1);}
 export function weatherRng(seed){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
 export const WEATHER_STYLE=Object.freeze({
- night:Object.freeze({top:'#08172f',horizon:'#405a7d',ground:'#1c2d43',sun:'#b9d6ff',ambient:'#aac4e8',direct:.28,fill:.55,environment:.55,water:[.38,.54,.78],beams:.2,direction:[-14,17,-60]}),
- dusk:Object.freeze({top:'#564777',horizon:'#edab87',ground:'#b07971',sun:'#ffb375',ambient:'#e3b7ba',direct:.86,fill:.70,environment:.82,water:[1.02,.81,.70],beams:.65,direction:[-60,12,-40]}),
+ night:Object.freeze({top:'#08172f',horizon:'#405a7d',ground:'#1c2d43',sun:'#b9d6ff',ambient:'#b6c7df',direct:.32,fill:.75,environment:.85,water:[.48,.63,.82],beams:.2,direction:[-14,17,-60]}),
+ dusk:Object.freeze({top:'#414a7b',horizon:'#d6b6b2',ground:'#655b79',sun:'#ffd1a0',ambient:'#d8b5d7',direct:.78,fill:.85,environment:.95,water:[1.0,.89,.91],beams:.65,direction:[-4,7,-60]}),
  rain:Object.freeze({top:'#536878',horizon:'#a6b5b9',ground:'#5d777b',sun:'#cbdce5',ambient:'#c0d1d7',direct:.30,fill:.85,environment:.78,water:[.74,.86,.89],beams:.25,direction:[-38,62,24]})
 });

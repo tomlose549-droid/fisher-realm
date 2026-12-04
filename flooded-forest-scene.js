@@ -230,6 +230,7 @@ export function createMap(parent,camera,renderer,config=AMAZON_FLOODED_FOREST,{s
     const pads=pool(new THREE.CircleGeometry(1,14,.1,Math.PI*1.88),standard('#ffffff',{side:THREE.DoubleSide,roughness:.55}),false);
     for(let i=0;i<630;i++){const z=range(-130,42),side=i%2?1:-1,x=riverBank(z,side,config.water)-side*range(.12,2.7),s=range(.08,.25);pads.add([x,.018,z],[s,s,1],[-Math.PI/2,0,range(0,7)],foliage[i%6]);}
     pools.forEach(p=>p.finish());grass.mesh.computeBoundingBox();const submergedGrassTop=grass.mesh.boundingBox.max.y;
+    sky.userData.weatherSky=true;cloudPool.mesh.userData.weatherCloud=true;
     smallLeaves.mesh.name='amazon-smallLeaves-classic';
     const presentation=createAmazonQuality({root,renderer,camera,config,treeRecords,pools:{leaves,smallLeaves,trunks,roots,vines,pebbles},barkMat,woodMat,darkWood,soil,leafMat,hemi,sun,ambient,fog,waterUniform:highQuality});presentation.setQuality(true);
     const resources=createResourceScope(root,{targets,shared:sharedResources});

@@ -224,6 +224,7 @@ export function createMap(parent,camera,renderer,config=AMAZON_CONFLUENCE,{share
       for(let i=0;i<12;i++)tree(THREE.MathUtils.lerp(config.water.basin.leftX,config.water.basin.rightX,(i+.5)/12),waterEnd+3,range(10,15),.5,true);
     }
     pools.forEach(p=>p.finish());
+    sky.userData.weatherSky=true;cloudPool.mesh.userData.weatherCloud=true;
     smallLeaves.mesh.name='amazon-smallLeaves-classic';
     const presentation=createAmazonQuality({root,renderer,camera,config,treeRecords,pools:{leaves,smallLeaves,trunks,roots,vines,pebbles},barkMat,woodMat,darkWood,soil,leafMat,hemi,sun,ambient,fog,waterUniform:highQuality});presentation.setQuality(true);
     const resources=createResourceScope(root,{targets,shared:sharedResources});

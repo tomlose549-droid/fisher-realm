@@ -98,6 +98,7 @@ export function createMap(parent,camera,renderer,config=SAC_ACTUN,{sharedResourc
     #include <colorspace_fragment>
    }` }));water.castShadow=water.receiveShadow=false;water.renderOrder=1;
   pools.forEach(p=>p.finish());
+  rays.forEach(ray=>ray.userData.weatherBeam=true);
   const presentation=createSceneQuality({root,renderer,config,materials:[{material:stone,kind:'stone',keepMap:true},{material:rockMat,kind:'stone',keepMap:true},{material:barkMat,kind:'bark',keepMap:true},{material:centralBark,kind:'bark',keepMap:true},{material:mossMat,kind:'stone',keepMap:true},{material:floorMat,kind:'stone',keepMap:true},{material:leafMat,kind:'leaf',tint:'#ffffff'}],pools:[{pool:rocks,kind:'rock'},{pool:moss,kind:'bush'},{pool:branches,kind:'trunk'},{pool:twigs,kind:'trunk'},{pool:leaves,kind:'leaf'}],lights:[{light:hemi,intensity:2.45,tint:'#e1eee5',groundTint:'#315756'},{light:fill,intensity:1.25,tint:'#c4dace'},{light:sun,intensity:3.7,tint:'#fff0d5'}],waterUniform:highQuality});
   const resources=createResourceScope(root,{targets,shared:sharedResources});
   return {

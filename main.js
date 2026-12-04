@@ -1,4 +1,5 @@
 import {WEATHER_ICONS} from './weather-rules.js';
+import {createWeatherPanel} from './weather-panel.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
 import {Metrics,AutoQuality} from './rendering/performance.js';
 import {mapUnlocked} from './shop-progression.js';
@@ -165,7 +166,9 @@ async function fullscreen() {
 }
 document.querySelector('#fullscreen').addEventListener('click',fullscreen);
 const dialog=document.querySelector('#help-dialog');
-const ownerPanel=createOwnerPanel({fishing,toast,onRedeem:code=>playerStorage.run('redeemCode',[code]),onGive:name=>{const result=playerStorage.run('giveFish',[name]);if(result.ok)discoveries.unlock(name);return result;},onClearAll:()=>inventory.clearAll(),onRich:()=>coinControls.openRich(),onOwnerHack:()=>shop.openOwnerHack(),onOpen:prepareModal});
+function showWeather(){const weather=document.querySelector('.location p'),icon=weather.querySelector('svg'),breeze=weather.querySelector('span');icon.innerHTML=WEATHER_ICONS[map.weather.id];breeze.textContent=map.context.labels.breeze??'微风拂面';weather.replaceChildren(icon,document.createTextNode(map.weather.name+' '),breeze);}
+const weatherPanel=createWeatherPanel({getMap:()=>inWorld?null:map,onOpen:prepareModal,onClose:finishModal,onChanged(){showWeather();sceneDirty=true;renderMetrics.resetWindow();},toast});
+const ownerPanel=createOwnerPanel({fishing,toast,onWeather:()=>weatherPanel.open(),onRedeem:code=>playerStorage.run('redeemCode',[code]),onGive:name=>{const result=playerStorage.run('giveFish',[name]);if(result.ok)discoveries.unlock(name);return result;},onClearAll:()=>inventory.clearAll(),onRich:()=>coinControls.openRich(),onOwnerHack:()=>shop.openOwnerHack(),onOpen:prepareModal});
 document.querySelector('#owner-dialog').addEventListener('close',finishModal);
 document.querySelector('#give-dialog').addEventListener('close',finishModal);
 createFishGuide({onOpen:prepareModal,onClose:finishModal,isDiscovered:id=>discoveries.has(id),getEncounters:encounters});
@@ -243,7 +246,7 @@ const mapEntry=createMapEntry({store:playerStorage,getFee:id=>getMapContext(id).
   async prepare(id){
     map=await mapSession.enter(id);autoQuality.reset();adaptiveScale=1;applyResolution();renderSettledAt=performance.now();renderMetrics.resetWindow();
     document.querySelector('.location h2').textContent=map.context.name+' · '+(map.context.labels.spot??(id==='amazon-confluence'?'雨林木平台':'林间钓位'));
-    const weather=document.querySelector('.location p'),icon=weather.querySelector('svg'),breeze=weather.querySelector('span');icon.innerHTML=WEATHER_ICONS[map.weather.id];breeze.textContent=map.context.labels.breeze??'微风拂面';weather.replaceChildren(icon,document.createTextNode(map.weather.name+' '),breeze);
+    showWeather();
     yaw=targetYaw=map.context.spawn.yaw;pitch=targetPitch=map.context.spawn.pitch;camera.rotation.set(pitch,yaw,0);camera.updateMatrixWorld();return map;
   },
   activate(){if(!cloudAccount.status().canPlay)throw Error('云存档连接已中断，请重试同步');inWorld=false;document.querySelector('#game').classList.remove('world-mode');gameTime.resume();fishing.resumeAudio();map?.setPaused(false);clock.reset();nextFrame=performance.now();sampleStart=nextFrame;sampleFrames=0;slowSamples=0;sceneDirty=true;canvas.focus({preventScroll:true});},

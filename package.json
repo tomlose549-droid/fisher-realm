@@ -116,6 +116,7 @@
       "social-panel.js",
       "weather-rules.js",
       "weather-audio.js",
+      "weather-panel.js",
       "rendering/weather.js"
     ],
     "styles": [

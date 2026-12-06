@@ -1,7 +1,7 @@
 import {REDEEM_CODES} from './redeem-codes.js';
 import {FISH_SPECIES} from './fishing-rules.js';
 
-export function createOwnerPanel({fishing,onOpen,toast,onClearAll,onRich,onOwnerHack,onGive,onRedeem}){
+export function createOwnerPanel({fishing,onOpen,toast,onClearAll,onRich,onOwnerHack,onGive,onRedeem,onWeather=()=>{}}){
   const command=document.querySelector('#realm-command'),message=document.querySelector('#realm-command-message'),dialog=document.querySelector('#owner-dialog'),select=document.querySelector('#owner-fish'),status=document.querySelector('#owner-mode-status');
   for(const fish of FISH_SPECIES){const option=document.createElement('option');option.value=fish.name;option.textContent=fish.name;select.appendChild(option);}
   const giveDialog=document.querySelector('#give-dialog'),giveSelect=document.querySelector('#give-fish'),giveStatus=document.querySelector('#give-status');
@@ -30,6 +30,7 @@ export function createOwnerPanel({fishing,onOpen,toast,onClearAll,onRich,onOwner
       message.textContent=result.ok?`已重置鱼堆、背包和金币，共清除 ${result.removed} 件物品。仓库与图鉴保留。`:result.error;
       if(result.ok)toast(`鱼堆、背包和金币已清空 · ${result.removed} 件物品`);return;
     }
+    if(value==='weather'){command.value='';message.textContent='';onWeather();return;}
     if(value==='give'){command.value='';message.textContent='';onOpen();giveStatus.textContent='';giveSelect.selectedIndex=0;giveDialog.showModal();giveSelect.focus();return;}
     if(value==='rich'){command.value='';message.textContent='';onRich();return;}
     if(Object.hasOwn(REDEEM_CODES,value)){

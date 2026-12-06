@@ -14,7 +14,10 @@ export const CLOUD_ERRORS={
   RENAME_COOLDOWN:'改名后需等待32天才能再次修改。',PLAYER_UNAVAILABLE:'该玩家目前不可用。',
   INBOX_FULL:'对方已有10条好友申请，暂时无法发送。',REQUEST_INCOMING:'对方已经申请加你为好友，请到好友申请中处理。',
   REQUEST_GONE:'这条申请已经处理或不存在，请刷新列表。',FRIEND_REQUIRED:'只能与已成为好友的玩家聊天。',
-  INVALID_MESSAGE:'请输入1–1000个字符的纯文字消息。',SOCIAL_RATE_LIMIT:'操作过于频繁，请稍等片刻再试。'
+  INVALID_MESSAGE:'请输入1–1000个字符的纯文字消息。',SOCIAL_RATE_LIMIT:'操作过于频繁，请稍等片刻再试。',
+  INVALID_BAN_DURATION:'临时封号最短10分钟、最长10年，请填写有效的整数时长。',
+  BAN_NOT_FOUND:'封禁记录不存在，请刷新后重试。',MODERATION_RATE_LIMIT:'封号操作过于频繁，请一分钟后再试。',
+  ACCOUNT_NOT_FOUND:'账号不存在，请先在游戏中创建账号。'
 };
 export class CloudError extends Error{
   constructor(code){super(CLOUD_ERRORS[code]??CLOUD_ERRORS.INVALID_REQUEST);this.code=code;}

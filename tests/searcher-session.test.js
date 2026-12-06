@@ -17,6 +17,12 @@ test('standalone searcher authenticates separately and never reads/writes save l
  for(const [k,v] of [['fisher-realm-account-session-v1','game-session'],['fisher-realm-cloud-cache-v1:game','game-save'],['fisher-realm-save-slots-v1','guest-save']])assert.equal(f.values.get(k),v);
  assert.ok(!f.calls.some(c=>['auth','state','save','logout','social'].includes(c.action)));
 });
+
+test('public directory can load without a session and only forwards search/page fields',async()=>{
+ const f=fixture();await f.account.directory({query:'名字',offset:50,token:'forged'});
+ assert.deepEqual(f.calls,[{action:'directory',p:{query:'名字',offset:50}}]);
+ assert.equal(f.values.has(SEARCHER_SESSION_KEY),false);assert.equal(f.values.has('fisher-realm-browser-id-v1'),false);
+});
 test('searcher network errors keep its session; blocked session is removed without changing game data',async()=>{
  const f=fixture();await f.account.login({name:'a',password:'001234'});
  f.api.call=async()=>{throw new CloudError('NETWORK');};await assert.rejects(f.account.moderation('list'),{code:'NETWORK'});assert.equal(f.account.status().profile.id,'a');

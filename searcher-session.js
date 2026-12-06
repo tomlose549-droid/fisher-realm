@@ -10,6 +10,7 @@ export function createSearcherSession({api,storage,uuid=()=>crypto.randomUUID()}
  function check(token){if(session?.token!==token||storage.getItem(SEARCHER_SESSION_KEY)!==text)throw new CloudError('LOCAL_CHANGED');}
  function clear(cause=null){if(text!==null&&storage.getItem(SEARCHER_SESSION_KEY)===text)storage.removeItem(SEARCHER_SESSION_KEY);session=null;text=null;ready=false;error=cause;emit();}
  return {status,subscribe(fn){listeners.add(fn);fn(status());return()=>listeners.delete(fn);},
+  directory(p={}){return api.call('directory',{query:p.query??'',offset:p.offset??0});},
   async init(){try{
    text=storage.getItem(SEARCHER_SESSION_KEY);if(!text)return;session=JSON.parse(text);
    if(!session?.profile?.id||typeof session.token!=='string')throw new CloudError('SESSION_EXPIRED');

@@ -8,5 +8,6 @@ export async function cloudDatabase(){
   await db.exec(await readFile(new URL('../../cloud/migrations/001_accounts.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../../cloud/migrations/002_social.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../../cloud/migrations/003_bans.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../../cloud/migrations/004_ban_indexes.sql',import.meta.url),'utf8'));
   return {db,async call(action,p={}){return (await db.query('select public.fr_account($1,$2::jsonb) result',[action,JSON.stringify(p)])).rows[0].result;}};
 }

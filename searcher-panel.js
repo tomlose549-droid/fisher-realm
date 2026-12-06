@@ -1,5 +1,5 @@
 // Explicit user policy: all active signed-in players, not only administrators.
-export function createSearcherPanel({account,root=document.body}={}){
+export function createSearcherPanel({account,root=document.body,onBusy=()=>{}}={}){
  const dialog=document.createElement('section');dialog.id='searcher-dialog';dialog.className='searcher-dialog';dialog.hidden=true;
  const isOpen=()=>!dialog.hidden;
  dialog.innerHTML=`<header><h2>封号与解封</h2><button type="button" id="searcher-refresh">刷新列表</button></header>
@@ -15,7 +15,7 @@ export function createSearcherPanel({account,root=document.body}={}){
  let busy=false,generation=0,identity=null,query='',people=[],bans=[],person=null,more=false,historyMore=false,pending=null,disposed=false,serverOffset=0;
  const date=value=>new Date(value).toLocaleString('zh-CN');
  function state(p){return p.disabled?'已永久封禁（对普通好友列表不可见）':Date.parse(p.bannedUntil)>Date.now()+serverOffset?'临时封号至 '+date(p.bannedUntil):'正常';}
- function controls(){dialog.querySelectorAll('button,input,select').forEach(e=>e.disabled=busy);$('more').hidden=!more;$('history-more').hidden=!historyMore;}
+ function controls(){dialog.querySelectorAll('button,input,select').forEach(e=>e.disabled=busy);$('more').hidden=!more;$('history-more').hidden=!historyMore;onBusy(busy);}
  function draw(){
   $('list').replaceChildren();for(const p of people){const row=node('div');row.className='searcher-person';row.dataset.player=p.id;const button=node('button',p.name);button.type='button';button.addEventListener('click',()=>void run(()=>details(p.id)));row.append(button,node('span',state(p)));$('list').append(row);}
   if(!people.length)$('list').append(node('p','没有找到符合名字的账号。'));

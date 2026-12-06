@@ -8,10 +8,10 @@ const server=http.createServer((req,res)=>{try{const file=path.resolve(root,'.'+
  const setup=await(await import('../helpers/cloud-db.js')).cloudDatabase();db=setup.db;const {call}=setup;
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/';
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
- const errors=[],password='001234',players=[];let drop=false;
+ const errors=[],password='001234',players=[];let drop=false,slowList=false;
  async function page(){const c=await browser.newContext({viewport:{width:1440,height:1000}});
   await c.route('**/cloud-config.js*',r=>r.fulfill({contentType:'text/javascript',body:"export const CLOUD_CONFIG={url:'https://ban.test',publicKey:'sb_publishable_test'};"}));
-  await c.route('https://ban.test/**',async r=>{const headers={'access-control-allow-origin':'*','access-control-allow-headers':'apikey,content-type','access-control-allow-methods':'POST,OPTIONS'};if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});const {action,p}=r.request().postDataJSON(),result=await call(action,p);if(action==='auth'&&result.ok&&!players.some(x=>x.id===result.profile.id))players.push({id:result.profile.id,name:result.profile.name,device:p.device});if(drop&&action==='moderation'&&p.op==='ban'){drop=false;return r.abort('failed');}return r.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(result)});});
+  await c.route('https://ban.test/**',async r=>{const headers={'access-control-allow-origin':'*','access-control-allow-headers':'apikey,content-type','access-control-allow-methods':'POST,OPTIONS'};if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});const {action,p}=r.request().postDataJSON(),result=await call(action,p);if(slowList&&action==='moderation'&&p.op==='list')await new Promise(resolve=>setTimeout(resolve,700));if(action==='auth'&&result.ok&&!players.some(x=>x.id===result.profile.id))players.push({id:result.profile.id,name:result.profile.name,device:p.device});if(drop&&action==='moderation'&&p.op==='ban'){drop=false;return r.abort('failed');}return r.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(result)});});
   const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());await p.goto(url);await p.waitForFunction(()=>window.worldMap&&document.querySelector('#loading').hidden);return p;
  }
  const game=await page(),b=await page();
@@ -36,7 +36,8 @@ const server=http.createServer((req,res)=>{try{const file=path.resolve(root,'.'+
  await a.locator('#searcher-permanent').click();await a.locator('#searcher-state').filter({hasText:'已永久封禁'}).waitFor();await a.locator('.searcher-ban').filter({hasText:'关联 2 个账号'}).waitFor();
  assert.equal((await call('auth',{name:'关联账号',password,device:require('node:crypto').randomUUID()})).error,'ACCOUNT_BLOCKED');
  await a.screenshot({path:path.join(out,'permanent.png')});await a.locator('.searcher-ban').filter({hasText:'永久封禁'}).getByRole('button',{name:'解封',exact:true}).click();await a.locator('#searcher-state').filter({hasText:'正常'}).waitFor();
- await a.reload();await a.waitForFunction(()=>document.body.dataset.ready==='true');await a.locator('#searcher-dialog').waitFor({state:'visible'});assert.equal(await a.locator('#searcher-query').inputValue(),'');assert.equal(await a.locator('#searcher-detail').isHidden(),true);
+ slowList=true;await a.reload();await a.waitForFunction(()=>document.body.dataset.ready==='true');await a.locator('#searcher-dialog').waitFor({state:'visible'});assert.equal(await a.locator('#searcher-query').inputValue(),'');assert.equal(await a.locator('#searcher-detail').isHidden(),true);
+ assert.equal(await a.locator('#searcher-logout').isDisabled(),true);
  await a.locator('#searcher-logout').click();await a.locator('#searcher-login').waitFor({state:'visible'});
  assert.equal(await game.evaluate(()=>localStorage.getItem('fisher-realm-account-session-v1')),gameSession);
  const ownerId=players.find(p=>p.name==='封号操作人').id,ownerBefore=before.find(d=>d.account_id===ownerId),ownerAfter=(await db.query('select * from fr_private.documents where account_id=$1',[ownerId])).rows[0];assert.equal(ownerAfter.writer,ownerBefore.writer);assert.equal(ownerAfter.epoch,ownerBefore.epoch);

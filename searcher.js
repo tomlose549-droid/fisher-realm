@@ -4,8 +4,9 @@ import {createSearcherSession,SEARCHER_SESSION_KEY} from './searcher-session.js'
 import {createSearcherPanel} from './searcher-panel.js';
 
 const $=id=>document.getElementById(id),account=createSearcherSession({api:createCloudAPI(CLOUD_CONFIG),storage:localStorage});
-const panel=createSearcherPanel({account,root:$('searcher-workspace')});let busy=false,identity=null;
-function controls(){ $('searcher-login-submit').disabled=busy||!account.status().configured;$('searcher-logout').disabled=busy; }
+let busy=false,identity=null;
+const panel=createSearcherPanel({account,root:$('searcher-workspace'),onBusy:panelBusy=>{$('searcher-logout').disabled=busy||panelBusy;}});
+function controls(){ $('searcher-login-submit').disabled=busy||!account.status().configured;$('searcher-logout').disabled=busy||panel.busy; }
 async function run(fn){if(busy||panel.busy)return;busy=true;$('searcher-page-error').textContent='';controls();try{await fn();}catch(e){$('searcher-page-error').textContent=e.message;}finally{busy=false;controls();}}
 account.subscribe(s=>{
  $('searcher-login').hidden=!!s.profile;$('searcher-workspace').hidden=!s.profile;$('searcher-logout').hidden=!s.profile;

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>searcher · Fisher Realm</title>
+<style>body{font:16px system-ui,sans-serif;background:#e5e7e6;color:#26332f;margin:0}main{max-width:960px;margin:40px auto;padding:24px}[hidden]{display:none!important}</style></head>
+<body><main><header class="searcher-page-header"><div><h1>searcher</h1><p>Fisher Realm · 独立封号与解封网站</p></div><div><span id="searcher-version"></span><p id="searcher-current"></p><button id="searcher-logout" type="button" hidden>退出／换账号</button></div></header>
+<p id="searcher-page-error" role="alert"></p><form id="searcher-login"><h2>登录已有游戏账号</h2><p>这里不创建新账号，不切换游戏账号，不读取或写入游戏存档。</p>
+<label>名字<input id="searcher-login-name" name="username" autocomplete="username" maxlength="40" required></label>
+<label>密码（6–10位数字）<input id="searcher-login-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{6,10}" maxlength="10" required></label>
+<button id="searcher-login-submit" type="submit" disabled>登录</button></form><div id="searcher-workspace" hidden></div><noscript>请开启JavaScript后使用。</noscript></main>
+<script>
+(async()=>{try{
+ if(!HTMLScriptElement.supports?.('importmap'))throw Error('请使用支持模块映射的 Chrome 或 Edge。');
+ const base=new URL('./',location.href),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);let manifest;
+ try{const r=await fetch(new URL('package.json?check='+Date.now(),base),{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error('版本清单加载失败');manifest=await r.json();}finally{clearTimeout(timer);}
+ if(!/^\d+\.\d+\.\d+$/.test(manifest.version))throw Error('版本清单无效');
+ const config=manifest.fisherRealm.searcher;if(!config||!Array.isArray(config.modules)||!config.modules.includes(config.entry)||!Array.isArray(config.styles))throw Error('searcher资源清单无效');
+ const asset=path=>{if(typeof path!=='string'||!path||path.startsWith('/')||path.includes('..')||/[\\:?#]/.test(path))throw Error('资源路径无效');const url=new URL(path,base);url.searchParams.set('v',manifest.version);return url.href;};
+ const map=document.createElement('script');map.type='importmap';map.textContent=JSON.stringify({imports:Object.fromEntries(config.modules.map(p=>[new URL(p,base).href,asset(p)]))});document.head.append(map);
+ await Promise.all(config.styles.map(p=>new Promise((resolve,reject)=>{const link=document.createElement('link'),timeout=setTimeout(()=>reject(Error('样式加载超时')),20000);link.rel='stylesheet';link.href=asset(p);link.onload=()=>{clearTimeout(timeout);resolve();};link.onerror=()=>{clearTimeout(timeout);reject(Error('样式加载失败'));};document.head.append(link);})));document.getElementById('searcher-version').textContent='V'+manifest.version;
+ await import(asset(config.entry));
+}catch(e){document.getElementById('searcher-page-error').textContent='无法打开 searcher：'+e.message;}})();
+</script></body></html>

@@ -136,13 +136,54 @@ begin
  return result;
 end $$;
 
+-- Separate website: authenticate existing accounts without registering or acquiring a save lease.
+create function fr_private.searcher_login(p jsonb) returns jsonb language plpgsql set search_path='' as $$
+declare
+ display text:=normalize(btrim(p->>'name'),NFC); key_name text:=lower(normalize(btrim(p->>'name'),NFKC));
+ pass text:=p->>'password'; device_id uuid:=(p->>'device')::uuid; a fr_private.accounts; d fr_private.devices;
+ attempts fr_private.attempts; token text;
+begin
+ if display is null or char_length(display) not between 1 and 10 or display ~ '[[:cntrl:]]'
+  or jsonb_typeof(p->'password') is distinct from 'string' or pass is null or pass !~ '^[0-9]{6,10}$' or device_id is null then raise exception 'INVALID_CREDENTIALS';end if;
+ insert into fr_private.devices(id) values(device_id) on conflict do nothing;
+ select * into d from fr_private.devices where id=device_id for update;
+ if d.blocked then raise exception 'BROWSER_BLOCKED';end if;
+ perform pg_advisory_xact_lock(hashtextextended(key_name,0));
+ select * into attempts from fr_private.attempts where name_key=key_name;
+ if attempts.until_at>now() and attempts.failures>=8 then return jsonb_build_object('ok',false,'error','RATE_LIMIT');end if;
+ select * into a from fr_private.accounts where name_key=key_name for update;
+ if a.id is null then raise exception 'ACCOUNT_NOT_FOUND';end if;
+ if extensions.crypt(pass,a.password_hash)<>a.password_hash then
+  insert into fr_private.attempts(name_key,failures,until_at) values(key_name,1,now()+interval '15 minutes')
+   on conflict(name_key) do update set failures=case when fr_private.attempts.until_at<=now() then 1 else fr_private.attempts.failures+1 end,
+   until_at=case when fr_private.attempts.until_at<=now() then now()+interval '15 minutes' else fr_private.attempts.until_at end;
+  return jsonb_build_object('ok',false,'error','WRONG_PASSWORD');
+ end if;
+ if a.disabled or a.banned_until>now() then raise exception 'ACCOUNT_BLOCKED';end if;
+ delete from fr_private.attempts where name_key=key_name;
+ delete from fr_private.sessions where expires_at<=now();
+ token:=encode(extensions.gen_random_bytes(32),'hex');
+ insert into fr_private.sessions values(extensions.digest(token,'sha256'),a.id,device_id,now()+interval '7 days');
+ return jsonb_build_object('ok',true,'token',token,'profile',jsonb_build_object('id',a.id,'name',a.name),'expiresAt',now()+interval '7 days');
+end $$;
+
 create or replace function public.fr_account(action text,p jsonb default '{}'::jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 begin
+ -- SQL NULL must not skip the password check in either login path.
+ if action in ('auth','searcher_auth') and (jsonb_typeof(p->'password') is distinct from 'string'
+  or coalesce(p->>'password','') !~ '^[0-9]{6,10}$') then
+  return jsonb_build_object('ok',false,'error','INVALID_CREDENTIALS');
+ end if;
  if action='auth' then return fr_private.login(p); end if;
  if action in ('state','save','logout') then return fr_private.sync(action,p); end if;
  if action='social' then return fr_private.social(p); end if;
  if action='moderation' then return fr_private.moderation(p); end if;
+ if action='searcher_auth' then return fr_private.searcher_login(p);end if;
+ if action='searcher_logout' then
+  delete from fr_private.sessions where token_hash=extensions.digest(p->>'token','sha256');
+  return jsonb_build_object('ok',true);
+ end if;
  return jsonb_build_object('ok',false,'error','INVALID_REQUEST');
 exception
  when raise_exception then return jsonb_build_object('ok',false,'error',sqlerrm);

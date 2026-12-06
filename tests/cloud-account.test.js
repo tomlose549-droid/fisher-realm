@@ -30,26 +30,6 @@ function fixture(){
   return {storage,tabStorage,api,docs,make,change,set network(v){network=v;},set loseAck(v){loseAck=v;},set clock(v){clock=v;}};
 }
 
-test('moderation uses current session, cannot forge token, preserves saves on network failure and stops blocked writes',async()=>{
-  const f=fixture(),m=f.make();await m.init();await assert.rejects(m.moderation('list'),{code:'SESSION_EXPIRED'});
-  await m.login({name:'a',password:'001234'});const original=f.api.call,before=m.backup();let deny=false;
-  f.api.call=async(action,p)=>{
-    if(action==='moderation'){assert.equal(p.token,'session:a');assert.equal(p.op,'list');throw new CloudError(deny?'ACCOUNT_BLOCKED':'NETWORK');}
-    return original(action,p);
-  };
-  await assert.rejects(m.moderation('list',{token:'forged',op:'forged'}),{code:'NETWORK'});assert.equal(m.status().canPlay,true);assert.deepEqual(m.backup(),before);
-  deny=true;await assert.rejects(m.moderation('list'),{code:'ACCOUNT_BLOCKED'});assert.equal(m.status().canPlay,false);assert.deepEqual(m.backup(),before);
-  assert.ok(!JSON.stringify(m.status()).includes('session:a'));
-});
-test('late moderation response or rejection cannot affect a newly selected account',async()=>{
-  for(const rejected of [false,true]){
-    const f=fixture(),m=f.make();await m.init();await m.login({name:'a',password:'001234'});const original=f.api.call;let release;
-    f.api.call=async(action,p)=>action==='moderation'?new Promise((resolve,reject)=>release=()=>rejected?reject(new CloudError('ACCOUNT_BLOCKED')):resolve({ok:true,people:[]})):original(action,p);
-    const response=m.moderation('list');await m.login({name:'b',password:'001234'});release();
-    await assert.rejects(response,{code:'LOCAL_CHANGED'});assert.equal(m.status().profile.id,'b');assert.equal(m.status().canPlay,true);
-  }
-});
-
 test('social RPC requires login, keeps its server token private and does not need a save lease',async()=>{
   const f=fixture(),m=f.make();await m.init();await assert.rejects(m.social('pulse'),{code:'SESSION_EXPIRED'});
   await m.login({name:'a',password:'001234'});const original=f.api.call;

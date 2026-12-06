@@ -15,6 +15,21 @@ test('bans: real SQL authorization, reversal, overlapping events and unchanged s
  await db.query('update fr_private.accounts set name_changed_at=now() where id=$1',[b.profile.id]);
  const before=(await db.query('select * from fr_private.documents order by account_id')).rows;
  const meta=(await db.query('select id,registered_device,name_changed_at from fr_private.accounts order by id')).rows;
+ await t.test('independent login only accepts existing accounts, retains leading zeroes and never takes a save lease',async()=>{
+  const oldQuota=(await db.query('select created_count from fr_private.devices where id=$1',[device])).rows[0].created_count;
+  for(const action of ['auth','searcher_auth'])for(const p of [{},{password:null},{password:123456},{password:''}]){
+   assert.equal((await call(action,{name:'目标账号',device,...p})).error,'INVALID_CREDENTIALS');
+  }
+  assert.equal((await call('searcher_auth',{name:'不存在',password:'001234',device})).error,'ACCOUNT_NOT_FOUND');
+  assert.equal((await call('searcher_auth',{name:'目标账号',password:'123400',device})).error,'WRONG_PASSWORD');
+  const website=await call('searcher_auth',{name:'目标账号',password:'001234',device});assert.equal(website.ok,true);assert.equal(website.profile.id,b.profile.id);
+  assert.equal((await call('moderation',{op:'list',token:website.token})).ok,true);
+  assert.equal((await call('searcher_logout',{token:website.token})).ok,true);
+  assert.equal((await call('moderation',{op:'list',token:website.token})).error,'SESSION_EXPIRED');
+  assert.equal((await call('moderation',{op:'list',token:b.token})).ok,true);
+  assert.equal((await db.query('select created_count from fr_private.devices where id=$1',[device])).rows[0].created_count,oldQuota);
+  assert.deepEqual((await db.query('select * from fr_private.documents order by account_id')).rows,before);
+ });
  await t.test('guest, expired and directly accessed private functions rejected; ordinary player allowed',async()=>{
   assert.equal((await call('moderation',{op:'list'})).error,'SESSION_EXPIRED');
   assert.equal((await call('moderation',{op:'list',token:'bad'})).error,'SESSION_EXPIRED');

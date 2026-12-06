@@ -3,7 +3,6 @@ import {PLAYER_STORAGE_KEY} from './player-storage.js';
 import {DISCOVERIES_KEY} from './fish-discoveries.js';
 import {CloudError} from './cloud-api.js';
 import {createSocialPanel} from './social-panel.js';
-import {createSearcherPanel} from './searcher-panel.js';
 
 const labels={guest:'游客 · 本机存档',loading:'正在读取云存档',ready:'云存档已同步',pending:'进度已保存本机 · 等待同步',saving:'正在同步云存档',blocked:'云存档已暂停写入'};
 export function createAccountPanel({account,getRuntime=()=>null,reload=()=>location.reload(),storage=localStorage}={}){
@@ -12,7 +11,6 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
     <p class="account-stage">好友与纯文字聊天已开放。赠礼将在后续阶段开放。</p>
     <p id="account-sync-status" role="status"></p><p id="account-error" role="alert"></p>
     <section id="account-current" hidden><div class="account-top"><h3 id="account-name"></h3><button id="account-change" type="button">换账号</button></div><div id="social-root"></div>
-    <button id="account-searcher" type="button" aria-haspopup="dialog" aria-controls="searcher-dialog">searcher · 封号与解封</button>
     <h4>云存档管理</h4><p>此账号最多3个独立存档，可在其他电脑登录继续游玩。</p><div id="account-slots"></div>
     <button id="account-new-save" type="button">新建存档</button><button id="account-logout" type="button">保存并返回游客</button></section>
     <form id="account-login"><h3>登录／创建账号</h3><p>新名字会创建账号；已有名字请填写原密码。一个浏览器累计最多创建2个账号。</p>
@@ -27,7 +25,6 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
   const social=createSocialPanel({account,root:find('social-root'),isOpen:()=>dialog.open&&!changing,onRequests(count){
     for(const id of ['friends-toggle','world-account']){const button=document.querySelector('#'+id);button?.classList.toggle('has-request',count>0);button?.setAttribute('data-requests',String(count));}
   }});
-  const searcher=createSearcherPanel({account});find('account-searcher').addEventListener('click',()=>searcher.open());
   const badge=document.createElement('button');badge.id='cloud-status';badge.type='button';badge.className='cloud-status';badge.setAttribute('aria-label','账号及存档同步状态');document.body.append(badge);
   function status(s){
     find('account-sync-status').textContent=labels[s.phase]??'';badge.textContent=(s.profile?s.profile.name+' · ':'')+(labels[s.phase]??'');
@@ -110,5 +107,5 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
   window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
   window.addEventListener('storage',event=>{if(event.key==='fisher-realm-account-session-v1')account.externalSessionChanged();});
   window.addEventListener('pagehide',()=>{void account.flush();});
-  return {open,dispose(){searcher.dispose();social.dispose();clearInterval(interval);dialog.remove();badge.remove();}};
+  return {open,dispose(){social.dispose();clearInterval(interval);dialog.remove();badge.remove();}};
 }

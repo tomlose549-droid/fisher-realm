@@ -25,3 +25,12 @@ test('asset helper reads the active release without hardcoded versions and prese
  const old=globalThis.fisherRelease;try{delete globalThis.fisherRelease;assert.equal(releaseVersion(),null);assert.ok(assetUrl('./audio/hooked.wav').endsWith('/audio/hooked.wav'));
  globalThis.fisherRelease={version:'8.9.10',assetUrl:p=>'release:'+p};assert.equal(releaseVersion(),'8.9.10');assert.equal(assetUrl('./fish-images/example.webp'),'release:./fish-images/example.webp');}finally{if(old===undefined)delete globalThis.fisherRelease;else globalThis.fisherRelease=old;}
 });
+
+test('standalone searcher has a versioned minimal entry and cannot load the game account or renderer',async()=>{
+ const config=manifest.fisherRealm.searcher;assert.equal(config.entry,'searcher.js');assert.ok(config.modules.includes(config.entry));
+ for(const path of [...config.modules,...config.styles])assert.ok((await readFile(new URL('../'+path,import.meta.url))).length);
+ for(const path of config.modules){assert.ok(manifest.fisherRealm.modules.includes(path));assert.ok(!/three|world-map|cloud-account|main\.js/.test(path));
+  const source=await read(path);for(const m of source.matchAll(/(?:from\s*|import\s*\()\s*['"](\.[^'"]+)['"]/g)){assert.ok(config.modules.includes(m[1].replace(/^\.\//,'')),path+' has a game dependency');}
+ }
+ const html=await read('searcher.html');assert.match(html,/cache:'no-store'/);assert.match(html,/importmap/);assert.match(html,/manifest\.version/);assert.ok(!html.includes('release-loader.js'));assert.ok(!(await read('account-panel.js')).includes('searcher'));
+});

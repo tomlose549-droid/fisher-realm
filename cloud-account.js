@@ -134,6 +134,18 @@ export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.rando
       }
       return reply;
     },
+    async moderation(op,p={}){
+      if(!session)throw new CloudError('SESSION_EXPIRED');
+      checkSession();const identity=session.profile.id,token=session.token;
+      let reply;
+      try{reply=await api.call('moderation',{...p,op,token});}
+      catch(cause){
+        if(session?.profile.id!==identity||session.token!==token)throw new CloudError('LOCAL_CHANGED');
+        checkSession();if(['ACCOUNT_BLOCKED','BROWSER_BLOCKED','SESSION_EXPIRED'].includes(cause.code))fail(cause);throw cause;
+      }
+      if(session?.profile.id!==identity||session.token!==token)throw new CloudError('LOCAL_CHANGED');
+      checkSession();return reply;
+    },
     subscribe(fn){listeners.add(fn);fn(status());return ()=>listeners.delete(fn);},
     login({name,password,importLegacy=false}){return serial(async()=>{
       if(!api.configured)throw new CloudError('NOT_CONFIGURED');

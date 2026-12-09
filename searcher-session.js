@@ -24,6 +24,7 @@ export function createSearcherSession({api,storage,uuid=()=>crypto.randomUUID()}
    try{storage.setItem(SEARCHER_SESSION_KEY,nextText);}catch{throw new CloudError('LOCAL_STORAGE');}
    session=next;text=nextText;ready=true;error=null;emit();return reply;
   },
+  async issue(p){if(!ready||!session)throw new CloudError('SESSION_EXPIRED');const token=session.token;check(token);const r=await api.call('gifts',{...p,op:'issue',token});check(token);return r;},
   async moderation(op,p={}){
    if(!ready||!session)throw new CloudError('SESSION_EXPIRED');const token=session.token;check(token);
    try{const reply=await api.call('moderation',{...p,op,token});check(token);return reply;}

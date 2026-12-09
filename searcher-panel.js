@@ -1,3 +1,4 @@
+import {rewardForm} from './reward-form.js';
 // Names are public; all account state, history and mutations still require a valid session.
 export function createSearcherPanel({account,root=document.body,onBusy=()=>{},onLogin=()=>{},onDirectory=()=>{}}={}){
  const dialog=document.createElement('section');dialog.id='searcher-dialog';dialog.className='searcher-dialog';
@@ -53,6 +54,8 @@ export function createSearcherPanel({account,root=document.body,onBusy=()=>{},on
   const selected=person.id,key=JSON.stringify(payload);if(!pending||pending.key!==key)pending={key,request:crypto.randomUUID()};
   await run(async()=>{const r=await call(payload.op,{...payload,request:pending.request});pending=null;$('status').textContent='操作成功 · 涉及 '+r.affected+' 个账号';await details(selected);});
  }
+ let rewardPending=null;
+ const rewardUI=rewardForm($('actions'),async(payload,note)=>{if(busy||!identity||!person)return;const target=person.id,key=JSON.stringify([target,payload]);if(rewardPending?.key!==key)rewardPending={key,request:crypto.randomUUID()};await run(async()=>{await account.issue({peer:target,payload,request:rewardPending.request});rewardPending=null;note.textContent='已发放，玩家进入游戏后会收到提示。';});});
  $('search').addEventListener('submit',e=>{e.preventDefault();if(busy)return;query=$('query').value.trim();void run(()=>list());});$('refresh').addEventListener('click',()=>void run(()=>list()));
  $('more').addEventListener('click',()=>void run(()=>list(true)));$('history-more').addEventListener('click',()=>void run(()=>details(person.id,true)));
  $('detail-login').addEventListener('click',onLogin);

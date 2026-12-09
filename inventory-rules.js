@@ -8,7 +8,7 @@ export class FishInventory{
   constructor(saved){this.items=[];this.nextId=1;this.level=backpackLevel(saved?.version===1?saved.backpackLevel:undefined);
     if(saved?.version===1&&Array.isArray(saved.items))for(const raw of saved.items){
       if(!knownName(raw?.name))continue;
-      const item={id:String(this.nextId++),name:raw.name,x:null,y:null,...quantityFields(raw)};this.items.push(item);
+      const item={id:String(this.nextId++),name:raw.name,x:null,y:null,...quantityFields(raw),...(typeof raw.giftOrigin==='string'?{giftOrigin:raw.giftOrigin}:{})};this.items.push(item);
       if(this.fits(item,raw.x,raw.y)&&this.overlaps(item,raw.x,raw.y).length===0){item.x=raw.x;item.y=raw.y;}
     }
   }

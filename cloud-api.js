@@ -17,6 +17,7 @@ export const CLOUD_ERRORS={
   INVALID_MESSAGE:'请输入1–1000个字符的纯文字消息。',SOCIAL_RATE_LIMIT:'操作过于频繁，请稍等片刻再试。',
   INVALID_BAN_DURATION:'临时封号最短10分钟、最长10年，请填写有效的整数时长。',
   BAN_NOT_FOUND:'封禁记录不存在，请刷新后重试。',MODERATION_RATE_LIMIT:'封号操作过于频繁，请一分钟后再试。',
+  GIFT_DAILY_LIMIT:'今天已赠送3条鱼，请北京时间零点后再试。',GIFT_FISH_GONE:'这条鱼已不在仓库，请重新选择。',GIFT_NOT_FOUND:'礼物不存在或不属于当前账号。',
   ACCOUNT_NOT_FOUND:'账号不存在，请先在游戏中创建账号。'
 };
 export class CloudError extends Error{

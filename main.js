@@ -257,7 +257,13 @@ export const gameUI={
   prepareAccountChange:prepareWorldReturn,
   setWorldReturn(callback){worldReturn=callback;},
   subscribeBalance(callback){playerStorage.subscribe(()=>callback(playerStorage.model.coins,playerStorage.model.quests));callback(playerStorage.model.coins,playerStorage.model.quests);},
-  async enter(id=DEFAULT_MAP_ID){if(!cloudAccount.status().canPlay)throw Error('请先在账号界面恢复云存档同步');if(!inWorld)throw Error('请先返回世界地图');return mapEntry.enter(id);},
+  async enter(id=DEFAULT_MAP_ID){if(!cloudAccount.status().canPlay)throw Error('请先在账号界面恢复云存档同步');if(!inWorld)throw Error('请先返回世界地图');const result=await mapEntry.enter(id);
+    const data=saveSlots.snapshot(),slot=data.slots.find(s=>s.id===data.activeId);
+    for(const effect of slot?.data.remoteEffects??[]){
+      if(effect.command==='weather'){await map.setWeather(effect.weather);showWeather();}
+      else if(effect.command==='realm owner'&&!fishing.setForcedFish(effect.fish))throw Error('请结束本轮后再应用指定鱼种');
+    }
+    if(slot?.data.remoteEffects?.length){const cleared=saveSlots.clearRemoteEffects(slot.data.remoteEffects.map(e=>e.id));if(!cleared.ok)throw Error(cleared.error);if(!await cloudAccount.flush())throw Error(cloudAccount.status().error);toast('收到的天气 / 指定鱼种效果已生效');}return result;},
   openWarehouse(){document.querySelector('#warehouse-toggle').click();}
 };
 let cloudPaused=false;

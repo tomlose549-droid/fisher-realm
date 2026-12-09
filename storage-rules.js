@@ -26,7 +26,7 @@ export class PlayerStorage{
       if(!known(raw))return null;
       let id=typeof raw.id==='string'&&/^[1-9]\d*$/.test(raw.id)&&Number.isSafeInteger(Number(raw.id))?raw.id:null;
       if(!id||used.has(id)){while(used.has(String(next)))next++;id=String(next++);}
-      used.add(id);return {id,name:raw.name,x:null,y:null,...quantityFields(raw)};
+      used.add(id);return {id,name:raw.name,x:null,y:null,...quantityFields(raw),...(typeof raw.giftOrigin==='string'?{giftOrigin:raw.giftOrigin}:{})};
     };
     if(saved?.version===1&&Array.isArray(saved.items))for(const raw of saved.items){
       const item=restore(raw);if(!item)continue;

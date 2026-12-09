@@ -11,7 +11,7 @@ export class FishDiscoveries{
   }
   has(id){return this.ids.has(id);}
   unlock(name){const fish=this.entries.find(f=>f.name===name);if(!fish||this.has(fish.id))return false;this.ids.add(fish.id);return true;}
-  seed(items=[]){let changed=false;for(const item of items)if(this.unlock(item?.name))changed=true;return changed;}
+  seed(items=[]){let changed=false;for(const item of items)if(!item?.giftOrigin&&this.unlock(item?.name))changed=true;return changed;}
   serialize(){return {version:1,fishIds:this.entries.filter(f=>this.has(f.id)).map(f=>f.id)};}
 }
 

@@ -1,0 +1,22 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {cloudDatabase} from './helpers/cloud-db.js';
+test('public searcher needs no login, preserves game auth, hides its internal audit actor and retries once',async t=>{
+ const {db,call}=await cloudDatabase();t.after(()=>db.close());const who=await call('auth',{name:'测试玩家',password:'001234',device:randomUUID()}),visitor=randomUUID();
+ const pub=(domain,p)=>call('public_searcher',{domain,visitor,...p});
+ assert.equal((await call('gifts',{op:'list'})).error,'SESSION_EXPIRED');
+ assert.equal((await pub('moderation',{op:'detail',target:who.profile.id})).ok,true);
+ const ban={op:'ban',target:who.profile.id,kind:'temporary',duration:'10',unit:'minutes',request:randomUUID()};
+ const r=await pub('moderation',ban);assert.equal(r.ok,true,JSON.stringify(r));assert.equal((await pub('moderation',ban)).ban,r.ban);
+ assert.equal((await pub('moderation',{op:'unban',ban:r.ban,request:randomUUID()})).ok,true);
+ const dir=await call('directory',{});assert.equal(dir.total,1);assert.equal(dir.people[0].id,who.profile.id);
+ const issue={peer:who.profile.id,request:randomUUID(),payload:{command:'rich',slot:'1',amount:67}};
+ assert.equal((await pub('issue',issue)).ok,true);assert.equal((await pub('issue',issue)).ok,true);
+ assert.equal((await db.query("select count(*)::int n from fr_private.gifts")).rows[0].n,1);
+ const actor=(await db.query('select account_id from fr_private.searcher_public_actor')).rows[0].account_id;
+ assert.equal((await pub('moderation',{op:'ban',target:actor,kind:'permanent',request:randomUUID()})).ok,false);
+ assert.equal((await db.query('select count(*)::int n from fr_private.sessions where account_id=$1',[actor])).rows[0].n,0);
+ assert.equal((await call('public_searcher',{domain:'save',visitor})).error,'INVALID_REQUEST');
+ assert.equal((await call('state',{token:'not-a-token',client:randomUUID()})).error,'SESSION_EXPIRED');
+});

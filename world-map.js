@@ -8,7 +8,7 @@ import {cloudAccount} from './account-session.js';
 import {createAccountPanel} from './account-panel.js';
 const root=document.querySelector('#world-map'),viewport=document.querySelector('#world-viewport'),surface=document.querySelector('#world-surface'),image=document.querySelector('#world-image'),card=document.querySelector('#world-preview'),preview=document.querySelector('#world-preview-image'),status=document.querySelector('#world-status');
 let game=null,gamePromise=null,selected=null,busy=false,ready=false,zoom=1,panX=0,panY=0,pinch=null,moved=false;
-createAccountPanel({account:cloudAccount,getRuntime:()=>game});
+const accountPanel=createAccountPanel({account:cloudAccount,getRuntime:()=>game});
 const pointers=new Map(),markers=new Map();let unlockedMaps=new Set(['summer-pond']);
 for(const location of WORLD_LOCATIONS){
   const marker=document.createElement('button');marker.type='button';marker.id=location.markerId;marker.className='world-map-point';marker.dataset.mapId=location.id;marker.disabled=true;
@@ -76,4 +76,5 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])viewport.ad
 window.addEventListener('resize',layout);window.addEventListener('keydown',event=>{if(!root.hidden&&!document.querySelector('dialog[open]')&&event.key==='Escape')select(null);});
 window.worldMap={getState:()=>({screen:root.hidden?'lake':'world',selected:!!selected,selectedMap:selected?.id??null,busy,ready,zoom,panX,panY,gameLoaded:!!game,unlockedMaps:[...unlockedMaps]})};
 await cloudAccount.init();
+if(cloudAccount.status().profile&&cloudAccount.status().canPlay)await accountPanel.receiveRewards();
 document.querySelector('#loading').hidden=true;showWorld();

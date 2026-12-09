@@ -115,6 +115,20 @@ export function createCloudAccount({api,storage,tabStorage,uuid=()=>crypto.rando
       const guard=()=>{if((session?.profile?.id??null)!==identity)throw new CloudError('LOCAL_CHANGED');};
       return {getItem(name){guard();return scopedStorage.getItem(name);},setItem(name,text){guard();return scopedStorage.setItem(name,text);},removeItem(name){guard();return scopedStorage.removeItem(name);}};
     },status,init,flush,
+    async giftList(p={}){if(!session)throw new CloudError('SESSION_EXPIRED');const identity=session.profile.id;checkSession();const r=await api.call('gifts',{...p,op:'list',token:session.token});checkSession();if(identity!==session.profile.id)throw new CloudError('LOCAL_CHANGED');return r;},
+    giftTransaction(op,args={},transform){return serial(async()=>{
+      if(!session)throw new CloudError('SESSION_EXPIRED');
+      if(!await upload())throw error;checkSession();
+      const data=transform?transform(clone(cache.data)):null;
+      const payload={...args,op,token:session.token,client:tabId,epoch:cache.epoch,revision:cache.revision,request:args.request??uuid(),...(data?{data}:{})};
+      phase='loading';emit();
+      try{
+        let r;
+        try{r=await api.call('gifts',payload);}catch(e){if(e.code!=='NETWORK')throw e;r=await api.call('gifts',payload);}
+        canonical(r.data);persist({...cache,data:r.data,revision:r.revision,epoch:r.epoch,dirty:false,pending:null});
+        expires=now()+70000;phase='ready';error=null;emit();return r;
+      }catch(e){if(['NETWORK','LOCAL_STORAGE','LOCAL_CHANGED','SAVE_CONFLICT','WRITER_CHANGED','ACCOUNT_BLOCKED','SESSION_EXPIRED'].includes(e.code))throw fail(e);phase='ready';emit();throw e;}
+    });},
     async social(op,p={}){
       if(!session)throw new CloudError('SESSION_EXPIRED');
       checkSession();const identity=session.profile.id,token=session.token;

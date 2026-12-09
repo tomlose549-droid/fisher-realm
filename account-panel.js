@@ -1,3 +1,4 @@
+import {applyGift} from './gift-rules.js';
 import {createSaveSlots,SAVE_SLOTS_KEY} from './save-slots.js';
 import {PLAYER_STORAGE_KEY} from './player-storage.js';
 import {DISCOVERIES_KEY} from './fish-discoveries.js';
@@ -8,7 +9,7 @@ const labels={guest:'游客 · 本机存档',loading:'正在读取云存档',rea
 export function createAccountPanel({account,getRuntime=()=>null,reload=()=>location.reload(),storage=localStorage}={}){
   const dialog=document.createElement('dialog');dialog.id='account-dialog';dialog.className='account-dialog';
   dialog.innerHTML=`<header><div><p>FISHER REALM · ACCOUNT</p><h2>好友与账号</h2></div><button type="button" data-close aria-label="关闭账号界面">×</button></header>
-    <p class="account-stage">好友与纯文字聊天已开放。赠礼将在后续阶段开放。</p>
+    <p class="account-stage">好友与纯文字聊天已开放。好友赠礼已开放，礼物盒点击领取。</p>
     <p id="account-sync-status" role="status"></p><p id="account-error" role="alert"></p>
     <section id="account-current" hidden><div class="account-top"><h3 id="account-name"></h3><button id="account-change" type="button">换账号</button></div><div id="social-root"></div>
     <h4>云存档管理</h4><p>此账号最多3个独立存档，可在其他电脑登录继续游玩。</p><div id="account-slots"></div>
@@ -22,7 +23,7 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
   document.body.append(dialog);
   const find=id=>dialog.querySelector('#'+id),form=find('account-login'),current=find('account-current'),message=find('account-error');
   let busy=false,changing=false,needsReload=false,localError='';
-  const social=createSocialPanel({account,root:find('social-root'),isOpen:()=>dialog.open&&!changing,onRequests(count){
+  const social=createSocialPanel({account,root:find('social-root'),settle,reload,isOpen:()=>dialog.open&&!changing,onRequests(count){
     for(const id of ['friends-toggle','world-account']){const button=document.querySelector('#'+id);button?.classList.toggle('has-request',count>0);button?.setAttribute('data-requests',String(count));}
   }});
   const badge=document.createElement('button');badge.id='cloud-status';badge.type='button';badge.className='cloud-status';badge.setAttribute('aria-label','账号及存档同步状态');document.body.append(badge);
@@ -100,6 +101,14 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
   badge.addEventListener('click',open);
   for(const id of ['friends-toggle','world-account'])document.querySelector('#'+id)?.addEventListener('click',open);
   account.subscribe(status);
+  async function receiveRewards(){
+    if(getRuntime())return;
+    try{const r=await account.giftList();if(!r.gifts.length&&!r.pendingFish)return;const lines=r.pendingFish?['有 '+r.pendingFish+' 个好友礼物待领取，请到聊天中打开礼物盒。']:[];let changed=false;
+      for(const g of r.gifts){try{await account.giftTransaction('claim',{gift:g.id,request:crypto.randomUUID()},data=>applyGift(data,g));changed=true;lines.push('已收到：'+g.payload.command+' · 存档 '+g.payload.slot);}catch(e){lines.push('待领取：'+g.payload.command+' · '+e.message);if(!account.status().canPlay)break;}}
+      globalThis.alert(lines.join('\n'));if(changed)reload();
+    }catch(e){if(e.code!=='INVALID_REQUEST')message.textContent=e.message;}
+  }
+
   let heartbeat=false;
   async function refresh(){if(heartbeat||!account.status().profile)return;heartbeat=true;try{await account.refresh();}finally{heartbeat=false;}}
   const interval=setInterval(()=>{if(!document.hidden)void refresh();},15000);
@@ -107,5 +116,5 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
   window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
   window.addEventListener('storage',event=>{if(event.key==='fisher-realm-account-session-v1')account.externalSessionChanged();});
   window.addEventListener('pagehide',()=>{void account.flush();});
-  return {open,dispose(){social.dispose();clearInterval(interval);dialog.remove();badge.remove();}};
+  return {open,receiveRewards,dispose(){social.dispose();clearInterval(interval);dialog.remove();badge.remove();}};
 }

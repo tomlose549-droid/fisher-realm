@@ -1,5 +1,7 @@
+import {chooseGift} from './gift-panel.js';
+import {applyGift} from './gift-rules.js';
 // Phase 2 UI: text nodes only; no game inventory or save document access.
-export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{},schedule=setTimeout,cancel=clearTimeout}={}){
+export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{},schedule=setTimeout,cancel=clearTimeout,settle=async()=>{},reload=()=>location.reload()}={}){
   root.className='social-panel';
   root.innerHTML=`<nav class="social-tabs" aria-label="好友功能">
     <button type="button" id="social-friends">好友</button><button type="button" id="social-search">加好友</button>
@@ -13,9 +15,10 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
       <form id="social-rename-form"><label>新名字（最多10个字符）<input id="social-new-name" maxlength="40" autocomplete="off" required></label><p id="social-rename-note"></p><button type="submit" id="social-rename">确认改名</button></form></section>
     <section id="social-chat" hidden><header><h4 id="social-chat-title"></h4><button type="button" id="social-chat-back">返回好友</button></header>
       <button type="button" id="social-older" hidden>加载更早消息</button><div id="social-messages" role="log" aria-label="聊天记录" aria-live="polite"></div>
-      <form id="social-send-form"><label>纯文字消息<textarea id="social-text" maxlength="1000" rows="2" required></textarea></label><button id="social-send" type="submit">发送</button></form><p>消息保留，好友离线也可发送。赠礼将在后续阶段开放。</p></section>`;
+      <form id="social-send-form"><label>纯文字消息<textarea id="social-text" maxlength="1000" rows="2" required></textarea></label><button id="social-send" type="submit">发送</button></form><p>消息保留，好友离线也可发送。赠礼每天合计3条；礼物盒打开后入仓库，满仓时保留待领。</p></section>`;
   const $=id=>root.querySelector('#social-'+id);
   let view='friends',query='',people=[],requests=[],profile=null,peer=null,messages=[],more=false,older=false;
+  let gifts=new Map();
   let generation=0,identity=null,busy=false,fetching=false,ticking=false,timer=null,disposed=false,lastList='',lastMessages='',lastPulse=0,pendingSend=null,serverOffset=0;
   const node=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
   function error(e){if(disposed||e?.code==='SOCIAL_STALE')return;$('error').textContent=e?.message??'';}
@@ -24,7 +27,7 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
     for(const name of ['friends','search','requests','profile'])$(name).setAttribute('aria-pressed',String(view===name));
     $('search-form').hidden=view!=='search';$('profile-view').hidden=view!=='profile';$('chat').hidden=view!=='chat';
     $('list').hidden=!['friends','search','requests'].includes(view);$('more').hidden=!more||!['friends','search'].includes(view);
-    root.querySelectorAll('button').forEach(b=>{b.disabled=busy;});
+    root.querySelectorAll('button').forEach(b=>{b.disabled=busy||b.dataset.giftClaimAllowed==='false';});
     if(view==='profile'&&profile){
       $('profile-name').textContent=profile.name;
       const available=profile.renameAvailableAt?Date.parse(profile.renameAvailableAt):0,cooling=available>Date.now()+serverOffset;
@@ -42,20 +45,21 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
       function button(label,fn,disabled=false){const b=node('button',label);b.type='button';b.disabled=busy||disabled;b.addEventListener('click',fn);row.append(b);}
       if(view==='friends'){
         button(person.unread?`聊天 (${person.unread})`:'聊天',()=>void openChat(person));
-        const gift=node('span','赠礼 · 尚未开放','social-unavailable');row.append(gift);
+        button('赠礼',()=>chooseGift({account,peer:person,settle,reload}));
       }else if(view==='search')button(person.friend?'已是好友':person.incoming?'待你同意':person.outgoing?'已申请':'加好友',()=>void mutate('request',{peer:person.id}),person.friend||person.outgoing||person.incoming);
       else {button('同意',()=>void mutate('accept',{peer:person.id}));button('拒绝',()=>void mutate('reject',{peer:person.id}));}
       $('list').append(row);
     }
   }
   function showMessages(){
-    const key=JSON.stringify(messages);if(key===lastMessages)return;lastMessages=key;
+    const key=JSON.stringify([messages,[...gifts]]);if(key===lastMessages)return;lastMessages=key;
     const box=$('messages'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<50,oldHeight=box.scrollHeight,oldTop=box.scrollTop;
     box.replaceChildren();
     if(!messages.length)box.append(node('p','还没有消息。'));
     for(const message of messages){
       const row=node('div',undefined,'social-message '+(message.sender===identity?'mine':'theirs'));row.dataset.message=message.id;
-      row.append(node('small',(message.sender===identity?'我':peer?.name??'好友')+' · '+new Date(message.createdAt).toLocaleString('zh-CN')),node('p',message.text));box.append(row);
+      row.append(node('small',(message.sender===identity?'我':peer?.name??'好友')+' · '+new Date(message.createdAt).toLocaleString('zh-CN')),node('p',message.text));
+      const gift=gifts.get(String(message.id));if(gift){const b=node('button',gift.claimed_at?'🎁 已领取':gift.recipient===identity?'🎁 点击打开礼物盒':'🎁 等待好友领取');b.type='button';b.dataset.giftClaimAllowed=String(!gift.claimed_at&&gift.recipient===identity);b.disabled=b.dataset.giftClaimAllowed==='false';b.addEventListener('click',async()=>{if(busy)return;busy=true;b.disabled=true;try{await settle();await account.giftTransaction('claim',{gift:gift.id,request:crypto.randomUUID()},data=>applyGift(data,gift));globalThis.alert('已领取 '+gift.payload.fish+'，已放入仓库。');reload();}catch(e){error(e);busy=false;b.disabled=false;}});row.append(b);}box.append(row);
     }
     if(bottom)box.scrollTop=box.scrollHeight;else box.scrollTop=oldTop+Math.max(0,box.scrollHeight-oldHeight);
     $('older').hidden=!older;
@@ -69,7 +73,8 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
         const args={peer:peer.id};if(historyOlder&&messages.length)args.before=messages[0].id;else if(messages.length)args.after=messages.at(-1).id;
         const result=await call('history',args);if(current!==generation||target!==view)return;
         const all=new Map([...messages,...result.messages].map(m=>[m.id,m]));messages=[...all.values()].sort((a,b)=>BigInt(a.id)<BigInt(b.id)?-1:1);
-        if(!args.after)older=result.hasOlder;showMessages();
+        if(!args.after)older=result.hasOlder;
+        const giftReply=await account.giftList({peer:peer.id,messages:result.messages.length?result.messages.map(m=>String(m.id)):messages.slice(-50).map(m=>String(m.id))});if(current!==generation||target!==view)return;for(const g of giftReply.gifts)gifts.set(String(g.message_id),g);showMessages();
         // Catch up immediately in bounded pages without waiting a poll for each 50 messages.
         if(result.hasNewer){fetching=false;return load();}
       }else{
@@ -87,7 +92,7 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
     finally{busy=false;visibility();showList();}
     await load();
   }
-  function select(next){view=next;generation++;fetching=false;people=[];messages=[];peer=null;pendingSend=null;lastList='';lastMessages='';more=false;error(null);visibility();showList();if(next!=='chat')void load();}
+  function select(next){view=next;generation++;fetching=false;people=[];messages=[];gifts=new Map();peer=null;pendingSend=null;lastList='';lastMessages='';more=false;error(null);visibility();showList();if(next!=='chat')void load();}
   async function openChat(person){select('chat');peer=person;messages=[];$('text').value='';$('chat-title').textContent=person.name;lastMessages='';showMessages();await load();$('text').focus();}
   for(const name of ['friends','search','requests','profile'])$(name).addEventListener('click',()=>{select(name);if(name==='profile'&&profile)$('new-name').value=profile.name;});
   $('search-form').addEventListener('submit',e=>{e.preventDefault();query=$('query').value.trim().normalize('NFC');if(Array.from(query).length>10){error(Error('搜索名字最多10个字符。'));return;}generation++;fetching=false;people=[];more=false;void load();});

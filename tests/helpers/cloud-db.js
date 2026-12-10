@@ -12,5 +12,6 @@ export async function cloudDatabase(){
   await db.exec(await readFile(new URL('../../cloud/migrations/005_searcher_directory.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../../cloud/migrations/006_mobile_first_guest.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../../cloud/migrations/007_gifts.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../../cloud/migrations/008_public_searcher.sql',import.meta.url),'utf8'));
   return {db,async call(action,p={}){return (await db.query('select public.fr_account($1,$2::jsonb) result',[action,JSON.stringify(p)])).rows[0].result;}};
 }

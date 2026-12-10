@@ -9,7 +9,7 @@ export function createSearcherPanel({account,root=document.body,onBusy=()=>{},on
  <aside class="inspector"><div class="inspector-label"><span class="live-dot"></span> ACCOUNT INSPECTOR <span>/ 02</span></div>
  <div id="searcher-idle"><div class="target-reticle" aria-hidden="true"><span>⌁</span></div><h3>等待选择目标</h3><p>从左侧选择一位玩家<br>查看账号状态与操作记录</p><span class="terminal-hint">&gt; select a player<span class="cursor" aria-hidden="true">_</span></span></div>
  <section id="searcher-detail" hidden><div class="inspector-heading"><span id="searcher-person-avatar" class="avatar-tile" aria-hidden="true"></span><div><span class="micro-label">SELECTED ACCOUNT</span><h3 id="searcher-name"></h3></div></div><p id="searcher-selected-id" class="account-id"></p><p id="searcher-state" class="account-state"></p>
- <div id="searcher-locked"><span class="lock-symbol" aria-hidden="true">⌘</span><h4>身份验证后继续</h4><p>名字目录可直接查看。账号状态、封禁记录和操作需要登录已有游戏账号。</p><button type="button" id="searcher-detail-login" class="accent-button">验证身份 <span aria-hidden="true">↗</span></button></div>
+ <div id="searcher-locked"><span class="lock-symbol" aria-hidden="true">⌘</span><h4>正在读取账号操作台</h4><p>无需登录，连接成功后即可操作。</p></div>
  <div id="searcher-actions" hidden><div class="section-caption"><span>01 / TEMPORARY</span><span>10 分钟 — 10 年</span></div><form id="searcher-temporary"><label class="sr-only" for="searcher-duration">封号时长</label><input id="searcher-duration" type="number" min="1" max="5259600" step="1" value="10" required><select id="searcher-unit" aria-label="封号时长单位"><option value="minutes">分钟</option><option value="hours">小时</option><option value="days">天</option><option value="years">年</option></select><button type="submit">临时封号</button></form>
  <div class="section-caption"><span>02 / PERMANENT</span></div><button type="button" id="searcher-permanent" class="danger-button">永久封禁 <span aria-hidden="true">↗</span></button><p class="operation-note">关联注册浏览器及其创建的账号；保留存档。本阶段不执行物品追收。</p>
  <div class="section-caption"><span>03 / AUDIT TRAIL</span><span>封禁记录</span></div><div id="searcher-bans"></div><button type="button" id="searcher-history-more" class="load-more" hidden>载入更多记录</button></div></section></aside></div>`;
@@ -23,7 +23,7 @@ export function createSearcherPanel({account,root=document.body,onBusy=()=>{},on
   $('idle').hidden=!!person;$('detail').hidden=!person;if(!person)return;
   $('name').textContent=person.name;$('person-avatar').textContent=initial(person.name);$('selected-id').textContent='UID / '+person.id;
   $('locked').hidden=!!identity&&detailLoaded;$('actions').hidden=!identity||!detailLoaded;
-  $('state').textContent=identity&&detailLoaded?state(person):'只读模式 · 验证身份后查看状态';$('state').className='account-state'+(identity&&detailLoaded&&(person.disabled||Date.parse(person.bannedUntil)>Date.now()+serverOffset)?' restricted':'');
+  $('state').textContent=identity&&detailLoaded?state(person):'正在读取账号状态';$('state').className='account-state'+(identity&&detailLoaded&&(person.disabled||Date.parse(person.bannedUntil)>Date.now()+serverOffset)?' restricted':'');
   $('bans').replaceChildren();if(!identity||!detailLoaded)return;
   for(const b of bans){const row=node('div',undefined,'searcher-ban');row.dataset.ban=b.id;const expired=b.untilAt&&Date.parse(b.untilAt)<=Date.now()+serverOffset;
    row.append(node('strong',b.kind==='permanent'?'永久封禁 · 关联 '+b.affected+' 个账号':'临时封号'),node('p','发起人：'+b.actor),node('time',date(b.createdAt)));
@@ -58,7 +58,7 @@ export function createSearcherPanel({account,root=document.body,onBusy=()=>{},on
  const rewardUI=rewardForm($('actions'),async(payload,note)=>{if(busy||!identity||!person)return;const target=person.id,key=JSON.stringify([target,payload]);if(rewardPending?.key!==key)rewardPending={key,request:crypto.randomUUID()};await run(async()=>{await account.issue({peer:target,payload,request:rewardPending.request});rewardPending=null;note.textContent='已发放，玩家进入游戏后会收到提示。';});});
  $('search').addEventListener('submit',e=>{e.preventDefault();if(busy)return;query=$('query').value.trim();void run(()=>list());});$('refresh').addEventListener('click',()=>void run(()=>list()));
  $('more').addEventListener('click',()=>void run(()=>list(true)));$('history-more').addEventListener('click',()=>void run(()=>details(person.id,true)));
- $('detail-login').addEventListener('click',onLogin);
+
  $('temporary').addEventListener('submit',e=>{e.preventDefault();if(!person)return;void act({op:'ban',target:person.id,kind:'temporary',duration:$('duration').value,unit:$('unit').value},'临时封禁「'+person.name+'」？该账号将无法登录、聊天和写入云存档。');});
  $('permanent').addEventListener('click',()=>{if(person)void act({op:'ban',target:person.id,kind:'permanent'},'永久封禁「'+person.name+'」注册时的浏览器标识，以及该标识创建的所有账号？存档保留，本阶段不执行物品追收。');});
  const unsubscribe=account.subscribe(s=>{if(identity!==s.profile?.id){identity=s.profile?.id;authEpoch++;pending=null;bans=[];detailLoaded=false;historyMore=false;if(person)person={id:person.id,name:person.name};drawDetail();if(opened&&person&&identity){if(busy)refreshSelection=true;else void run(()=>details(person.id));}}});

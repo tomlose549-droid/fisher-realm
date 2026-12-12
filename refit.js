@@ -2,6 +2,7 @@ import {loadInventoryImage,inventoryImageSources} from './inventory-images.js';
 import {SHOP_BY_NAME} from './item-data.js';
 import {createFishCard} from './item-card.js';
 import {tackleFor,tackleDescription} from './equipment-rules.js';
+import {openWorkbench} from './workbench.js';
 
 export function createRefit({store,isFishing}){
   const panel=document.querySelector('#refit-panel'),list=document.querySelector('#refit-candidates'),status=document.querySelector('#refit-status');
@@ -29,8 +30,11 @@ export function createRefit({store,isFishing}){
       if(tackleFor(item.name)?.slot!==selected)continue;count++;
       const row=document.createElement('div');row.className='refit-candidate';row.dataset.equipmentId=item.id;row.append(card(item));
       const info=document.createElement('div'),name=document.createElement('h4'),details=document.createElement('p'),where=document.createElement('p');name.textContent=item.name;details.textContent=tackleDescription(item.name);where.textContent=source.title+(selected==='line'?` · 耐久 ${item.lineWear} / ${tackleFor(item.name).maxWear}`:'');info.append(name,details,where);
-      const equip=document.createElement('button');equip.type='button';equip.className='refit-equip';equip.textContent='装备';equip.setAttribute('aria-label',`装备${item.name}`);equip.disabled=busy;equip.addEventListener('click',()=>{
+      const equip=document.createElement('button');equip.type='button';equip.className='refit-equip';equip.textContent='装备';equip.setAttribute('aria-label',`装备${item.name}`);equip.disabled=busy;equip.addEventListener('click',async()=>{
         if(isFishing()){status.textContent='本轮结束后才能装卸装备。';return;}
+        const slot=selected;
+        if(!await openWorkbench([SHOP_BY_NAME[item.name]])){status.textContent='已取消，原装备未变。';return;}
+        if(!document.querySelector('#shop-dialog').open||panel.hidden||slot!==selected||isFishing())return;
         const result=store.run('equip',[item.id,source.key,selected]);status.textContent=result.ok?`已装备${result.name}`+(result.replaced?`，${result.replaced}已放回腾出的格子。`:'。'):result.error;
       });
       row.append(info,equip);list.append(row);

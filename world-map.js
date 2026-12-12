@@ -45,11 +45,18 @@ function syncAccess(quests){unlockedMaps=new Set(WORLD_LOCATIONS.filter(loc=>map
 function select(location){
   if(location&&!unlockedMaps.has(location.id))return;
   selected=location;card.hidden=!location;
+  positionPreview();
   for(const [id,marker]of markers){const active=id===location?.id;marker.setAttribute('aria-expanded',String(active));marker.classList.toggle('selected',active);}
   if(!location)return;
   document.querySelector('#world-location-name').textContent=location.name;document.querySelector('#world-region').textContent=location.region;document.querySelector('#world-entry-fee').textContent=location.entryFee?`入场费：${location.entryFee} 金币`:'免费入场';
   preview.alt=location.name+' 3D场景预览';preview.hidden=false;document.querySelector('#world-preview-fallback').hidden=true;
   const source=assetUrl(location.preview);if(preview.src!==source)preview.src=source;
+}
+function positionPreview(){
+  if(!selected)return;
+  // Place the card on the opposite side even after zooming or panning.
+  const rect=markers.get(selected.id).getBoundingClientRect();
+  card.classList.toggle('preview-left',rect.left+rect.width/2>innerWidth/2);
 }
 function layout(){
   const box=viewport.getBoundingClientRect(),ratio=(image.naturalWidth||1672)/(image.naturalHeight||941),w=Math.min(box.width-24,(box.height-24)*ratio),h=w/ratio;
@@ -58,6 +65,7 @@ function layout(){
   surface.style.transform=`translate(-50%,-50%) translate(${panX}px,${panY}px) scale(${zoom})`;
   // Keep nearby Amazon markers separately clickable, including narrow windows.
   for(const loc of WORLD_LOCATIONS){const gap=Math.min(...WORLD_LOCATIONS.filter(o=>o.id!==loc.id&&unlockedMaps.has(o.id)).map(o=>Math.hypot((loc.x-o.x)*w*zoom,(loc.y-o.y)*h*zoom))),size=Math.max(12,Math.min(44,gap*.65))/zoom,marker=markers.get(loc.id);marker.style.width=size+'px';marker.style.height=size+'px';}
+  positionPreview();
 
 }
 function balance(value,quests){document.querySelector('#world-coins').textContent=value+' 金币';if(quests)syncAccess(quests);}

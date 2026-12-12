@@ -6,6 +6,28 @@ import {assetUrl,releaseVersion} from './release-assets.js';
 import {WORLD_LOCATIONS,WORLD_IMAGE} from './world-map-data.js';
 import {cloudAccount} from './account-session.js';
 import {createAccountPanel} from './account-panel.js';
+
+// One track for the lifetime of the page, independent of scene and fishing audio.
+function startBackgroundMusic(){
+  const track=new Audio();
+  track.loop=true;
+  track.volume=0.3;
+  track.preload='none';
+  track.src=assetUrl('./audio/lowkey-lofi.mp3');
+  const unlock=new AbortController();
+  function play(){
+    if(!track.paused)return;
+    track.play().then(()=>unlock.abort()).catch(error=>{
+      // Browsers may require a user gesture before allowing audible playback.
+      if(error.name!=='NotAllowedError')unlock.abort();
+    });
+  }
+  for(const type of ['pointerdown','click','keydown']){
+    window.addEventListener(type,play,{capture:true,passive:true,signal:unlock.signal});
+  }
+  play();
+}
+
 const root=document.querySelector('#world-map'),viewport=document.querySelector('#world-viewport'),surface=document.querySelector('#world-surface'),image=document.querySelector('#world-image'),card=document.querySelector('#world-preview'),preview=document.querySelector('#world-preview-image'),status=document.querySelector('#world-status');
 let game=null,gamePromise=null,selected=null,busy=false,ready=false,zoom=1,panX=0,panY=0,pinch=null,moved=false;
 const accountPanel=createAccountPanel({account:cloudAccount,getRuntime:()=>game});
@@ -75,6 +97,7 @@ function endPointer(event){if(!pointers.has(event.pointerId))return;pointers.del
 for(const type of ['pointerup','pointercancel','lostpointercapture'])viewport.addEventListener(type,endPointer);
 window.addEventListener('resize',layout);window.addEventListener('keydown',event=>{if(!root.hidden&&!document.querySelector('dialog[open]')&&event.key==='Escape')select(null);});
 window.worldMap={getState:()=>({screen:root.hidden?'lake':'world',selected:!!selected,selectedMap:selected?.id??null,busy,ready,zoom,panX,panY,gameLoaded:!!game,unlockedMaps:[...unlockedMaps]})};
+startBackgroundMusic();
 await cloudAccount.init();
 if(cloudAccount.status().profile&&cloudAccount.status().canPlay)await accountPanel.receiveRewards();
 document.querySelector('#loading').hidden=true;showWorld();

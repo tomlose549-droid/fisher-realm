@@ -1,6 +1,12 @@
 # 地图接口与扩图约定
 
-当前有四张3D地图：`summer-pond`（美国奥基乔比湖）、`amazon-confluence`（亚马逊 · 河道交汇区）、`amazon-flooded-forest`（亚马逊 · 沉木水草区）与 `sac-actun`（墨西哥·萨克阿克通水下洞穴系统）。世界地图支持独立选择，鱼种地图字段和勾选工具仍未开发。
+当前有五张3D地图：`summer-pond`（美国奥基乔比湖）、`amazon-confluence`（亚马逊 · 河道交汇区）、`amazon-flooded-forest`（亚马逊 · 沉木水草区）、`sac-actun`（墨西哥·萨克阿克通水下洞穴系统）与 `bynoe-harbour`（澳大利亚·拜诺港）。世界地图支持独立选择，鱼种地图字段和勾选工具仍未开发。
+
+## 拜诺港（0.91.0）
+
+`maps/bynoe-harbour.js` 提供出生钓位、岸线和可钓水域。试玩期免费开放，直接引用初始湖的 SUMMER_POND_ENCOUNTERS，图鉴、选鱼及全部概率同步。后续独立鱼池需要单独确认。
+
+`rendering/bynoe/` 内的 classic.js 为低档入口，scene.js 通过 visual 接口复用统一渲染器。三档共用河道几何函数，近景按钓位加密。沉木、岩石、红树林支根均为装饰。高档的静态折射缓存根据相机、画幅和环境光变化刷新，动态反射限频小图渲染。样板展示器、输入与计时循环不参与正式运行。
 
 ## 文件职责
 
@@ -93,10 +99,10 @@
 
 ## 任务解锁门槛
 
-新存档与无shop新任务字段的旧存档仅显示美国奥基乔比湖。shop主线1解锁amazon-confluence，主线3解锁amazon-flooded-forest，支线2任务2解锁sac-actun；三者费用分别为28/43/87金币。world-map.js按当前存档隐藏未解锁光点/预览，main.js注入mapUnlocked供入场控制器检查，未解锁不得创建场景或扣入场费。解锁来自独立任务链永久领奖前缀，owner hack退回任务不撤销解锁。地图数据/场景/鱼池仍独立于这些存档门槛。
+新存档与无shop新任务字段的旧存档显示免费开放的美国奥基乔比湖和澳大利亚·拜诺港。shop主线1解锁amazon-confluence，主线3解锁amazon-flooded-forest，支线2任务2解锁sac-actun；三者费用分别为28/43/87金币。world-map.js按当前存档隐藏未解锁光点/预览，main.js注入mapUnlocked供入场控制器检查，未解锁不得创建场景或扣入场费。解锁来自独立任务链永久领奖前缀，owner hack退回任务不撤销解锁。地图数据/场景/鱼池仍独立于这些存档门槛。
 
 ### 写实湖岸显示资源（0.77.0）
 
-`map-runtime.js`统一提供异步`setQuality`、`update`、`resize`、`renderReflection`、诊断与幂等释放。地图/鱼池/水域上下文仍来自本目录，显示资源位于`rendering/`；当前只为summer-pond启用中高档写实资源。画质变化不可重建MapSession或Fishing，准备期间由入口暂停GameTime；回到世界地图释放当前显示资源。
+`map-runtime.js`统一提供异步`setQuality`、`update`、`resize`、`renderReflection`、诊断与幂等释放。地图/鱼池/水域上下文仍来自本目录，显示资源位于`rendering/`；初始湖、河道交汇区、洞穴和拜诺港已启用中高档写实资源。画质变化不可重建MapSession或Fishing，准备期间由入口暂停GameTime；回到世界地图释放当前显示资源。
 
 `rendering/config.js`保存本图视觉分档和原水域参数引用，`map-assets/summer-pond/manifest.json`声明模型、LOD、PBR贴图、环境和授权。新生态可复用Assets/ResourceScope/水体与实例批次接口，先提供独立视觉配置与素材清单，再在地图定义绑定自己的显示构建器；不得覆盖已有图配置或另建主循环/输入/存档。几何岸线与玩法水域须共用同一份参数，沉木与植被始终纯视觉。

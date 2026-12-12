@@ -87,7 +87,7 @@ export function createMapWeather({scene,renderer,context,roots,weather,seed,qual
      undo.push(()=>{m.onBeforeCompile=oldHook;m.customProgramCacheKey=oldKey;m.needsUpdate=true;});continue;
     }
     if(!m.isShaderMaterial)continue;
-    const water=m.uniforms.mirrorMap||m.uniforms.reflection,beam=o.userData.weatherBeam||o.name==='bounded-opening-sunbeams';
+    const water=o.userData.weatherWater||m.uniforms.mirrorMap||m.uniforms.reflection,beam=o.userData.weatherBeam||o.name==='bounded-opening-sunbeams';
     if(!water&&!beam)continue;patched.add(m);
     const oldHook=m.onBeforeCompile,oldKey=m.customProgramCacheKey,light=new THREE.Vector3(...style.water);if(beam)light.multiplyScalar(style.beams);
     m.onBeforeCompile=function(shader,...args){oldHook.call(this,shader,...args);shader.uniforms.weatherLight={value:light};shader.fragmentShader='uniform vec3 weatherLight;\n'+shader.fragmentShader;

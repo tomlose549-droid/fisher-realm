@@ -24,4 +24,4 @@ test('common carp rest permits safe reeling and successful catches have the corr
  const c=fight({...COMMON_CARP,stamina:0});c.setReeling(true,6);c.advance(11);assert.equal(c.lastCatchName,'普通鲤鱼');assert.equal(c.lastCatchColor,'#ffffff');
 });
 
-test('common carp white image item packs two columns and survives pile moves and reload',()=>{assert.deepEqual(FISH_ITEMS['普通鲤鱼'],{w:2,h:1,color:'#ffffff',image:'common-carp.png'});const b=new FishInventory();for(let i=0;i<7;i++)b.add('普通鲤鱼');assert.equal(b.items[6].x,null);b.moveToBag(b.items[6].id,0,0);assert.equal(b.items[0].x,null);assert.deepEqual(new FishInventory(b.serialize()).serialize(),b.serialize());});
+test('common carp white image item packs two columns and survives pile moves and reload',()=>{assert.deepEqual(FISH_ITEMS['普通鲤鱼'],{w:2,h:1,color:'#ffffff',image:'cutouts/common-carp.png'});const b=new FishInventory();for(let i=0;i<7;i++)b.add('普通鲤鱼');assert.equal(b.items[6].x,null);b.moveToBag(b.items[6].id,0,0);assert.equal(b.items[0].x,null);assert.deepEqual(new FishInventory(b.serialize()).serialize(),b.serialize());});

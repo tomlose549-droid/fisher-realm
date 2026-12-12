@@ -9,7 +9,7 @@ function fight(fish=NILE_TILAPIA,random=()=>0){const f=new FishingSession(random
 test('Nile tilapia is a distinct sixth species and uses a white two-wide inventory item',()=>{
  assert.ok(FISH_SPECIES.includes(NILE_TILAPIA));assert.equal(pickFish(unitForFish(FISH_SPECIES[5],0)),NILE_TILAPIA);assert.equal(pickFish(unitForFish(FISH_SPECIES[5],1-1e-7)),NILE_TILAPIA);
  const f=fight();assert.equal(f.fishStamina,45);assert.deepEqual(NILE_TILAPIA.specials,[]);
- assert.deepEqual(FISH_ITEMS[NILE_TILAPIA.name],{w:2,h:1,color:'#ffffff',image:'nile-tilapia.png'});
+ assert.deepEqual(FISH_ITEMS[NILE_TILAPIA.name],{w:2,h:1,color:'#ffffff',image:'cutouts/nile-tilapia.png'});
  const b=new FishInventory();for(let i=0;i<7;i++)b.add(NILE_TILAPIA.name);assert.equal(b.items[6].x,null);assert.deepEqual(new FishInventory(b.serialize()).serialize(),b.serialize());
 });
 test('both randomized angle endpoints move at 4.25 m/s from lateral toward forward on either side',()=>{

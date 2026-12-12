@@ -16,8 +16,9 @@ const clone=v=>structuredClone(v);
 test('pre-refactor profiles remain exact except the approved catch color synchronization',()=>{
  const catchColors={'罗非鱼':'#808080','蓝鳃太阳鱼':'#008000','金色闪光鲦':'#0000ff','大口黑鲈':'#0000ff','弓鳍鱼':'#0000ff','长吻雀鳝':'#4b0082'};
  assert.deepEqual(rules.FISH_SPECIES.slice(0,baseline.profiles.length),baseline.profiles.map(p=>catchColors[p.name]?{...p,catchColor:catchColors[p.name]}:p));
- // Approved metadata deltas: Florida gar image and the violet palette adjustment.
- for(const [name,item]of Object.entries(baseline.items))assert.deepEqual(FISH_ITEMS[name],name==='佛罗里达雀鳝'?{...item,image:'cutouts/florida-gar.png'}:name==='长吻雀鳝'?{...item,color:'#4b0082'}:item);
+ // Display cutouts retain the original files and all gameplay attributes.
+ const cutouts=new Map([['佛罗里达雀鳝','florida-gar.png'],['尼罗罗非鱼','nile-tilapia.png'],['普通鲤鱼','common-carp.png']]);
+ for(const [name,item]of Object.entries(baseline.items))assert.deepEqual(FISH_ITEMS[name],cutouts.has(name)?{...item,image:'cutouts/'+cutouts.get(name)}:name==='长吻雀鳝'?{...item,color:'#4b0082'}:item);
  for(const [i,data]of FISH_DATA.entries()){assert.equal(rules[data.id]??FISH_CATALOG.byId[data.id],rules.FISH_SPECIES[i]);assert.deepEqual(FISH_ITEMS[data.name],data.inventory);}
  assert.equal(rules.TILAPIA.struggle.firstDuration,3.9);assert.equal(rules.TILAPIA.struggle.durations,undefined);
  for(const fish of FISH_DATA)assert.equal(fish.catchColor,fish.inventory.color,fish.name);

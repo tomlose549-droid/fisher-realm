@@ -105,8 +105,12 @@ async function main() {
           assert.deepEqual(await bag.evaluate(e => [getComputedStyle(e).gridColumnEnd, getComputedStyle(e).gridRowEnd]),
             ['span ' + fish.inventory.w, 'span ' + fish.inventory.h]);
           assert.ok(await cards.evaluateAll((cards, color) => cards.every(card => {
-            const probe = document.createElement('i'); probe.style.color = color; document.body.append(probe);
-            const equal = getComputedStyle(card).backgroundColor === getComputedStyle(probe).color;
+            const probe = document.createElement('i');
+            probe.style.backgroundColor = card.closest('#inventory-grid') ? `color-mix(in srgb, ${color} 60%, transparent)` : color;
+            document.body.append(probe);
+            const img = card.querySelector('img');
+            const equal = getComputedStyle(card).backgroundColor === getComputedStyle(probe).backgroundColor
+              && getComputedStyle(card).opacity === '1' && (!img || getComputedStyle(img).opacity === '1');
             probe.remove(); return equal;
           }), fish.inventory.color));
           if (thumbPath) assert.equal(requests.includes(sourcePath), false, 'Bag must use thumbnail without source fallback');

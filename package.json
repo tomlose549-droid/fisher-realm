@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.89.0",
+  "version": "0.90.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -51,6 +51,8 @@
       "shop.js",
       "equipment-rules.js",
       "refit.js",
+      "workbench.js",
+      "workbench-art.js",
       "backpack-upgrades.js",
       "quest-rules.js",
       "shop-quests.js",
@@ -127,7 +129,8 @@
       "reward-form.js"
     ],
     "styles": [
-      "style.css"
+      "style.css",
+      "workbench.css"
     ],
     "preloadImages": [],
     "searcher": {

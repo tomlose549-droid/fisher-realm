@@ -4,6 +4,7 @@ import {createRenderSettings,nextFrameTime} from './render-settings.js';
 import {Metrics,AutoQuality} from './rendering/performance.js';
 import {mapUnlocked} from './shop-progression.js';
 import {createMapEntry} from './map-entry.js';
+import {carriedLures,openWorkbench} from './workbench.js';
 import {createShop} from './shop.js';
 import {createLureCasting} from './lure-casting.js';
 import {createSaveSlots} from './save-slots.js';
@@ -243,6 +244,7 @@ function returnToWorld(){
   inWorld=true;keys.clear();stopDragging();fishing.release();gameTime.pause();fishing.pauseAudio();map?.setPaused(true);mapSession.leave();map=null;document.querySelector('#game').classList.add('world-mode');worldReturn();return true;
 }
 const mapEntry=createMapEntry({store:playerStorage,getFee:id=>getMapContext(id).entryFee,isUnlocked:id=>mapUnlocked(playerStorage.model.quests,id),
+  beforePrepare:()=>openWorkbench(carriedLures(playerStorage.model.inventory.items)),
   async prepare(id){
     map=await mapSession.enter(id);autoQuality.reset();adaptiveScale=1;applyResolution();renderSettledAt=performance.now();renderMetrics.resetWindow();
     document.querySelector('.location h2').textContent=map.context.name+' · '+(map.context.labels.spot??(id==='amazon-confluence'?'雨林木平台':'林间钓位'));

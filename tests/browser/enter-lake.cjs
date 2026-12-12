@@ -7,6 +7,7 @@ module.exports=async function enterLake(page){
     await page.waitForFunction(()=>!document.querySelector('#world-lake-point').disabled);
     if(await page.locator('#world-preview').isHidden())await marker.click();
     await marker.click();
+    await require('./finish-workbench.cjs')(page);
     await page.waitForFunction(()=>document.querySelector('#world-map').hidden||!document.querySelector('#world-reload').hidden);
     if(await page.locator('#world-map').isVisible())throw Error(await page.locator('#world-status').textContent());
   }

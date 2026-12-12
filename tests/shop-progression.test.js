@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {PlayerStorage} from '../storage-rules.js';
 import {createPlayerStorage,PLAYER_STORAGE_KEY} from '../player-storage.js';
 import {createSaveSlots} from '../save-slots.js';
-import {createMapEntry} from '../map-entry.js';
+import {createMapEntry,mapEntryFee} from '../map-entry.js';
 import {SHOP_ITEMS} from '../item-data.js';
 import {restoreQuests} from '../quest-rules.js';
 import {SHOP_TRACKS,shopProgress,restoreShopProgress,productUnlocked,mapUnlocked,caveOwnerKnown,sodaShopUnlocked,shopGiftRequirement} from '../shop-progression.js';
@@ -58,5 +58,5 @@ test('partial new progress survives reload and clear, three saves isolate it, co
  for(const change of [{version:2},{main:{completed:8,rewarded:8,count:0}},{main:{completed:2,rewarded:1,count:0}},{main:{completed:1,rewarded:1,count:5}},{side2:{completed:2,rewarded:2,count:1}}])assert.throws(()=>restoreQuests({...m.quests,shop:{...restoreShopProgress(),...change}}),/任务资料异常/);
 });
 test('locked map entry rejects before creating a scene or charging, and claimed map unlocks survive rewind',async()=>{
- const m=fixture();let prepares=0;const entry=createMapEntry({store:{model:m,run:(method,args)=>m[method](...args)},isUnlocked:id=>mapUnlocked(m.quests,id),prepare:async()=>{prepares++;return {};},activate(){},rollback(){}});await assert.rejects(entry.enter('sac-actun'),/尚未解锁/);assert.equal(prepares,0);assert.equal(m.coins,100);m.hackQuest('shop','shop-side2-2');await entry.enter('sac-actun');assert.equal(prepares,1);m.hackQuest('shop','shop-side2-1');await entry.enter('sac-actun');assert.equal(prepares,2);assert.equal(m.coins,10);
+ const m=fixture(),budget=2*mapEntryFee('sac-actun')+10;m.coins=budget;let prepares=0;const entry=createMapEntry({store:{model:m,run:(method,args)=>m[method](...args)},isUnlocked:id=>mapUnlocked(m.quests,id),prepare:async()=>{prepares++;return {};},activate(){},rollback(){}});await assert.rejects(entry.enter('sac-actun'),/尚未解锁/);assert.equal(prepares,0);assert.equal(m.coins,budget);m.hackQuest('shop','shop-side2-2');await entry.enter('sac-actun');assert.equal(prepares,1);m.hackQuest('shop','shop-side2-1');await entry.enter('sac-actun');assert.equal(prepares,2);assert.equal(m.coins,10);
 });

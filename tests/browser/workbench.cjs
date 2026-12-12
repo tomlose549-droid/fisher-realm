@@ -1,0 +1,91 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const {once}=require('node:events');
+const path=require('node:path');
+const fs=require('node:fs');
+const root=path.resolve(__dirname,'../..');
+const out=path.join(root,'.qa','workbench');
+const img='.wb-item img';
+const wb='#workbench';
+const items=['1号亮片','5号假饵','1号亮片','4号亮片-中体型吸引','2号亮片','3号亮片']
+  .map((name,i)=>({name,id:String(i+1),quantity:5,x:i%5,y:Math.floor(i/5)}));
+const box=['2号渔轮-常规级','6号鱼线','3号亮片'].map((name,i)=>({id:String(7+i),name,x:2*i,y:0}));
+const legacy={version:1,items,storage:{version:1,coins:500,activeBox:0,
+  boxes:Array.from({length:10},(_,i)=>({unlocked:i===0,items:i?[]:box}))}};
+
+(async()=>{
+  fs.mkdirSync(out,{recursive:true});
+  const server=spawn(process.execPath,['server.cjs'],{cwd:root,env:{...process.env,PORT:'15738'},windowsHide:true});
+  let browser;
+  try{
+    await once(server.stdout,'data');
+    browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--enable-unsafe-swiftshader']});
+    const page=await browser.newPage({viewport:{width:1366,height:768}});
+    page.setDefaultTimeout(15000);
+    const errors=[];
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+    await page.addInitScript(data=>{
+      localStorage.setItem('fisher-realm-render-settings-v1',JSON.stringify({quality:'low'}));
+      localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify(data));
+    },legacy);
+    const loc=s=>page.locator(s),click=s=>loc(s).click(),state=()=>page.evaluate(()=>lakeside.getState());
+    const shot=name=>page.screenshot({path:path.join(out,name+'.png')});
+    const ready=async()=>{
+      await loc(wb).waitFor();
+      await page.waitForFunction(sel=>[...document.querySelectorAll(sel)].every(i=>i.naturalWidth),img);
+    };
+    const done=()=>loc(wb).waitFor({state:'detached'});
+    const drag=async selector=>loc(selector).dragTo(loc('.wb-target'));
+    await page.goto('http://127.0.0.1:15738/');
+    await click('#world-lake-point');await click('#world-lake-point');await ready();
+    assert.equal(await loc('.wb-item').count(),5);
+    await shot('lure');
+    const before=await state();
+    assert.equal(before.screen,'world');
+    await loc('.wb-item').first().dragTo(loc('#wb-title'));
+    assert.equal(await loc('.wb-item:disabled').count(),0);
+    await drag('.wb-item[data-name="5号假饵"]');
+    assert.equal(await loc('.wb-item:disabled').count(),1);
+    await page.keyboard.press('Escape');await done();
+    assert.deepEqual((await state()).inventory,before.inventory);
+    await click('#world-lake-point');await ready();
+    assert.equal(await loc('.wb-item:disabled').count(),0);
+    for(const button of await loc('.wb-item').all())await button.dragTo(loc('.wb-target'));
+    await done();await page.waitForFunction(()=>lakeside.getState().screen==='lake');
+    assert.deepEqual((await state()).inventory,before.inventory);
+    await click('#shop-toggle');await click('#shop-refit-tab');
+    const equip=id=>click(`[data-equipment-id="${id}"] .refit-equip`);
+    await equip(8);await ready();await shot('line');
+    await drag('.wb-item');
+    await loc('.wb-end').waitFor();
+    await click('.wb-cancel');await done();
+    assert.deepEqual((await state()).storage.equipment,before.storage.equipment);
+    await equip(8);await ready();await drag('.wb-item');
+    const start=await loc('.wb-end').boundingBox(),rect=await loc('.wb-stage').boundingBox();
+    await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();
+    const move=(x,y)=>page.mouse.move(rect.x+x*rect.width/1100,rect.y+y*rect.height/360,{steps:15});
+    await move(654,164);
+    await shot('thread');
+    assert.match(await loc('.wb-progress').innerText(),/2\s*\/\s*6/);
+    await page.mouse.up();
+    await loc('.wb-end').hover();await page.mouse.down();await move(1050,152);await page.mouse.up();
+    await done();assert.equal((await state()).storage.equipment.line.name,'6号鱼线');
+    await click('#refit-slot-reel');await equip(7);await ready();await shot('reel');
+    await drag('.wb-item');await done();
+    const equipped=(await state()).storage.equipment;
+    assert.equal(equipped.reel.name,'2号渔轮-常规级');
+    assert.equal(equipped.line.name,'6号鱼线');
+    await click('#shop-close');await page.waitForFunction(()=>!lakeside.getState().paused);
+    await loc('#scene').focus();await page.keyboard.press('Space');
+    await page.waitForFunction(()=>lakeside.getState().fishing.state==='waiting');
+    assert.equal((await state()).fishing.rods[0].lure,'5号假饵');
+    assert.equal((await state()).inventory.items.find(i=>i.name==='5号假饵').quantity,4);
+    await click('#warehouse-toggle');await click('#warehouse-close');
+    await page.setViewportSize({width:1024,height:576});
+    await click('#world-lake-point');await click('#world-lake-point');await ready();await shot('reentry');
+    assert.equal(await loc('.wb-item:disabled').count(),0);
+    assert.deepEqual(errors,[]);
+    console.log('Passed: unique lures, miss, cancel, re-entry, best bait, line threading, reel and storage.');
+  }finally{await browser?.close();server.kill();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

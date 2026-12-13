@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.93.0",
+  "version": "0.94.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -36,6 +36,10 @@
       "pond-scene.js",
       "maps/summer-pond.js",
       "map-registry.js",
+      "maps/snack-room.js",
+      "snack-scene.js",
+      "snack-items.js",
+      "token-hold.js",
       "map-runtime.js",
       "scene-resources.js",
       "idle-rod.js",

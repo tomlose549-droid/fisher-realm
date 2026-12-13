@@ -1,4 +1,4 @@
-import {ITEMS,isFishName,quantityOf,quantityFields,stackLimit} from './item-data.js';
+import {ITEMS,isCatchName,quantityOf,quantityFields,stackLimit} from './item-data.js';
 import {BACKPACK_LEVELS,backpackLevel} from './backpack-upgrades.js';
 import {FISH_CATALOG} from './fish-data.js';
 export const BAG_WIDTH=5,BAG_HEIGHT=3;
@@ -16,7 +16,7 @@ export class FishInventory{
   get height(){return BACKPACK_LEVELS[this.level].h;}
   fits(item,x,y){if(!knownName(item?.name))return false;const m=ITEMS[item.name];return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x+m.w<=this.width&&y+m.h<=this.height;}
   overlaps(item,x,y){const m=ITEMS[item.name];return this.items.filter(o=>{if(o.id===item.id||o.x===null)return false;const b=ITEMS[o.name];return x<o.x+b.w&&x+m.w>o.x&&y<o.y+b.h&&y+m.h>o.y;});}
-  add(name){if(!isFishName(name))return null;const item={id:String(this.nextId++),name,x:null,y:null};this.items.push(item);for(let y=0;y<this.height;y++)for(let x=0;x<this.width;x++)if(this.fits(item,x,y)&&!this.overlaps(item,x,y).length){item.x=x;item.y=y;return item;}return item;}
+  add(name){if(!isCatchName(name))return null;const item={id:String(this.nextId++),name,x:null,y:null};this.items.push(item);for(let y=0;y<this.height;y++)for(let x=0;x<this.width;x++)if(this.fits(item,x,y)&&!this.overlaps(item,x,y).length){item.x=x;item.y=y;return item;}return item;}
   moveToBag(id,x,y){
     const item=this.items.find(i=>i.id===id);if(!item||!this.fits(item,x,y))return false;
     const covered=this.overlaps(item,x,y);
@@ -24,10 +24,10 @@ export class FishInventory{
       const target=covered[0],moved=Math.min(quantityOf(item),stackLimit(item.name)-quantityOf(target));if(!moved)return false;
       target.quantity=quantityOf(target)+moved;item.quantity=quantityOf(item)-moved;if(!item.quantity)this.items.splice(this.items.indexOf(item),1);return true;
     }
-    if(covered.length&&(!isFishName(item.name)||covered.some(other=>!isFishName(other.name))))return false;
+    if(covered.length&&(!isCatchName(item.name)||covered.some(other=>!isCatchName(other.name))))return false;
     for(const other of covered){other.x=null;other.y=null;}item.x=x;item.y=y;return true;
   }
-  moveToPile(id){const item=this.items.find(i=>i.id===id);if(!item||!isFishName(item.name))return false;item.x=null;item.y=null;return true;}
+  moveToPile(id){const item=this.items.find(i=>i.id===id);if(!item||!isCatchName(item.name))return false;item.x=null;item.y=null;return true;}
   clearAll(){const count=this.items.length;this.items=[];this.nextId=1;return count;}
   serialize(){return {version:1,...(this.level?{backpackLevel:this.level}:{}),items:this.items.map(i=>({...i}))};}
 }

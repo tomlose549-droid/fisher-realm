@@ -14,17 +14,17 @@ export class ThreeRodSession{
   Object.assign(this,{random,player,isWater,fishPool,encounters,prepareCast,beginFight,finishFight});
   this.rods=[];this.selected=null;this.net=null;this.events=[];this.nextCastAt=-Infinity;this.sequence=0;this.batch=null;this.freeCasts=0;this.owner={...ownerState};this.lastCatchName=null;this.lastCatchColor='#808080';this.lastCatchAt=null;this.catches=0;this.session=this.createSession();
  }
- createSession(){const s=new FishingSession(this.random,{randomSpecies:true,player:this.player,isWater:this.isWater,fishPool:this.fishPool,encounters:this.encounters,requireNet:true,timing:MULTI_ROD});s.restoreOwnerState(this.owner);return s;}
+ createSession(){const s=new FishingSession(this.random,{randomSpecies:true,player:this.player,isWater:this.isWater,fishPool:this.fishPool,encounters:this.encounters,requireNet:true,timing:MULTI_ROD});if(!this.encounters?.exclusive)s.restoreOwnerState(this.owner);return s;}
  get state(){if(this.net)return this.net.state;if(this.selected)return this.session.state;if(!this.rods.length)return 'idle';if(this.rods.some(r=>r.session.state==='bite'))return 'bite';if(this.rods.some(r=>r.session.state==='casting'))return 'casting';return 'waiting';}
  get active(){return !!this.selected||this.rods.length>0;}
  get ownerState(){return {...this.owner};}
- setForcedFish(name){if(this.active)return false;const fish=FISH_DATA.find(f=>f.name===name);if(!fish)return false;this.owner={fishName:name,remaining:10};return true;}
+ setForcedFish(name){if(this.active||this.encounters?.exclusive)return false;const fish=FISH_DATA.find(f=>f.name===name);if(!fish)return false;this.owner={fishName:name,remaining:10};return true;}
  emit(type,at,extra={}){this.events.push({type,at,...extra});}
  drainEvents(){return this.events.splice(0);}
  cast(now,yaw){
   this.advance(now);if(this.selected||this.rods.length>=3||now<this.nextCastAt)return {ok:false};
   const free=this.rods.length>0&&this.batch&&this.freeCasts>0,reuse=free?this.batch:null;
-  const prepared=this.prepareCast({forced:this.owner.remaining>0,deferWear:true,reuse});if(!prepared?.ok)return prepared??{ok:false};
+  const prepared=this.prepareCast({forced:!this.encounters?.exclusive&&this.owner.remaining>0,deferWear:true,reuse});if(!prepared?.ok)return prepared??{ok:false};
   const empty=this.rods.length===0,slot=[0,1,2].find(i=>!this.rods.some(r=>r.slot===i)),s=this.createSession();
   s.cast(now,yaw,{encounters:prepared.encounters??this.encounters,equipment:prepared.equipment});
   const waitReduction=baitWaitReduction(prepared.lure);s.biteAt-=waitReduction;s.hookDeadline=s.biteAt+MULTI_ROD.hookWindow;
@@ -50,7 +50,7 @@ export class ThreeRodSession{
  finish(outcome,at){const result=this.finishFight(outcome);this.emit('settled',at,{result});}
  failNet(reason,now){this.net=null;this.session.fail(reason,now);this.collectSelected();}
  complete(now){
-  this.net=null;this.session.confirmCatch(now);this.owner=this.session.ownerState;this.catches++;this.lastCatchName=this.session.lastCatchName;this.lastCatchColor=this.session.lastCatchColor;this.lastCatchAt=now;this.collectSelected();
+  this.net=null;this.session.confirmCatch(now);if(!this.encounters?.exclusive)this.owner=this.session.ownerState;this.catches++;this.lastCatchName=this.session.lastCatchName;this.lastCatchColor=this.session.lastCatchColor;this.lastCatchAt=now;this.collectSelected();
  }
  clickNet(now,hit=true){
   this.advance(now);if(!this.net)return false;

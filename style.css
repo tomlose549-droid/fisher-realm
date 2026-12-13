@@ -367,3 +367,19 @@ dialog:has(>.coin-balance){position:fixed;padding-top:53px}
   .social-namecard .profile-card{width:39%}
   .social-namecard strong{font-size:14px}
 }
+
+.inventory-fish[data-item-kind="collectible"]{
+  --shine:1;
+  background:linear-gradient(120deg,rgb(255 98 119 / var(--shine)),rgb(255 204 75 / var(--shine)) 22%,rgb(85 230 141 / var(--shine)) 42%,rgb(65 204 255 / var(--shine)) 60%,rgb(151 117 255 / var(--shine)) 81%,rgb(255 117 214 / var(--shine)));
+}
+:is(#inventory-grid,#warehouse-bag,#warehouse-grid) .inventory-fish[data-item-kind="collectible"]{--shine:.6}
+#catch-notice.rainbow-catch{
+  background:linear-gradient(100deg,#ff969c,#ffe479,#85ffc2,#88edff,#cbb4ff,#ffadea);
+  background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  text-shadow:none;filter:drop-shadow(0 1px 2px #172031);
+}
+.inventory-fish.token-holding::before{
+  content:"";position:absolute;left:6%;right:6%;bottom:7%;height:4px;border-radius:3px;
+  background:#ffdf8c;transform-origin:left;animation:token-hold .8s linear both;
+}
+@keyframes token-hold{from{transform:scaleX(0)}to{transform:scaleX(1)}}

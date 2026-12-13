@@ -48,14 +48,22 @@ export function createSearcherPanel({account,root=document.body,onBusy=()=>{},on
  async function run(fn){if(busy||disposed)return;busy=true;$('error').textContent='';controls();try{await fn();}catch(e){if(!['SEARCHER_STALE','LOCAL_CHANGED'].includes(e.code))$('error').textContent=e.message;}finally{busy=false;if(!disposed){controls();if(refreshSelection&&identity&&person){refreshSelection=false;void run(()=>details(person.id));}}}}
  async function list(append=false){const epoch=++listEpoch;emitDirectory('loading');try{const r=await account.directory({query,offset:append?people.length:0});if(disposed||epoch!==listEpoch)return;people=append?[...people,...r.people]:r.people;total=r.total;more=r.hasMore;if(!query)allTotal=total;drawList();emitDirectory('ready',r.serverTime);}catch(e){emitDirectory('error');throw e;}}
  async function details(id,append=false){const r=await call('detail',{target:id,offset:append?bans.length:0});person=r.person;detailLoaded=true;bans=append?[...bans,...r.bans]:r.bans;historyMore=r.hasMore;drawDetail();highlight();controls();}
- function select(p){if(busy)return;person={id:p.id,name:p.name};detailLoaded=false;bans=[];historyMore=false;drawDetail();highlight();controls();if(identity)void run(()=>details(p.id));if(matchMedia('(max-width:600px)').matches)dialog.querySelector('.inspector').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
+ function select(p){if(busy)return;rewardUI.querySelector('[role=status]').textContent='';person={id:p.id,name:p.name};detailLoaded=false;bans=[];historyMore=false;drawDetail();highlight();controls();if(identity)void run(()=>details(p.id));if(matchMedia('(max-width:600px)').matches)dialog.querySelector('.inspector').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
  async function act(payload,message){
   if(busy||!person||!identity||!detailLoaded||!globalThis.confirm(message))return;
   const selected=person.id,key=JSON.stringify(payload);if(!pending||pending.key!==key)pending={key,request:crypto.randomUUID()};
   await run(async()=>{const r=await call(payload.op,{...payload,request:pending.request});pending=null;$('status').textContent='操作成功 · 涉及 '+r.affected+' 个账号';await details(selected);});
  }
  let rewardPending=null;
- const rewardUI=rewardForm($('actions'),async(payload,note)=>{if(busy||!identity||!person)return;const target=person.id,key=JSON.stringify([target,payload]);if(rewardPending?.key!==key)rewardPending={key,request:crypto.randomUUID()};await run(async()=>{await account.issue({peer:target,payload,request:rewardPending.request});rewardPending=null;note.textContent='已发放，玩家进入游戏后会收到提示。';});});
+ const rewardUI=rewardForm($('actions'),async(payload,note)=>{if(busy||!identity||!person)return;const target=person.id,key=JSON.stringify([target,payload]);if(rewardPending?.key!==key)rewardPending={key,request:crypto.randomUUID()};await run(async()=>{
+   try{
+    const result=await account.issue({peer:target,payload,request:rewardPending.request});
+    rewardPending=null;
+    note.textContent=result.style
+      ?(result.granted?'已发放 '+result.style+' 头像和名片。':'该玩家已拥有 '+result.style+' 头像和名片，无需重复发放。')
+      :'已发放，玩家进入游戏后会收到提示。';
+   }catch(error){note.textContent='';throw error;}
+  });},()=>person?.name??'该玩家');
  $('search').addEventListener('submit',e=>{e.preventDefault();if(busy)return;query=$('query').value.trim();void run(()=>list());});$('refresh').addEventListener('click',()=>void run(()=>list()));
  $('more').addEventListener('click',()=>void run(()=>list(true)));$('history-more').addEventListener('click',()=>void run(()=>details(person.id,true)));
 

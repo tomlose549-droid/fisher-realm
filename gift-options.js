@@ -3,6 +3,9 @@ import {MAIN_QUESTS,SIDE_QUEST} from './quest-rules.js';
 import {SHOP_TRACKS} from './shop-progression.js';
 import {REDEEM_CODES} from './redeem-codes.js';
 import {WEATHER} from './weather-rules.js';
+// Account cosmetics are issued by public Searcher only. Keep them out of
+// the save gift inbox and the game's manual redemption table.
+export const PROFILE_COMMANDS=Object.freeze(['creator','special fisher']);
 export const GIFT_COMMANDS=['give','rich','clear','owner hack','realm owner','weather',...Object.keys(REDEEM_CODES)];
 export const GIFT_QUESTS=[...MAIN_QUESTS.map(q=>({owner:'starter',...q})),{owner:'starter',...SIDE_QUEST},...Object.values(SHOP_TRACKS).flat().map(q=>({owner:'shop',...q}))];
 export function validReward(p){

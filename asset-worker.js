@@ -13,7 +13,7 @@ self.addEventListener('fetch',event=>{
   const request=event.request,url=new URL(request.url);
   if(request.method!=='GET'||url.search!==version||!url.href.startsWith(base.href))return;
   const path=url.pathname.slice(base.pathname.length),type=types[path.split('.').pop()];
-  if(!type||!Object.hasOwn(FILES,path)||! /^(vendor\/(?!addons\/libs\/basis\/)|map-images\/|audio\/|map-assets\/weather\/)/.test(path))return;
+  if(!type||!Object.hasOwn(FILES,path)||! /^(vendor\/(?!addons\/libs\/basis\/)|map-images\/|profile-images\/|audio\/|map-assets\/weather\/)/.test(path))return;
   const range=request.headers.get('Range');
   if(range&&!/^bytes=\d+-\d*$/.test(range))return;
   if(!active.has(path)){

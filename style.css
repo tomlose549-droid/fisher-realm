@@ -317,3 +317,53 @@ dialog:has(>.coin-balance){position:fixed;padding-top:53px}
 #render-loading #render-fallback{background:#deedc6;color:#1c3a32;border-color:#deedc6}
 #render-loading #render-fallback:hover{background:#eff8df}
 @media(max-height:470px){#render-loading .arrival{margin:16px 6vw}.arrival h2{font-size:24px}#arrival-en{margin-bottom:12px}}
+
+/* Profile artwork keeps the full square emblem and the complete 3:1 banner. */
+.profile-art{display:block;overflow:hidden;flex:none;background:white;border-radius:8px;box-shadow:0 0 0 1px #14382b1a}
+.profile-art[data-image-state]{position:relative;background:#e8eee9}
+.profile-art[data-image-state] img{opacity:0}
+.profile-art[data-image-state]::after{content:'…';position:absolute;inset:0;display:grid;place-items:center;font-size:14px;color:#3c594a}
+.profile-card[data-image-state=loading]::after{content:'加载中';font-size:11px}
+.profile-art[data-image-state=failed]::after{content:'!';color:#95472d}
+.profile-art img{width:100%;height:100%;object-fit:contain;display:block}
+.profile-art.is-blank{background:#f3f4f1;border:2px solid white}
+.profile-avatar{width:48px;aspect-ratio:1}
+.profile-card{aspect-ratio:3;width:100%}
+#social-nav-avatar .profile-avatar{width:30px}
+.social-card-preview{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:0;padding:0 0 12px;margin:auto;max-width:480px;background:#f7f8f4;border:1px solid #fff;border-radius:14px;overflow:hidden;box-shadow:0 3px 12px #1731250d}
+#social-preview-card{width:100%}
+#social-preview-card .profile-card{border-radius:0;box-shadow:none}
+#social-preview-card .is-blank{background:#d7ddd8}
+#social-preview-avatar{margin-top:-18px;position:relative}
+#social-preview-avatar .profile-avatar{border:4px solid white;border-radius:16px;width:86px;box-shadow:0 2px 9px #15291c28}
+#social-profile-name{font-size:19px;line-height:1.4;margin-top:7px;color:#213e35;max-width:95%;overflow-wrap:anywhere}
+.style-actions{display:flex;justify-content:center;gap:12px;margin:12px 0}
+.style-actions button{min-width:110px;margin:0}
+.style-actions button[aria-expanded=true],#social-style-choices button[aria-pressed=true]{background:#345f50;border-color:#345f50;color:#fff}
+#social-style-picker{scroll-margin-bottom:16px;max-width:620px;margin:0 auto 12px;padding:5px 16px 15px;border:1px solid #c5cdc6;border-radius:14px;background:#f6f7f3}
+#social-style-picker header h4{font-size:15px}
+#social-style-close{font-size:20px;border:0;padding:3px 8px;background:transparent;margin:0}
+#social-style-choices{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#social-style-choices button{margin:0;font-size:13px;padding:9px 6px;border:1px solid #cad2cb;background:white;display:grid;align-content:start;justify-items:center;gap:9px}
+#social-style-choices button:hover:not(:disabled){outline:2px solid #648979;outline-offset:1px}
+#social-style-choices .profile-avatar{width:min(90%,78px)}
+#social-style-status{color:#235441;text-align:center;font-size:13px}
+#social-rename-form{border-top:1px solid #bdc6bf;margin-top:14px;padding-top:1px}
+.social-namecard{gap:12px;padding:6px 10px;background:#ffffff65}
+.social-namecard>div{display:grid;gap:5px;flex:1;min-width:0}
+.social-namecard small{display:flex;align-items:center;gap:5px}
+.social-namecard small::before{content:"";width:7px;height:7px;background:#909d99;border-radius:50%}
+.online .social-namecard small::before{background:#2b966b}
+.social-namecard .profile-card{width:36%;max-width:207px}
+@media(max-width:600px){
+  #social-style-picker{padding:4px 9px 12px}
+  #social-style-choices{gap:6px}
+  #social-style-choices button{font-size:12px;padding:7px 3px}
+  #social-style-choices[data-kind=card]{grid-template-columns:1fr}
+  #social-style-choices[data-kind=card] button{grid-template-columns:55% 1fr;align-items:center}
+  #social-preview-avatar .profile-avatar{width:68px}
+  .social-namecard{gap:8px;padding:5px}
+  .social-namecard .profile-avatar{width:38px}
+  .social-namecard .profile-card{width:39%}
+  .social-namecard strong{font-size:14px}
+}

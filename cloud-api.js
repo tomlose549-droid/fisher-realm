@@ -10,6 +10,7 @@ export const CLOUD_ERRORS={
   WRITER_CHANGED:'账号已在其他窗口或设备游玩，当前窗口已暂停写入。',
   SAVE_CONFLICT:'云端已有更新，已停止写入以避免覆盖。请先导出本机备份，再选择使用云端存档。',
   LOCAL_STORAGE:'本机存储不可用或已满，本次操作未执行。',LOCAL_CHANGED:'其他窗口已经切换账号或修改本机缓存，请刷新后再操作。',
+  STYLE_NOT_OWNED:'尚未获得该装饰，请重新打开个人资料。',
   INVALID_NAME:'名字需为1–10个字符，不能包含控制字符。',NAME_TAKEN:'已有同名字账号，请换一个名字。',
   RENAME_COOLDOWN:'改名后需等待32天才能再次修改。',PLAYER_UNAVAILABLE:'该玩家目前不可用。',
   INBOX_FULL:'对方已有10条好友申请，暂时无法发送。',REQUEST_INCOMING:'对方已经申请加你为好友，请到好友申请中处理。',

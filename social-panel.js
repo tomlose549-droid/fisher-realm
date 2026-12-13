@@ -1,3 +1,4 @@
+import {createStylePicker,personCard} from './profile-style.js';
 import {chooseGift} from './gift-panel.js';
 import {applyGift} from './gift-rules.js';
 // Phase 2 UI: text nodes only; no game inventory or save document access.
@@ -6,12 +7,26 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
   root.innerHTML=`<nav class="social-tabs" aria-label="好友功能">
     <button type="button" id="social-friends">好友</button><button type="button" id="social-search">加好友</button>
     <button type="button" id="social-requests">好友申请 <span id="social-request-count"></span></button>
-    <button type="button" id="social-profile" class="social-avatar" aria-label="修改头像、名片和名字"><span class="avatar-blank"></span>个人资料</button></nav>
+    <button type="button" id="social-profile" class="social-avatar" aria-label="修改头像、名片和名字"><span id="social-nav-avatar"><span class="avatar-blank"></span></span>个人资料</button></nav>
     <p id="social-status" role="status"></p><p id="social-error" role="alert"></p>
     <form id="social-search-form" hidden><label>搜索玩家名字<input id="social-query" maxlength="40" placeholder="输入连续包含的名字；留空显示在线玩家"></label><button type="submit">搜索</button></form>
     <section id="social-list" aria-live="polite"></section><button type="button" id="social-more" hidden>加载更多玩家</button>
-    <section id="social-profile-view" hidden><h4>个人资料</h4><div class="social-card-preview"><span class="avatar-blank"></span><span id="social-profile-name"></span></div>
-      <p>头像和名片目前只有默认空白白框，暂时没有其他可选样式。</p><button type="button" id="social-default-avatar" aria-pressed="true">空白头像 ✓</button><button type="button" id="social-default-card" aria-pressed="true">空白名片 ✓</button>
+    <section id="social-profile-view" hidden>
+      <h4>个人资料</h4>
+      <div class="social-card-preview">
+        <div id="social-preview-card"></div>
+        <div id="social-preview-avatar"></div>
+        <strong id="social-profile-name"></strong>
+      </div>
+      <div class="style-actions">
+        <button type="button" id="social-default-avatar" aria-expanded="false" aria-controls="social-style-picker">头像选择</button>
+        <button type="button" id="social-default-card" aria-expanded="false" aria-controls="social-style-picker">名片选择</button>
+      </div>
+      <section id="social-style-picker" aria-labelledby="social-style-title" hidden>
+        <header><h4 id="social-style-title"></h4><button type="button" id="social-style-close" aria-label="关闭选择">×</button></header>
+        <div id="social-style-choices"></div>
+      </section>
+      <div id="social-style-status" role="status"></div>
       <form id="social-rename-form"><label>新名字（最多10个字符）<input id="social-new-name" maxlength="40" autocomplete="off" required></label><p id="social-rename-note"></p><button type="submit" id="social-rename">确认改名</button></form></section>
     <section id="social-chat" hidden><header><h4 id="social-chat-title"></h4><button type="button" id="social-chat-back">返回好友</button></header>
       <button type="button" id="social-older" hidden>加载更早消息</button><div id="social-messages" role="log" aria-label="聊天记录" aria-live="polite"></div>
@@ -21,6 +36,21 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
   let gifts=new Map();
   let generation=0,identity=null,busy=false,fetching=false,ticking=false,timer=null,disposed=false,lastList='',lastMessages='',lastPulse=0,pendingSend=null,serverOffset=0;
   const node=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
+  const styles=createStylePicker($,async(kind,style)=>{
+    if(busy||!identity)return;
+    const owner=identity,current=++generation;
+    fetching=false;busy=true;visibility();error(null);
+    let ok=false;
+    try{await call('choose_style',{kind,style});ok=true;}
+    catch(e){if(current===generation)error(e);}
+    finally{
+      busy=false;
+      if(!disposed){
+        visibility();
+        if(current===generation&&owner===identity)styles.saved(kind,ok);
+      }
+    }
+  });
   function error(e){if(disposed||e?.code==='SOCIAL_STALE')return;$('error').textContent=e?.message??'';}
   function requestBadge(n){$('request-count').textContent=n?String(n):'';$('requests').classList.toggle('has-request',n>0);onRequests(n);}
   function visibility(){
@@ -28,6 +58,7 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
     $('search-form').hidden=view!=='search';$('profile-view').hidden=view!=='profile';$('chat').hidden=view!=='chat';
     $('list').hidden=!['friends','search','requests'].includes(view);$('more').hidden=!more||!['friends','search'].includes(view);
     root.querySelectorAll('button').forEach(b=>{b.disabled=busy||b.dataset.giftClaimAllowed==='false';});
+    styles.update(profile);
     if(view==='profile'&&profile){
       $('profile-name').textContent=profile.name;
       const available=profile.renameAvailableAt?Date.parse(profile.renameAvailableAt):0,cooling=available>Date.now()+serverOffset;
@@ -41,7 +72,7 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
     if(!rows.length)$('list').append(node('p',view==='requests'?'暂无好友申请。':view==='search'?(query?'没有找到符合名字的玩家。':'目前没有其他在线玩家。'):'还没有好友，点击“加好友”寻找玩家。'));
     for(const person of rows){
       const row=node('div',undefined,'social-person '+(person.online?'online':'offline'));row.dataset.peer=person.id;
-      const card=node('div',undefined,'social-namecard');card.append(node('span',undefined,'avatar-blank'),node('strong',person.name),node('small',person.online?'在线':'离线'));row.append(card);
+      row.append(personCard(person));
       function button(label,fn,disabled=false){const b=node('button',label);b.type='button';b.disabled=busy||disabled;b.addEventListener('click',fn);row.append(b);}
       if(view==='friends'){
         button(person.unread?`聊天 (${person.unread})`:'聊天',()=>void openChat(person));
@@ -92,7 +123,7 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
     finally{busy=false;visibility();showList();}
     await load();
   }
-  function select(next){view=next;generation++;fetching=false;people=[];messages=[];gifts=new Map();peer=null;pendingSend=null;lastList='';lastMessages='';more=false;error(null);visibility();showList();if(next!=='chat')void load();}
+  function select(next){styles.reset();view=next;generation++;fetching=false;people=[];messages=[];gifts=new Map();peer=null;pendingSend=null;lastList='';lastMessages='';more=false;error(null);visibility();showList();if(next!=='chat')void load();}
   async function openChat(person){select('chat');peer=person;messages=[];$('text').value='';$('chat-title').textContent=person.name;lastMessages='';showMessages();await load();$('text').focus();}
   for(const name of ['friends','search','requests','profile'])$(name).addEventListener('click',()=>{select(name);if(name==='profile'&&profile)$('new-name').value=profile.name;});
   $('search-form').addEventListener('submit',e=>{e.preventDefault();query=$('query').value.trim().normalize('NFC');if(Array.from(query).length>10){error(Error('搜索名字最多10个字符。'));return;}generation++;fetching=false;people=[];more=false;void load();});
@@ -116,8 +147,9 @@ export function createSocialPanel({account,root,isOpen=()=>true,onRequests=()=>{
   }
   const unsubscribe=account.subscribe(state=>{
     const next=state.profile?.id??null;if(next===identity)return;
+    styles.reset();$('profile-name').textContent='';$('new-name').value='';
     identity=next;generation++;profile=null;people=[];requests=[];messages=[];peer=null;query='';view='friends';lastPulse=0;lastList='';lastMessages='';fetching=false;requestBadge(0);visibility();showList();
     if(next)void tick();
   });
-  return {open(){query='';$('query').value='';select('friends');},close(){generation++;fetching=false;pendingSend=null;$('text').value='';},dispose(){disposed=true;cancel(timer);unsubscribe();root.replaceChildren();}};
+  return {open(){query='';$('query').value='';select('friends');},close(){styles.reset();generation++;fetching=false;pendingSend=null;$('text').value='';},dispose(){disposed=true;cancel(timer);unsubscribe();root.replaceChildren();}};
 }

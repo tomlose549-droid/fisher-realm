@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 
 process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 const files={},plans={};
-for(const dir of ['vendor','audio','map-images','map-assets']){
+for(const dir of ['vendor','audio','map-images','profile-images','map-assets']){
   for(const name of readdirSync(dir,{recursive:true}).sort()){
     const path=dir+'/'+name.replaceAll('\\','/');
     if(!/\.(?:js|json|gltf|glb|bin|wasm|ktx2|hdr|png|jpg|webp|wav|mp3)$/.test(path))continue;

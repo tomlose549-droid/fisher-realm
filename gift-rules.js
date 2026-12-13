@@ -9,7 +9,7 @@ export function applyGift(data,event){
  const next=structuredClone(data),slot=next.slots.find(s=>s.id===(event.kind==='fish'?next.activeId:event.payload.slot));
  if(!slot)throw Error('目标存档不存在，奖励仍保留。');
  const model=new PlayerStorage(slot.data.inventory);let result;
- if(event.kind==='fish'){result=model.giveFish(event.payload.fish);if(result.ok)result.item.giftOrigin=event.id;}
+ if(event.kind==='fish'){result=model.receiveCatch(event.payload.fish);if(result.ok)result.item.giftOrigin=event.id;}
  else{
   const p=event.payload;if(!validReward(p))throw Error('奖励配置无效，请更新游戏后再试。');
   if(p.command==='give'){result=model.giveFish(p.fish);if(result.ok){const id=FISH_DATA.find(f=>f.name===p.fish).id;if(!slot.data.discoveries.fishIds.includes(id))slot.data.discoveries.fishIds.push(id);}}

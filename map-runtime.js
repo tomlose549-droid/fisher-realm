@@ -42,6 +42,7 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
   let candidate=null;const release=()=>candidate?.dispose();job.signal.addEventListener('abort',release,{once:true});
   try{
    const work=(async()=>{
+    onProgress('scene',0,0);
     const previousChildren=new Set(scene.children);
     if(job.signal.aborted)throw job.signal.reason??new DOMException('Cancelled','AbortError');
     if(hasRealistic&&next!=='low'){
@@ -49,17 +50,18 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
      candidate=await module.createRealistic({parentScene:scene,renderer,camera,quality:next,progress:onProgress,signal:job.signal});
     }else{const {createMap}=await definition.load();if(job.signal.aborted)throw job.signal.reason??new DOMException('Cancelled','AbortError');candidate=createMap(scene,camera,renderer,definition.config,{sharedResources});candidate.setQuality(hasRealistic||next!=='low');}
     if(job.signal.aborted){release();throw job.signal.reason??new DOMException('Cancelled','AbortError');}
+    onProgress('weather',0,0);
     candidate=await decorate(candidate,next,previousChildren,job.signal);
     // Retained fishing/rod materials were compiled against the previous environment
     // and shadow filter. Rebuild their programs once when replacing the visual view.
     const materials=new Set();scene.traverse(o=>{for(const m of [].concat(o.material??[]))materials.add(m);});for(const m of materials)m.needsUpdate=true;
     resize(candidate);onProgress('compile',0,0);
     if(renderer.compileAsync)await withDeadline(cancelable(renderer.compileAsync(scene,camera),job.signal),20000,()=>job.abort(Error('材质准备超时')),'材质准备');
-    if(job.signal.aborted)throw job.signal.reason;candidate.update(0);prepasses(candidate,{frame:1,time:0,...hooks});renderer.setRenderTarget?.(null);renderer.render(scene,camera);await nextPaint();return candidate;
+    if(job.signal.aborted)throw job.signal.reason;onProgress('frame',0,0);candidate.update(0);prepasses(candidate,{frame:1,time:0,...hooks});renderer.setRenderTarget?.(null);renderer.render(scene,camera);await nextPaint();return candidate;
    })();
    const ready=await withDeadline(cancelable(work,job.signal),45000,()=>job.abort(Error('场景准备超时')),'场景准备');
    if(token!==generation||disposed||job.signal.aborted){ready.dispose();throw new DOMException('Cancelled','AbortError');}
-   view=ready;tier=next;
+   view=ready;tier=next;onProgress('ready',0,0);
   }catch(error){release();throw error;}finally{signal?.removeEventListener('abort',abort);job.signal.removeEventListener('abort',release);if(token===generation)busy=false;}
  }
  async function setWeather(id){

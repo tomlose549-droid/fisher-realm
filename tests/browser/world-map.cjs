@@ -24,7 +24,19 @@ async function main(){
   const shots=path.join(root,'.qa/world-map');fs.mkdirSync(shots,{recursive:true});await page.goto(url);await worldReady();assert.equal(await page.evaluate(()=>!!window.lakeside),false);assert.equal(requests.some(r=>r.includes('/main.js')||r.includes('/pond-scene.js')),false);await page.keyboard.press('Space');assert.equal(await page.evaluate(()=>!!window.lakeside),false);
   await marker.click();assert.equal((await world()).selected,true);assert.equal((await world()).gameLoaded,false);assert.match(await page.locator('#world-location-name').textContent(),/美国奥基乔比湖/);await page.waitForFunction(()=>document.querySelector('#world-preview-image').complete&&document.querySelector('#world-preview-image').naturalWidth>0);await page.screenshot({path:path.join(shots,'preview-desktop.png')});
   await page.locator('#world-preview-close').click();assert.equal((await world()).selected,false);await page.locator('#world-zoom-in').click();assert.ok((await world()).zoom>1);await page.mouse.move(100,180);await page.mouse.down();await page.mouse.move(145,210,{steps:5});await page.mouse.up();assert.notEqual((await world()).panX,0);await page.locator('#world-reset').click();assert.equal((await world()).zoom,1);assert.equal((await world()).panX,0);
-  await enter();assert.equal((await state()).scene,'summer-pond');assert.equal((await state()).paused,false);assert.deepEqual((await state()).inventory.items,initial.items);await page.locator('#scene').focus();await page.keyboard.press('Space');assert.equal((await state()).fishing.state,'casting');assert.ok((await state()).storage.pendingCast);const pending=(await state()).storage.pendingCast;assert.equal(pending.normalLoss,1);
+  await enter();assert.equal((await state()).scene,'summer-pond');assert.equal((await state()).paused,false);assert.deepEqual((await state()).inventory.items,initial.items);await page.locator('#scene').focus();await page.keyboard.press('Space');assert.equal((await state()).fishing.state,'casting');
+  // Multi-rod fishing reserves line wear on hook, not when casting a waiting rod.
+  assert.equal((await state()).storage.pendingCast,null);
+  const tick=async seconds=>{
+    const frame=await page.evaluate(delta=>{window.worldTime+=delta;return lakeside.getState().frames;},seconds);
+    await page.waitForFunction(f=>lakeside.getState().frames>f,frame);
+  };
+  await tick(.9);
+  const waiting=(await state()).fishing;
+  await tick(waiting.rods[0].biteAt-waiting.time+.01);
+  await page.locator('[data-rod-slot="0"]').click();
+  await page.waitForFunction(()=>lakeside.getState().fishing.state==='fighting');
+  assert.ok((await state()).storage.pendingCast);const pending=(await state()).storage.pendingCast;assert.equal(pending.normalLoss,1);
   // Failed interruption writes must not clear pile or open warehouse; retry commits wear once.
   await page.evaluate(()=>{window.worldOriginalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='fisher-realm-save-slots-v1')throw Error('quota');return window.worldOriginalSet.call(this,k,v);};});await page.locator('#warehouse-toggle').click();assert.equal(await page.locator('#warehouse-dialog').isVisible(),false);assert.equal((await state()).screen,'lake');assert.equal((await state()).inventory.items.filter(i=>i.x===null).length,1);await page.evaluate(()=>Storage.prototype.setItem=window.worldOriginalSet);
   await page.locator('#warehouse-toggle').click();assert.equal(await page.locator('#warehouse-dialog').isVisible(),true);assert.equal(await page.locator('#world-map').isVisible(),true);assert.equal((await state()).screen,'world');assert.equal((await state()).paused,true);assert.equal((await state()).storage.pendingCast,null);assert.equal((await state()).storage.equipment.line.lineWear,19);assert.equal((await state()).inventory.items.filter(i=>i.x===null).length,0);

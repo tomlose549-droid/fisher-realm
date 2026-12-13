@@ -27,7 +27,9 @@ const server=http.createServer((req,res)=>{try{
  const browser=await chromium.launch({headless:true,args:['--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader'],chromiumSandbox:false,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:process.platform==='win32'?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{})});
  try{
  const context=await browser.newContext(),saved={version:1,items:[{id:'1',name:'黄鲶',x:0,y:0},{id:'2',name:'弓鳍鱼',x:null,y:null}]};
- const reports=[];
+ const reports=[],clientRequests=[];
+ // Native assets may be fulfilled from the worker without a second server GET.
+ context.on('request',r=>{const u=new URL(r.url());clientRequests.push({path:u.pathname,query:u.search});});
  for(const next of ['91.0.0','91.0.1']){
   version=next;const p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(url,{waitUntil:'networkidle'});await require('./enter-lake.cjs')(p);await p.waitForFunction(v=>window.lakeside?.getState().version===v,version);
@@ -38,15 +40,26 @@ const server=http.createServer((req,res)=>{try{
   assert.equal(await p.evaluate(async()=> (await import('./maps/__lazy-test.js')).version),version);
   // Explicitly request optional/compatibility modules to verify their import-map
   // versions without requiring the game to eagerly download unused maps.
-  await p.evaluate(async names=>{for(const name of names)await import(new URL(name,document.baseURI).href);},manifest.fisherRealm.modules);
-  if(version==='91.0.0'){await p.evaluate(s=>localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify(s)),saved);await p.close();continue;}
+  await p.evaluate(async names=>{
+    for(const name of names){
+      // Independent entry points have different globals or navigate the page.
+      if(name==='searcher.js'||name==='asset-worker.js'||name.endsWith('/basis_transcoder.js')){
+        const response=await fetch(fisherRelease.assetUrl(name));
+        if(!response.ok)throw Error(name);
+      }else await import(new URL(name,document.baseURI).href);
+    }
+  },manifest.fisherRealm.modules);
+  if(version==='91.0.0'){await p.evaluate(s=>{
+    localStorage.removeItem('fisher-realm-save-slots-v1');
+    localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify(s));
+  },saved);await p.close();continue;}
   assert.deepEqual(await p.evaluate(()=>window.lakeside.getState().inventory.items),saved.items);
   await p.locator('#loading').waitFor({state:'hidden'});await p.locator('#backpack-toggle').click();await p.waitForFunction(()=>[...document.querySelectorAll('.inventory-fish')].every(e=>e.dataset.imageState==='ready'));
   for(const src of await p.locator('.inventory-fish img').evaluateAll(a=>a.map(i=>i.currentSrc)))assert.equal(new URL(src).searchParams.get('v'),version);
   assert.deepEqual(errors,[]);reports.push({cacheUpgrade:true,version,dataUpdated:true,stylesUpdated:true,imagesUpdated:true,oldSave:true});await p.close();
  }
- for(const v of ['91.0.0','91.0.1'])for(const name of manifest.fisherRealm.modules){assert.ok(requests.some(r=>r.path==='/fisher-realm/'+name&&new URLSearchParams(r.query).get('v')===v),'missing versioned module '+name+' '+v);}
- for(const v of ['91.0.0','91.0.1'])for(const name of ['audio/hooked.wav','audio/line-broken.wav','audio/caught.wav'])assert.ok(requests.some(r=>r.path==='/fisher-realm/'+name&&new URLSearchParams(r.query).get('v')===v),'missing versioned audio '+name);
+ for(const v of ['91.0.0','91.0.1'])for(const name of manifest.fisherRealm.modules){assert.ok(clientRequests.some(r=>r.path==='/fisher-realm/'+name&&new URLSearchParams(r.query).get('v')===v),'missing versioned module '+name+' '+v);}
+ for(const v of ['91.0.0','91.0.1'])for(const name of ['audio/hooked.wav','audio/line-broken.wav','audio/caught.wav'])assert.ok(clientRequests.some(r=>r.path==='/fisher-realm/'+name&&new URLSearchParams(r.query).get('v')===v),'missing versioned audio '+name);
  const checks=requests.filter(r=>r.path.endsWith('/package.json')).map(r=>new URLSearchParams(r.query).get('check'));assert.equal(checks.length,2);assert.equal(new Set(checks).size,2);assert.ok(checks.every(Boolean));
  legacyEntry=true;version='93.0.0';const legacy=await context.newPage();await legacy.goto(url+'?old-entry=1',{waitUntil:'domcontentloaded'});await legacy.locator('#error').waitFor({state:'visible'});assert.equal(await legacy.evaluate(()=>typeof window.lakeside),'undefined');legacyEntry=false;await Promise.all([legacy.waitForEvent('domcontentloaded'),legacy.locator('#error button').click()]);await require('./enter-lake.cjs')(legacy);await legacy.waitForFunction(v=>window.lakeside?.getState().version===v,version);assert.ok(new URL(legacy.url()).searchParams.has('reload'));await legacy.close();reports.push({legacyHtmlRecovery:true});
  for(const [i,scenario] of ['manifest','invalid','style','loader'].entries()){

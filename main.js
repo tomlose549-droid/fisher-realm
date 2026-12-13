@@ -1,3 +1,4 @@
+import {showLoading,closeLoading,renderProgress} from './rendering/loading-view.js';
 import {WEATHER_ICONS} from './weather-rules.js';
 import {createWeatherPanel} from './weather-panel.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
@@ -139,18 +140,50 @@ document.addEventListener('keydown',e=>{
 document.querySelector('#reset').addEventListener('click',()=>{reset();setSettingsOpen(false);});
 const qualityNames={low:'低',medium:'中',high:'高'};
 function syncRenderControls(){document.querySelector('#quality span').textContent='画质 · '+qualityNames[renderSettings.value.quality];document.querySelector('#auto-render').checked=renderSettings.value.automatic;document.querySelector('#show-performance').checked=renderSettings.value.showStats;document.querySelector('#performance-panel').hidden=!renderSettings.value.showStats;}
-function loadingView(open){document.querySelector('#render-loading').hidden=!open;canvas.setAttribute('aria-busy',String(open));}
-function renderProgress(kind,done,total){document.querySelector('#render-progress').textContent=kind==='compile'?'正在准备场景光照…':'正在准备场景素材'+(total?'（'+done+'/'+total+'）':'…');}
+function loadingView(open,id,back){
+  if(open)showLoading(id,renderSettings.value.quality,back);
+  else closeLoading();
+  canvas.setAttribute('aria-busy',String(open));
+}
 const renderHooks={before(){rod.visible=false;fishing.hideReflection();},after(){fishing.restoreReflection();if(!mapSession.fishing)rod.visible=true;}};
-async function prepareMapView(id){renderBusy=true;loadingView(true);initialPreparation=new AbortController();try{
- try{return await createMapRuntime({scene,camera,renderer,id,quality:renderSettings.value.quality,onProgress:renderProgress,signal:initialPreparation.signal,hooks:renderHooks});}
- catch(error){if(!getMapDefinition(id).loadRealistic||renderSettings.value.quality==='low'&&!initialPreparation.signal.aborted)throw error;renderSettings.set({quality:'low'});fine=false;syncRenderControls();toast('写实场景暂不可用，已切回当前场景');return await createMapRuntime({scene,camera,renderer,id,quality:'low',onProgress:renderProgress,hooks:renderHooks});}
-}finally{initialPreparation=null;renderBusy=false;loadingView(false);}}
+async function prepareMapView(id){
+  renderBusy=true;
+  let cancelled=false;
+  const back=()=>{cancelled=true;initialPreparation?.abort();};
+  const escape=event=>{
+    if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();back();}
+  };
+  window.addEventListener('keydown',escape,true);
+  async function prepare(quality){
+    initialPreparation=new AbortController();
+    loadingView(true,id,back);
+    const result=await createMapRuntime({scene,camera,renderer,id,quality,onProgress:renderProgress,signal:initialPreparation.signal,hooks:renderHooks});
+    if(cancelled){result.dispose();throw new DOMException('Cancelled','AbortError');}
+    return result;
+  }
+  try{
+    const tier=renderSettings.value.quality;
+    try{return await prepare(tier);}
+    catch(error){
+      if(cancelled||tier==='low'||!getMapDefinition(id).loadRealistic)throw error;
+      const manual=initialPreparation.signal.aborted;
+      renderSettings.set({quality:'low'});fine=false;syncRenderControls();
+      if(!manual)toast('写实场景暂不可用，已切回当前场景');
+      return await prepare('low');
+    }
+  }catch(error){
+    if(cancelled)throw Object.assign(new Error('已返回世界地图，未收取入场费。'),{entryDenied:true});
+    throw error;
+  }finally{
+    window.removeEventListener('keydown',escape,true);
+    initialPreparation=null;renderBusy=false;loadingView(false);
+  }
+}
 async function changeQuality(tier){if(!['low','medium','high'].includes(tier))throw Error('画质无效');renderSettings.set({quality:tier});fine=tier!=='low';syncRenderControls();
  if(initialPreparation){if(tier==='low')initialPreparation.abort();return;}
  if(!map){adaptiveScale=1;applyResolution();return;}
- const token=++renderOperation;renderBusy=true;loadingView(true);keys.clear();stopDragging();fishing.release();if(!gameTime.paused){gameTime.pause();fishing.update(gameTime.now());fishing.pauseAudio();map?.setPaused(true);}
- try{await map.setQuality(tier);}catch(error){if(token!==renderOperation)return;if(tier!=='low'){renderSettings.set({quality:'low'});fine=false;syncRenderControls();await map.setQuality('low');toast('写实场景暂不可用，已切回当前场景');}else{toast('画面准备失败，请返回地图重试');throw error;}}
+ const token=++renderOperation;renderBusy=true;loadingView(true,map.context.id);keys.clear();stopDragging();fishing.release();if(!gameTime.paused){gameTime.pause();fishing.update(gameTime.now());fishing.pauseAudio();map?.setPaused(true);}
+ try{await map.setQuality(tier);}catch(error){if(token!==renderOperation)return;if(tier!=='low'){renderSettings.set({quality:'low'});fine=false;syncRenderControls();loadingView(true,map.context.id);await map.setQuality('low');toast('写实场景暂不可用，已切回当前场景');}else{toast('画面准备失败，请返回地图重试');throw error;}}
  finally{if(token===renderOperation){renderBusy=false;loadingView(false);autoQuality.reset();adaptiveScale=1;applyResolution();renderSettledAt=performance.now();renderMetrics.resetWindow();sceneDirty=true;clock.reset();nextFrame=performance.now();if(cloudAccount.status().canPlay&&!inWorld&&!document.querySelector('dialog[open]')){gameTime.resume();fishing.resumeAudio();map?.setPaused(false);}canvas.focus({preventScroll:true});}}
 }
 document.querySelector('#quality').addEventListener('click',()=>{const tiers=['low','medium','high'];void changeQuality(tiers[(tiers.indexOf(renderSettings.value.quality)+1)%3]).catch(console.error);});

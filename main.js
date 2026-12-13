@@ -1,3 +1,6 @@
+import {ROOM_ID} from './maps/snack-room.js';
+import {ownsToken,bindTokenHold} from './token-hold.js';
+import {isSnack} from './snack-items.js';
 import {showLoading,closeLoading,renderProgress} from './rendering/loading-view.js';
 import {WEATHER_ICONS} from './weather-rules.js';
 import {createWeatherPanel} from './weather-panel.js';
@@ -83,7 +86,7 @@ const lureCasting=createLureCasting({store:playerStorage,getEncounters:encounter
 const shop=createShop({store:playerStorage,getEncounters:encounters,onOpen:prepareModal,onClose:finishModal,isFishing:()=>fishing.isActive()});
 const mapSession=createMapSession({
   createMap:prepareMapView,
-  createFishing:(next,ownerState)=>createFishing({ownerState,onRoundEnd:outcome=>lureCasting.finish(outcome),prepareCast:options=>lureCasting.prepare(options),beginFight:()=>lureCasting.beginFight(),scene,camera,player:next.playerPosition,mapContext:next.context,canvas,idleRod:rod,toast,getTime:()=>gameTime.now(),onCaught:name=>{inventory.addFish(name);discoveries.unlock(name);},onReady:heading=>{targetYaw=heading;targetPitch=next.context.spawn.pitch;keys.clear();stopDragging();},onCast:()=>{dismissWelcome();keys.clear();stopDragging();},onHook:()=>{keys.clear();stopDragging();}}),
+  createFishing:(next,ownerState)=>createFishing({ownerState,onRoundEnd:outcome=>lureCasting.finish(outcome),prepareCast:options=>lureCasting.prepare(options),beginFight:()=>lureCasting.beginFight(),scene,camera,player:next.playerPosition,mapContext:next.context,canvas,idleRod:rod,toast,getTime:()=>gameTime.now(),onCaught:name=>{inventory.addFish(name);if(!isSnack(name))discoveries.unlock(name);},onReady:heading=>{targetYaw=heading;targetPitch=next.context.spawn.pitch;keys.clear();stopDragging();},onCast:()=>{dismissWelcome();keys.clear();stopDragging();},onHook:()=>{keys.clear();stopDragging();}}),
   onRelease:()=>renderer.renderLists.dispose()
 });
 // UI/input listeners are registered once and forward to the currently owned fishing instance.
@@ -141,7 +144,7 @@ document.querySelector('#reset').addEventListener('click',()=>{reset();setSettin
 const qualityNames={low:'低',medium:'中',high:'高'};
 function syncRenderControls(){document.querySelector('#quality span').textContent='画质 · '+qualityNames[renderSettings.value.quality];document.querySelector('#auto-render').checked=renderSettings.value.automatic;document.querySelector('#show-performance').checked=renderSettings.value.showStats;document.querySelector('#performance-panel').hidden=!renderSettings.value.showStats;}
 function loadingView(open,id,back){
-  if(open)showLoading(id,renderSettings.value.quality,back);
+  if(open&&id!==ROOM_ID)showLoading(id,renderSettings.value.quality,back);
   else closeLoading();
   canvas.setAttribute('aria-busy',String(open));
 }
@@ -200,9 +203,13 @@ async function fullscreen() {
 }
 document.querySelector('#fullscreen').addEventListener('click',fullscreen);
 const dialog=document.querySelector('#help-dialog');
-function showWeather(){const weather=document.querySelector('.location p'),icon=weather.querySelector('svg'),breeze=weather.querySelector('span');icon.innerHTML=WEATHER_ICONS[map.weather.id];breeze.textContent=map.context.labels.breeze??'微风拂面';weather.replaceChildren(icon,document.createTextNode(map.weather.name+' '),breeze);}
+function showWeather(){
+  const location=document.querySelector('.location');
+  location.hidden=!map.weather;
+  if(!map.weather)return;
+  const weather=document.querySelector('.location p'),icon=weather.querySelector('svg'),breeze=weather.querySelector('span');icon.innerHTML=WEATHER_ICONS[map.weather.id];breeze.textContent=map.context.labels.breeze??'微风拂面';weather.replaceChildren(icon,document.createTextNode(map.weather.name+' '),breeze);}
 const weatherPanel=createWeatherPanel({getMap:()=>inWorld?null:map,onOpen:prepareModal,onClose:finishModal,onChanged(){showWeather();sceneDirty=true;renderMetrics.resetWindow();},toast});
-const ownerPanel=createOwnerPanel({fishing,toast,onWeather:()=>weatherPanel.open(),onRedeem:code=>playerStorage.run('redeemCode',[code]),onGive:name=>{const result=playerStorage.run('giveFish',[name]);if(result.ok)discoveries.unlock(name);return result;},onClearAll:()=>inventory.clearAll(),onRich:()=>coinControls.openRich(),onOwnerHack:()=>shop.openOwnerHack(),onOpen:prepareModal});
+const ownerPanel=createOwnerPanel({fishing,toast,onWeather:()=>map?.context.id===ROOM_ID?toast('空白空间不使用天气'):weatherPanel.open(),onRedeem:code=>playerStorage.run('redeemCode',[code]),onGive:name=>{const result=playerStorage.run('giveFish',[name]);if(result.ok)discoveries.unlock(name);return result;},onClearAll:()=>inventory.clearAll(),onRich:()=>coinControls.openRich(),onOwnerHack:()=>shop.openOwnerHack(),onOpen:prepareModal});
 document.querySelector('#owner-dialog').addEventListener('close',finishModal);
 document.querySelector('#give-dialog').addEventListener('close',finishModal);
 createFishGuide({onOpen:prepareModal,onClose:finishModal,isDiscovered:id=>discoveries.has(id),getEncounters:encounters});
@@ -276,7 +283,7 @@ function prepareWorldReturn(){
 function returnToWorld(){
   inWorld=true;keys.clear();stopDragging();fishing.release();gameTime.pause();fishing.pauseAudio();map?.setPaused(true);mapSession.leave();map=null;document.querySelector('#game').classList.add('world-mode');worldReturn();return true;
 }
-const mapEntry=createMapEntry({store:playerStorage,getFee:id=>getMapContext(id).entryFee,isUnlocked:id=>mapUnlocked(playerStorage.model.quests,id),
+const mapEntry=createMapEntry({store:playerStorage,getFee:id=>getMapContext(id).entryFee,isUnlocked:id=>id===ROOM_ID?ownsToken(playerStorage.model):mapUnlocked(playerStorage.model.quests,id),
   beforePrepare:()=>openWorkbench(carriedLures(playerStorage.model.inventory.items)),
   async prepare(id){
     map=await mapSession.enter(id);autoQuality.reset();adaptiveScale=1;applyResolution();renderSettledAt=performance.now();renderMetrics.resetWindow();
@@ -287,12 +294,37 @@ const mapEntry=createMapEntry({store:playerStorage,getFee:id=>getMapContext(id).
   activate(){if(!cloudAccount.status().canPlay)throw Error('云存档连接已中断，请重试同步');inWorld=false;document.querySelector('#game').classList.remove('world-mode');gameTime.resume();fishing.resumeAudio();map?.setPaused(false);clock.reset();nextFrame=performance.now();sampleStart=nextFrame;sampleFrames=0;slowSamples=0;sceneDirty=true;canvas.focus({preventScroll:true});},
   rollback:returnToWorld
 });
+// The token is reusable. Only real inventory/warehouse cards can request entry.
+async function enterSnackRoom(dialog){
+  if(mapEntry.busy||renderBusy||!cloudAccount.status().canPlay||!ownsToken(playerStorage.model))return;
+  if(map?.context.id===ROOM_ID){dialog.close();return;}
+  if(fishing.isActive()){
+    dialog.querySelector('[id$="-hint"]').textContent='请先结束本轮钓鱼，再长按令牌。';
+    return;
+  }
+  if(!prepareWorldReturn())return;
+  dialog.close();
+  if(!inWorld)returnToWorld();
+  const world=document.querySelector('#world-map');
+  world.hidden=true;
+  try{await mapEntry.enter(ROOM_ID);}
+  catch(error){
+    if(inWorld)worldReturn();
+    document.querySelector('#world-status').textContent=error.message;
+  }
+}
+for(const dialog of document.querySelectorAll('#warehouse-dialog,#inventory-dialog')){
+  bindTokenHold(dialog,enterSnackRoom);
+  dialog.addEventListener('close',()=>{
+    if(!inWorld&&map?.context.id===ROOM_ID&&!document.querySelector('dialog[open]'))canvas.focus({preventScroll:true});
+  });
+}
 export const gameUI={
   accountOpen:prepareModal,accountClose:finishModal,
   prepareAccountChange:prepareWorldReturn,
   setWorldReturn(callback){worldReturn=callback;},
   subscribeBalance(callback){playerStorage.subscribe(()=>callback(playerStorage.model.coins,playerStorage.model.quests));callback(playerStorage.model.coins,playerStorage.model.quests);},
-  async enter(id=DEFAULT_MAP_ID){if(!cloudAccount.status().canPlay)throw Error('请先在账号界面恢复云存档同步');if(!inWorld)throw Error('请先返回世界地图');const result=await mapEntry.enter(id);
+  async enter(id=DEFAULT_MAP_ID){if(!cloudAccount.status().canPlay)throw Error('请先在账号界面恢复云存档同步');if(!inWorld)throw Error('请先返回世界地图');if(id===ROOM_ID)throw Error('请长按令牌进入');const result=await mapEntry.enter(id);
     const data=saveSlots.snapshot(),slot=data.slots.find(s=>s.id===data.activeId);
     for(const effect of slot?.data.remoteEffects??[]){
       if(effect.command==='weather'){await map.setWeather(effect.weather);showWeather();}

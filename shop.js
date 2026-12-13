@@ -79,7 +79,7 @@ export function createShop({store,encounters,getEncounters=()=>encounters,onOpen
       const reductions=Object.entries(product.modifiers).map(([quality,scale])=>`${labels[quality]}色降低 ${Number(((1-scale)*100).toFixed(2))}%`).join('，');
       const boost=product.areaBoost?'占格≥3的鱼在品质调整后概率最多再提高20%，以小鱼可分配概率为上限，小鱼最低降至0%。':'';
       const totals=Object.entries(table.qualityTotals).filter(([quality])=>Object.hasOwn(product.modifiers,quality)).map(([quality,value])=>`${labels[quality]} ${Number(value.toFixed(4))}%`).join(' · ');
-      const faster=baitWaitReduction(product.name);effect.textContent=`${reductions}。${boost}${faster?`咬钩等待缩短${faster}秒。`:''}当前地图：${totals}。放入背包后首批最多三竿共用1个，超时补抛另扣1个。`;
+      const faster=baitWaitReduction(product.name);effect.textContent=`${reductions}。${boost}${faster?`咬钩等待缩短${faster}秒。`:''}当前地图：${table.exclusive?'桶装乐事、袋装乐事各 50%，不受亮片影响':totals}。放入背包后首批最多三竿共用1个，超时补抛另扣1个。`;
     }else effect.textContent=tackleDescription(product.name);}
     const quantity=document.createElement('div');quantity.className='shop-quantity';
     const minus=document.createElement('button'),plus=document.createElement('button'),input=document.createElement('input');

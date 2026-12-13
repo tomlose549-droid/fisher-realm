@@ -1,3 +1,4 @@
+import {ROOM_ID,SNACK_ROOM} from './maps/snack-room.js';
 import {mapEntryFee} from './map-entry.js';
 import {SUMMER_POND,isSummerPondWater} from './maps/summer-pond.js';
 import {SUMMER_POND_ENCOUNTERS} from './maps/summer-pond-fish.js';
@@ -13,7 +14,7 @@ import {SAC_ACTUN_ENCOUNTERS} from './maps/sac-actun-fish.js';
 import {BYNOE_HARBOUR,isBynoeWater} from './maps/bynoe-harbour.js';
 
 export const DEFAULT_MAP_ID=SUMMER_POND.id;
-const definitions=Object.freeze({[DEFAULT_MAP_ID]:Object.freeze({config:SUMMER_POND,
+const definitions=Object.freeze({[ROOM_ID]:SNACK_ROOM,[DEFAULT_MAP_ID]:Object.freeze({config:SUMMER_POND,
     isWater:isSummerPondWater,encounters:SUMMER_POND_ENCOUNTERS,load:()=>import('./pond-scene.js'),loadRealistic:()=>import('./rendering/scene.js')}),
   [AMAZON_CONFLUENCE.id]:Object.freeze({config:AMAZON_CONFLUENCE,isWater:isAmazonWater,encounters:AMAZON_CONFLUENCE_ENCOUNTERS,load:()=>import('./amazon-scene.js'),loadRealistic:()=>import('./rendering/amazon/scene.js'),renderDpr:{low:1.4,medium:1,high:1.1}}),
   [AMAZON_FLOODED_FOREST.id]:Object.freeze({config:AMAZON_FLOODED_FOREST,isWater:isFloodedForestWater,encounters:FLOODED_FOREST_ENCOUNTERS,load:()=>import('./flooded-forest-scene.js')}),
@@ -36,4 +37,4 @@ export function getMapContext(id=DEFAULT_MAP_ID){
   return Object.freeze({id:config.id,name:config.name,entryFee:mapEntryFee(config.id),spawn:config.spawn,waterLevel:config.water.level,
     labels:config.labels,isWater:(x,z,margin)=>isWater(x,z,margin,config.water),fishPool:getMapFishPool(id),encounters});
 }
-export function listMaps(){return Object.values(definitions).map(d=>({id:d.config.id,name:d.config.name}));}
+export function listMaps(){return Object.values(definitions).filter(d=>!d.hidden).map(d=>({id:d.config.id,name:d.config.name}));}

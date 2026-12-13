@@ -4,7 +4,7 @@ import {restoreQuests,hasQuestProgress,currentQuest,giftRequirement,questReward,
 import {tackleFor,tackleStats,wearRoll} from './equipment-rules.js';
 import {BACKPACK_LEVELS} from './backpack-upgrades.js';
 import {FishInventory} from './inventory-rules.js';
-import {ITEMS,SHOP_BY_NAME,isFishName,isShopName,isRewardName,knownItem,quantityOf,quantityFields,stackLimit,itemUnitSalePrice,bestLure} from './item-data.js';
+import {ITEMS,SHOP_BY_NAME,isFishName,isCatchName,isShopName,isRewardName,knownItem,quantityOf,quantityFields,stackLimit,itemUnitSalePrice,bestLure} from './item-data.js';
 
 export const BOX_SIZE=10,BOX_COUNT=10,BOX_COST=1000;
 export const validCoins=value=>Number.isSafeInteger(value)&&value>=0;
@@ -31,7 +31,7 @@ export class PlayerStorage{
     if(saved?.version===1&&Array.isArray(saved.items))for(const raw of saved.items){
       const item=restore(raw);if(!item)continue;
       if(fits(item,raw.x,raw.y,this.inventory.width,this.inventory.height)&&!overlaps(this.inventory.items,item,raw.x,raw.y)){item.x=raw.x;item.y=raw.y;}
-      if(!isFishName(item.name)&&item.x===null)throw Error('道具位置异常，已停止加载以保护存档。');
+      if(!isCatchName(item.name)&&item.x===null)throw Error('道具位置异常，已停止加载以保护存档。');
       this.inventory.items.push(item);
     }
     const storage=saved?.version===1&&saved.storage?.version===1?saved.storage:null;
@@ -45,7 +45,7 @@ export class PlayerStorage{
           const item=restore(raw);if(!item)continue;
           if(box.unlocked&&fits(item,raw.x,raw.y,BOX_SIZE,BOX_SIZE)&&!overlaps(box.items,item,raw.x,raw.y)){
             item.x=raw.x;item.y=raw.y;box.items.push(item);
-          }else{if(!isFishName(item.name))throw Error('仓库道具位置异常，已停止加载以保护存档。');this.inventory.items.push(item);} // Invalid fish placements recover into the pile.
+          }else{if(!isCatchName(item.name))throw Error('仓库道具位置异常，已停止加载以保护存档。');this.inventory.items.push(item);} // Invalid fish placements recover into the pile.
         }
       }
       if(Number.isInteger(storage.activeBox)&&this.boxes[storage.activeBox]?.unlocked)this.activeBox=storage.activeBox;
@@ -70,7 +70,7 @@ export class PlayerStorage{
     copy.inventory=Object.assign(Object.create(FishInventory.prototype),structuredClone(this.inventory));return copy;
   }
   addFish(name){
-    if(!isFishName(name))return {ok:false,error:'未知鱼种'};
+    if(!isCatchName(name))return {ok:false,error:'未知鱼种'};
     // Find the next unused ID across bag and boxes after migrating older saves.
     const ids=new Set([...this.inventory.items,...this.boxes.flatMap(b=>b.items),...Object.values(this.equipment).filter(Boolean)].map(i=>i.id));
     while(ids.has(String(this.inventory.nextId)))this.inventory.nextId++;

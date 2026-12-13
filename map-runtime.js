@@ -10,7 +10,7 @@ import {createRainAudio} from './weather-audio.js';
 export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,sharedResources=new Set(),quality='high',onProgress=()=>{},signal,hooks={},weatherRandom=weatherUnit}){
  const definition=getMapDefinition(id),context=getMapContext(id),hasRealistic=typeof definition.loadRealistic==='function',reflections=createReflectionSchedule((definition.config.quality.fine.reflectionEvery??3)/25);
  let view=null,tier=null,controller=null,generation=0,disposed=false,busy=false;
- let weather=chooseWeather(weatherRandom),weatherSeed=Math.floor(weatherUnit()*4294967296),audio=weather.id==='rain'?createRainAudio({cave:id==='sac-actun'}):null,paused=true,elapsed=0,weatherJob=null;
+ let weather=definition.empty?null:chooseWeather(weatherRandom),weatherSeed=Math.floor(weatherUnit()*4294967296),audio=weather?.id==='rain'?createRainAudio({cave:id==='sac-actun'}):null,paused=true,elapsed=0,weatherJob=null;
  async function decorate(candidate,next,previousChildren,signal){
   const roots=scene.children.filter(o=>!previousChildren.has(o));let layer=null,skyImage=null,style=weather,seed=weatherSeed,activeTier=next,closed=false;
   const apply=value=>{layer=createMapWeather({scene,renderer,context,roots,weather:style,seed,quality:value,skyImage});};
@@ -51,7 +51,7 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
     }else{const {createMap}=await definition.load();if(job.signal.aborted)throw job.signal.reason??new DOMException('Cancelled','AbortError');candidate=createMap(scene,camera,renderer,definition.config,{sharedResources});candidate.setQuality(hasRealistic||next!=='low');}
     if(job.signal.aborted){release();throw job.signal.reason??new DOMException('Cancelled','AbortError');}
     onProgress('weather',0,0);
-    candidate=await decorate(candidate,next,previousChildren,job.signal);
+    if(!definition.empty)candidate=await decorate(candidate,next,previousChildren,job.signal);
     // Retained fishing/rod materials were compiled against the previous environment
     // and shadow filter. Rebuild their programs once when replacing the visual view.
     const materials=new Set();scene.traverse(o=>{for(const m of [].concat(o.material??[]))materials.add(m);});for(const m of materials)m.needsUpdate=true;
@@ -65,6 +65,7 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
   }catch(error){release();throw error;}finally{signal?.removeEventListener('abort',abort);job.signal.removeEventListener('abort',release);if(token===generation)busy=false;}
  }
  async function setWeather(id){
+  if(definition.empty)throw Error('空白空间不使用天气');
   const next=WEATHER.find(w=>w.id===id);if(!next)throw Error('天气无效');if(disposed||!view)throw Error('请先进入钓点');if(busy||weatherJob)throw Error('画面正在准备，请稍候');if(next.id===weather.id)return;
   const job=new AbortController();weatherJob=job;busy=true;const seed=Math.floor(weatherUnit()*4294967296),current=view;
   try{await withDeadline(cancelable(current.replaceWeather(next,seed,job.signal,async()=>{

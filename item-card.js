@@ -9,7 +9,8 @@ export function createFishCard(item,{selected=false,positioned=true,canRetry=()=
   button.style.setProperty('--fish-color',meta.color);
   button.style.setProperty('--fish-label-color',['#008000','#0000ff','#301934','#4b0082','#00008b','#ff0000','#8b0000'].includes(meta.color)?'#ffffff':'#294137');
   const count=quantityOf(item),wear=tackleFor(item.name)?.maxWear,title=`${item.name} · 高${meta.h}格 × 宽${meta.w}格 · 售价 ${itemUnitSalePrice(item)} 金币 / 个`+(stackLimit(item.name)>1?` · 数量 ${count} / 100 · 整堆售价 ${count*itemUnitSalePrice(item)} 金币`:'')+(wear?` · 物品耐久 ${item.lineWear??wear} / ${wear}`:'');
-  const faster=meta.kind==='lure'?baitWaitReduction(item.name):0,description=title+(faster?` · 咬钩等待缩短${faster}秒`:'');
+  const faster=meta.kind==='lure'?baitWaitReduction(item.name):0,description=title+(meta.kind==='token'?' · 长按 0.8 秒进入空白空间':meta.kind==='collectible'?' · 彩色品质':'')+(faster?` · 咬钩等待缩短${faster}秒`:'');
+
   button.title=description;button.setAttribute('aria-label',description);
   if(positioned){button.style.gridColumn=`${item.x+1} / span ${meta.w}`;button.style.gridRow=`${item.y+1} / span ${meta.h}`;}
   let cleanup=()=>{};

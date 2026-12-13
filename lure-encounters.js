@@ -6,6 +6,7 @@ import {ENCOUNTER_UNITS} from './fish-encounters.js';
 export function withLure(base,name){
   if(!name)return base;
   if(!isShopName(name)||SHOP_BY_NAME[name].kind!=='lure')throw TypeError('Unknown lure');
+  if(base.exclusive)return base;
   const {modifiers,areaBoost}=SHOP_BY_NAME[name],affected=row=>Object.hasOwn(modifiers,row.quality);
   const removed=base.ranges.reduce((sum,row)=>sum+(affected(row)?row.percent*(1-modifiers[row.quality]):0),0);
   const others=base.ranges.reduce((sum,row)=>sum+(!affected(row)?row.percent:0),0);

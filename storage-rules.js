@@ -78,6 +78,10 @@ export class PlayerStorage{
   }
   giveFish(name){
     if(!isFishName(name))return {ok:false,error:'请选择有效鱼种。'};
+    return this.receiveCatch(name);
+  }
+  receiveCatch(name){
+    if(!isCatchName(name))return {ok:false,error:'无法识别这份礼物，请更新游戏后再试。'};
     const order=[this.activeBox,...this.boxes.map((_,i)=>i).filter(i=>i!==this.activeBox)].filter(i=>this.boxes[i].unlocked);
     const ids=new Set([...this.inventory.items,...this.boxes.flatMap(b=>b.items),...Object.values(this.equipment).filter(Boolean)].map(i=>i.id));
     for(const index of order)for(let y=0;y<BOX_SIZE;y++)for(let x=0;x<BOX_SIZE;x++){

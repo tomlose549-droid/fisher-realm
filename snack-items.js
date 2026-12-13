@@ -1,4 +1,4 @@
-// These collectibles can be landed like fish, but are not fish for quests, gifts or discoveries.
+// Collectibles can be caught and sent to friends, but don't count for quests or discoveries.
 export const SNACKS=Object.freeze([
   ['LAYS_TUBE','桶装乐事',1,2,'tube','AMERICAN_EEL'],
   ['LAYS_BAG','袋装乐事',2,1,'bag','CHANNEL_CATFISH']

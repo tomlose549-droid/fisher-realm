@@ -6,6 +6,52 @@ import {FishDiscoveries} from '../fish-discoveries.js';
 import {PlayerStorage} from '../storage-rules.js';
 import {applyGift,GIFT_COMMANDS} from '../gift-rules.js';
 
+test('friend gifts accept both snacks, sharing the fish quota without unlocking commands or quests',async t=>{
+ const {db,call}=await cloudDatabase();t.after(()=>db.close());
+ const create=async name=>({...await call('auth',{name,password:'001234',device:randomUUID()}),client:randomUUID()});
+ const a=await create('赠礼甲'),b=await create('赠礼乙');
+ const state=who=>call('state',{token:who.token,client:who.client});
+ const rpc=(who,op,p)=>call('gifts',{token:who.token,op,...p});
+ await call('social',{token:a.token,op:'request',peer:b.profile.id});
+ await call('social',{token:b.token,op:'accept',peer:a.profile.id});
+ const initial=await state(a),model=new PlayerStorage();
+ assert.ok(model.redeemCode('67电竞不成').ok);
+ const token=model.boxes[0].items[0],names=['桶装乐事','袋装乐事'];
+ for(const name of names)assert.ok(model.receiveCatch(name).ok);
+ for(let i=0;i<2;i++)assert.ok(model.giveFish('罗非鱼').ok);
+ initial.data.slots[0].data.inventory=model.serialize();
+ const auth=(who,s)=>({token:who.token,client:who.client,epoch:s.epoch,revision:s.revision,request:randomUUID()});
+ assert.ok((await call('save',{...auth(a,initial),data:initial.data})).ok);
+ const send=async item=>rpc(a,'send',{...auth(a,await state(a)),peer:b.profile.id,slot:'1',box:0,item:item.id});
+ assert.equal((await send(token)).error,'GIFT_FISH_GONE');
+ for(const name of names){
+   const sent=await send(model.boxes[0].items.find(i=>i.name===name));
+   assert.ok(sent.ok,JSON.stringify(sent));
+   assert.equal(sent.gift.payload.fish,name);
+   const s=await state(b),full=structuredClone(s.data),packed=new PlayerStorage();
+   for(let n=0;n<100;n++)assert.ok(packed.giveFish('孔雀鱼').ok);
+   full.slots[0].data.inventory=packed.serialize();
+   assert.throws(()=>applyGift(full,sent.gift),/空格/);
+   const receipt={...auth(b,s),gift:sent.gift.id,data:applyGift(s.data,sent.gift)};
+   assert.ok((await rpc(b,'claim',receipt)).ok);
+   assert.ok((await rpc(b,'claim',receipt)).ok);
+   const slot=(await state(b)).data.slots[0].data,restored=new PlayerStorage(slot.inventory);
+   const received=restored.boxes[0].items.filter(i=>i.name===name);
+   assert.equal(received.length,1);
+   assert.equal(received[0].giftOrigin,sent.gift.id);
+   assert.deepEqual(slot.discoveries.fishIds,[]);
+   assert.equal(restored.submitQuestFish('main-1',0,received[0].id).ok,false);
+   for(const command of ['give','realm owner']){
+     const result=await rpc(a,'issue',{peer:b.profile.id,request:randomUUID(),payload:{command,slot:'1',fish:name}});
+     assert.equal(result.ok,false);
+   }
+ }
+ const [third,fourth]=model.boxes[0].items.filter(i=>i.name==='罗非鱼');
+ assert.ok((await send(third)).ok);
+ assert.equal((await send(fourth)).error,'GIFT_DAILY_LIMIT');
+ assert.deepEqual((await state(a)).data.slots[0].data.inventory.storage.boxes[0].items.map(i=>i.name),[token.name,'罗非鱼']);
+});
+
 test('gifts: atomic send, offline chat box, daily quota, one-time claim and searcher grants',async t=>{
  const {db,call}=await cloudDatabase();t.after(()=>db.close());
  const create=async name=>{const r=await call('auth',{name,password:'001234',device:randomUUID()});assert.equal(r.ok,true);r.client=randomUUID();return r;};

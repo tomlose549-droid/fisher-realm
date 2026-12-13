@@ -37,12 +37,15 @@ export function flowstoneGeometry(scope,variant=0,detail=1){const p=[],uv=[],idx
  for(let j=0;j<=rows;j++){const t=j/rows,bend=Math.sin(t*2.1+variant)*.055*t;for(let i=0;i<=sides;i++){const a=i/sides*Math.PI*2,body=.015+.46*Math.pow(1-t,1.65)+.055*Math.sin(t*17+variant)*Math.sin(t*Math.PI),flute=1+.13*Math.sin(a*7+variant+t*2)+.045*Math.cos(a*11-t*3),r=Math.max(.008,body*flute);p.push(Math.cos(a)*r+bend,-t,Math.sin(a)*r);uv.push(i/sides*1.8,t*2);if(j&&i){const n=j*(sides+1)+i;idx.push(n,n-1,n-sides-1,n-1,n-sides-2,n-sides-1);}}}
  return geometry(scope,p,uv,idx);}
 
-async function scanBatches({scope,assets,manifest,root,profile}){const random=rng(6931),groups=new Map(),dummy=new THREE.Object3D(),records=[];
+export function scanGroups(){const random=rng(6931),groups=new Map(),records=[];
  for(let i=0;i<34;i++){const a=i/34*Math.PI*2+.05*random(),[x,,z]=cenoteShorePoint(a,1.045),d=Math.hypot(x-MAP.spawn.position[0],z-MAP.spawn.position[2]);records.push({id:i%2?'rock_face_01':'rock_face_02',lod:d<18?0:d<55?1:2,p:[x,-.3+random()*.7,z],s:[5+random()*3,3+random()*4,3+random()*2],yaw:Math.atan2(-x,-z-15)});}
  for(let i=0;i<38;i++){const a=random()*Math.PI*2,r=18+random()*23,x=Math.cos(a)*r,z=-15+Math.sin(a)*r;if(isAperture(x,z))continue;records.push({id:i%2?'rock_face_02':'rock_face_01',lod:1,p:[x,ceilingHeight(x,z)+1.4,z],s:[5+random()*4,3+random()*2,5+random()*3],yaw:random()*6.28,flip:true});}
  // Detailed bank rubble stays tied to the existing rock shelf, away from the cast lane.
  for(let i=0;i<12;i++){const x=-31+random()*7,z=14+random()*14;records.push({id:'rock_face_01',lod:0,p:[x,.12,z],s:[1.1+random()*1.5,.5+random()*.8,1+random()],yaw:random()*6.28});}
  for(const r of records){const key=r.id+':'+r.lod+':'+(r.flip?'roof':'bank');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
+ return {groups,records};
+}
+async function scanBatches({scope,assets,manifest,root,profile}){const {groups,records}=scanGroups(),dummy=new THREE.Object3D();
  for(const [key,entries]of groups){const [id,lod]=key.split(':'),gltf=await assets.model(manifest,id,+lod),box=new THREE.Box3().setFromObject(gltf.scene),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());gltf.scene.traverse(o=>{if(!o.isMesh)return;const geo=scope.own(o.geometry.clone().applyMatrix4(o.matrixWorld));geo.translate(-center.x,-center.y,-center.z);geo.scale(1/size.x,1/size.y,1/size.z);const material=scope.own(o.material.clone());material.color.set('#e2dfd4');calciteSurface(material);material.roughness=Math.max(.78,material.roughness);material.side=THREE.DoubleSide;const inst=scope.own(new THREE.InstancedMesh(geo,material,entries.length));entries.forEach((r,i)=>{dummy.position.set(...r.p);dummy.rotation.set(r.flip?Math.PI:0,r.yaw,0);dummy.scale.set(...r.s);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix);});inst.name='scanned-limestone-'+key;inst.castShadow=inst.receiveShadow=true;if(!entries[0].flip)inst.layers.enable(1);inst.computeBoundingSphere();root.add(inst);});}
  return records.length;}
 

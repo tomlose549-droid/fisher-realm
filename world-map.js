@@ -30,12 +30,27 @@ function startBackgroundMusic(){
 
 const root=document.querySelector('#world-map'),viewport=document.querySelector('#world-viewport'),surface=document.querySelector('#world-surface'),image=document.querySelector('#world-image'),card=document.querySelector('#world-preview'),preview=document.querySelector('#world-preview-image'),status=document.querySelector('#world-status');
 let game=null,gamePromise=null,selected=null,busy=false,ready=false,zoom=1,panX=0,panY=0,pinch=null,moved=false;
+let hoverTimer,request=0;
+const pipeline=()=>import('./rendering/map-loading.js');
+function preload(location,mode){
+  clearTimeout(hoverTimer);
+  const ticket=++request;
+  pipeline().then(m=>{if(ticket===request)m.preloadMap(location?.id,mode);}).catch(()=>{});
+}
 const accountPanel=createAccountPanel({account:cloudAccount,getRuntime:()=>game});
 const pointers=new Map(),markers=new Map();let unlockedMaps=new Set(['summer-pond']);
 for(const location of WORLD_LOCATIONS){
   const marker=document.createElement('button');marker.type='button';marker.id=location.markerId;marker.className='world-map-point';marker.dataset.mapId=location.id;marker.disabled=true;
   marker.setAttribute('aria-label',location.name+'，第一次点击预览，再次点击进入');marker.setAttribute('aria-controls','world-preview');marker.setAttribute('aria-expanded','false');
   marker.style.left=location.x*100+'%';marker.style.top=location.y*100+'%';marker.append(document.createElement('span'));surface.append(marker);markers.set(location.id,marker);
+  marker.addEventListener('pointerenter',()=>{
+    if(busy||marker.disabled||selected)return;
+    hoverTimer=setTimeout(()=>{if(!busy&&!selected&&!marker.disabled)preload(location,'hover');},500);
+  });
+  marker.addEventListener('pointerleave',()=>{
+    clearTimeout(hoverTimer);
+    if(!selected&&!busy)preload(null);
+  });
   marker.addEventListener('click',()=>{if(marker.hidden||marker.disabled)return;if(selected?.id!==location.id){select(location);say('再次点击同一个白色光点进入钓点');}else void run('enter');});
 }
 document.querySelector('#world-version').textContent='V'+releaseVersion();
@@ -44,6 +59,7 @@ function enableMarkers(){for(const marker of markers.values())marker.disabled=bu
 function syncAccess(quests){unlockedMaps=new Set(WORLD_LOCATIONS.filter(loc=>mapUnlocked(quests,loc.id)).map(loc=>loc.id));for(const [id,marker]of markers){marker.hidden=!unlockedMaps.has(id);marker.setAttribute('aria-hidden',String(marker.hidden));}if(selected&&!unlockedMaps.has(selected.id))select(null);enableMarkers();}
 function select(location){
   if(location&&!unlockedMaps.has(location.id))return;
+  if(selected||location)preload(location,'preview');
   selected=location;card.hidden=!location;
   positionPreview();
   for(const [id,marker]of markers){const active=id===location?.id;marker.setAttribute('aria-expanded',String(active));marker.classList.toggle('selected',active);}
@@ -76,12 +92,35 @@ async function loadGame(){
   if(!gamePromise)gamePromise=import('./main.js').then(module=>{game=module.gameUI;game.setWorldReturn(showWorld);game.subscribeBalance(balance);return game;});
   return gamePromise;
 }
+async function loadForEntry(id){
+  if(game)return game;
+  // Show the same arrival panel while main.js and its imports are in flight.
+  // Only runtime.enter may open the workbench or attempt a transaction.
+  let finished=false,view,cancel;
+  const cancelled=new Promise((_,reject)=>{
+    cancel=()=>reject(Object.assign(new Error('已返回世界地图，未收取入场费。'),{entryDenied:true}));
+  });
+  const escape=event=>{if(event.key==='Escape')cancel();};
+  window.addEventListener('keydown',escape,true);
+  void Promise.all([import('./rendering/loading-view.js'),import('./render-settings.js')]).then(([ui,settings])=>{
+    if(finished)return;
+    view=ui;
+    ui.showLoading(id,settings.createRenderSettings().value.quality,cancel,true);
+  }).catch(()=>{});
+  try{return await Promise.race([loadGame(),cancelled]);}
+  finally{
+    finished=true;
+    window.removeEventListener('keydown',escape,true);
+    view?.closeLoading(true);
+  }
+}
 async function run(action){
   if(!cloudAccount.status().canPlay){say('云存档已暂停，请点击“好友 / 账号”处理同步。');return;}
   if(busy)return;document.querySelector('#world-reload').hidden=true;const destination=selected?.id;if(action==='enter'&&!unlockedMaps.has(destination)){say('钓点尚未解锁');return;}busy=true;enableMarkers();document.querySelector('#world-warehouse').disabled=true;say(action==='enter'?'正在走向钓点…':'正在打开仓库…');
-  try{const runtime=await loadGame();if(action==='enter'){await runtime.enter(destination);root.hidden=true;}else runtime.openWarehouse();document.querySelector('#world-reload').hidden=true;say('点击白色光点选择钓点');}
+  if(action==='enter')preload(selected,'enter');
+  try{const runtime=await (action==='enter'?loadForEntry(destination):loadGame());if(action==='enter'){await runtime.enter(destination);root.hidden=true;}else runtime.openWarehouse();document.querySelector('#world-reload').hidden=true;say('点击白色光点选择钓点');}
   catch(error){say(error.entryDenied?error.message:'暂时无法加载：'+error.message+'。可重新选择钓点或重新加载。');document.querySelector('#world-reload').hidden=!!error.entryDenied;}
-  finally{busy=false;enableMarkers();document.querySelector('#world-warehouse').disabled=false;}
+  finally{preload(null);busy=false;enableMarkers();document.querySelector('#world-warehouse').disabled=false;}
 }
 document.querySelector('#world-preview-close').addEventListener('click',()=>select(null));
 document.querySelector('#world-warehouse').addEventListener('click',()=>void run('warehouse'));
@@ -109,3 +148,15 @@ startBackgroundMusic();
 await cloudAccount.init();
 if(cloudAccount.status().profile&&cloudAccount.status().canPlay)await accountPanel.receiveRewards();
 document.querySelector('#loading').hidden=true;showWorld();
+
+async function warmWorld(){
+  if('serviceWorker' in navigator){
+    try{
+      const registration=navigator.serviceWorker.register(assetUrl('asset-worker.js'),{type:'module',updateViaCache:'none'});
+      await Promise.race([registration.then(()=>navigator.serviceWorker.ready),new Promise(r=>setTimeout(r,1200))]);
+    }catch{/* Page queue also works on HTTP and in restricted profiles. */}
+  }
+  if(!root.hidden&&!busy)(await pipeline()).warmRenderer();
+}
+const idle=()=>setTimeout(()=>void warmWorld().catch(()=>{}),350);
+if(ready)idle();else image.addEventListener('load',idle,{once:true});

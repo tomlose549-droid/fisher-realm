@@ -293,3 +293,27 @@ dialog:has(>.coin-balance){position:fixed;padding-top:53px}
 
 /* Fish quality backgrounds: 40% transparent; images and labels keep full opacity. */
 :is(#inventory-grid,#warehouse-bag,#warehouse-grid) .inventory-fish[data-item-kind="fish"]{background:color-mix(in srgb,var(--fish-color) 60%,transparent)}
+
+/* Map arrival. Use the same scene still as the selected world marker. */
+#render-loading{z-index:1000;place-items:end start;background:#102d28;isolation:isolate;backdrop-filter:none;overflow:hidden}
+#render-loading::after{content:"";position:absolute;inset:-31%;z-index:-2;background:var(--arrival-image) center 54% / cover no-repeat}
+#render-loading::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,24,21,.52),transparent 90%),linear-gradient(0deg,rgba(4,21,19,.96),rgba(9,28,25,.64) 38%,rgba(7,22,18,.05) 90%);z-index:-1}
+#render-loading .arrival{margin:clamp(20px,7vw,120px);margin-bottom:clamp(24px,8vh,95px);width:min(570px,85vw);padding:0;text-align:left;color:#fffdf0;text-shadow:0 1px 6px #001b17}
+.arrival-kicker,.arrival-row,.arrival-actions{display:flex;align-items:center;gap:12px}
+.arrival-kicker{color:#e3eed2;font-size:12px;letter-spacing:.2em;font-weight:600}
+#arrival-tier{border-left:1px solid #e3eed27a;padding-left:14px;letter-spacing:.1em}
+.arrival h2{width:min(84vw,940px);text-wrap:balance;margin:12px 0 5px;font-size:clamp(26px,3.3vw,54px);line-height:1.23;letter-spacing:.03em}
+#arrival-en{font:italic clamp(18px,1.8vw,28px) Georgia,serif;color:#ece5c8;margin-bottom:clamp(16px,6vh,70px)}
+.arrival-row{justify-content:space-between;flex-wrap:wrap;font-variant-numeric:tabular-nums;font-size:15px}
+#arrival-percent{font-size:22px;font-weight:500}
+#arrival-meter{display:block;appearance:none;border:none;border-radius:5px;overflow:hidden;height:5px;width:100%;margin:12px 0;background:#ffffff38;accent-color:#d7ebad}
+#arrival-meter::-webkit-progress-bar{background:transparent}
+#arrival-meter::-webkit-progress-value{background:#d7ebad;border-radius:5px}
+#arrival-meter::-moz-progress-bar{background:#d7ebad}
+.arrival-detail{font-size:13px;color:#d1e0d5;gap:5px}
+.arrival-actions{margin-top:clamp(12px,4vh,36px);flex-wrap:wrap}
+#render-loading button{font-size:14px;background:#19352faa;border-color:#e5eed777;padding:10px 20px}
+#render-loading button:hover{background:#32574d}
+#render-loading #render-fallback{background:#deedc6;color:#1c3a32;border-color:#deedc6}
+#render-loading #render-fallback:hover{background:#eff8df}
+@media(max-height:470px){#render-loading .arrival{margin:16px 6vw}.arrival h2{font-size:24px}#arrival-en{margin-bottom:12px}}

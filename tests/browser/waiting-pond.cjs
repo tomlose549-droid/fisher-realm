@@ -5,9 +5,12 @@ const root=path.resolve(__dirname,'../..'),out=path.join(root,'.qa/pond');
 fs.mkdirSync(out,{recursive:true});
 const mobile=require('../../package.json').name==='realm-owner-mobile';
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.wav':'audio/wav','.mp3':'audio/mpeg','.wasm':'application/wasm'};
-const server=http.createServer((req,res)=>{
+let holdScenery,holdLake;
+const server=http.createServer(async(req,res)=>{
  const name=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html',file=path.resolve(root,name);
  if(path.relative(root,file).startsWith('..')||!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return res.writeHead(404).end();
+ if(name.startsWith('waiting/pond-')&&name.endsWith('.webp')&&holdScenery)await holdScenery;
+ if(name==='pond-scene.js'&&holdLake)await holdLake;
  res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'}).end(fs.readFileSync(file));
 });
 (async()=>{
@@ -41,7 +44,7 @@ const server=http.createServer((req,res)=>{
    }
   },mobile);
   const ready=()=>p.waitForFunction(()=>window.worldMap?.getState().ready&&document.querySelector('#loading').hidden);
-  const waitPond=()=>p.locator('.pond-active iframe[data-state=idle]').waitFor();
+  const waitPond=()=>p.locator('#waiting-pond.playing[data-state=idle]').waitFor();
   const hold=()=>p.locator('iframe.waiting-pond').evaluate(el=>{el.contentWindow.hold=true});
   const resume=()=>p.locator('iframe.waiting-pond').evaluate(el=>{el.contentWindow.hold=false});
   const state=s=>p.locator('iframe[data-state="'+s+'"]').waitFor();
@@ -56,8 +59,11 @@ const server=http.createServer((req,res)=>{
    await (mobile?p.touchscreen.tap(...xy):p.mouse.click(...xy));
    await state('scoop');
   };
-  let release=await block('**/world-map.js*');
+  let release=await block('**/package.json*');
   await p.goto(url,{waitUntil:'commit'});await waitPond();
+  assert.ok(await p.locator('#bootstrap-style').count());
+  await pond.locator('#land').evaluate(img=>img.decode());
+  await snap('startup');
   assert.equal(requests.filter(x=>x.includes('/waiting/')&&x.includes('.webp')).length,1);
   await guide();await state('book');await p.waitForTimeout(420);await snap('guide');
   release();await p.locator('#loading.pond-ready').waitFor();
@@ -71,11 +77,15 @@ const server=http.createServer((req,res)=>{
   release=await block('**/rendering/bynoe/classic.js*');
   await pressPoint();await pressPoint();
   await p.waitForFunction(()=>window.lakeside&&worldMap.getState().busy&&!document.querySelector('#arrival-back').hidden);
+  await p.waitForFunction(()=>document.querySelector('#render-progress').textContent==='正在构建场景');
   await waitPond();await snap('pond');
+  assert.equal(requests.filter(x=>x.includes('/waiting/pond.html')).length,1);
   await clickFish(true);release();
   await p.locator('#render-loading.pond-ready').waitFor();
   assert.equal(await arrive.locator('#arrival-percent').textContent(),'100%');
-  await state('scoop');await resume();await state('catch');
+  await state('scoop');
+  assert.equal(await pond.locator('#pool').evaluate(()=>scoop.t),0);
+  await resume();await state('catch');
   await pond.locator('#prizeImage').evaluate(el=>el.decode());
   await p.waitForTimeout(550);await snap('catch');
   const ids=await saved();
@@ -83,7 +93,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await p.evaluate(()=>worldMap.getState().busy),true);
   await press(pond.locator('#catch'));
   await p.waitForFunction(()=>lakeside.getState().screen==='lake'&&!worldMap.getState().busy);
-  assert.equal(await p.locator('iframe.waiting-pond').count(),0);
+  assert.equal(await p.locator('iframe.waiting-pond.playing').count(),0);
   assert.equal(await p.evaluate(()=>lakeside.getState().storage.coins),0);
   console.log('Scoop through 100%, catch acknowledgement, save and map activation passed');
   const allowQuality=await block('**/rendering/bynoe/scene.js*');
@@ -95,7 +105,7 @@ const server=http.createServer((req,res)=>{
   assert.ok(await pond.locator('#book').isVisible());
   await close();await p.evaluate(()=>window.qualitySwitch);
   assert.equal(await p.evaluate(()=>lakeside.getState().quality),'medium');
-  assert.equal(await p.locator('iframe.waiting-pond').count(),0);
+  assert.equal(await p.locator('iframe.waiting-pond.playing').count(),0);
   console.log('Guide holds quality switch until closed');
   for(const mode of ['book','catch','miss','idle','missing']){
    const unblock=await block('**/world-map.js*');
@@ -111,10 +121,42 @@ const server=http.createServer((req,res)=>{
    if(mode==='book')await close();
    if(mode==='catch')await press(pond.locator('#catch'));
    if(mode==='miss')await resume();
-   await ready();assert.equal(await p.locator('iframe.waiting-pond').count(),0);
+   await ready();assert.equal(await p.locator('iframe.waiting-pond.playing').count(),0);
    assert.deepEqual(await saved(),ids);
    console.log(mode,'passed');
   }
+  let scenery;
+  holdScenery=new Promise(resolve=>scenery=resolve);
+  const manifest=await block('**/package.json*');
+  await p.reload({waitUntil:'commit'});await waitPond();
+  assert.equal(await pond.locator('#land').evaluate(img=>img.complete),false);
+  await clickFish(true);manifest();
+  await p.locator('#loading.pond-ready').waitFor();
+  assert.equal(await pond.locator('#pool').evaluate(()=>scoop.t),0);
+  assert.equal(await pond.locator('#land').evaluate(img=>img.naturalWidth),0);
+  scenery();await resume();await state('catch');
+  await press(pond.locator('#catch'));await ready();
+  assert.deepEqual(await saved(),ids);
+  console.log('First input before manifest and background survives startup');
+  const engine=await block('**/main.js*');
+  let scene;
+  holdLake=new Promise(resolve=>scene=resolve);
+  const marker=p.locator('#world-lake-point');
+  await press(marker);await press(marker);
+  await waitPond();await guide();await state('book');
+  engine();
+  await p.locator('#render-loading.pond-ready').waitFor();
+  await state('book');await close();
+  await p.waitForFunction(()=>document.querySelector('#render-progress').textContent==='正在构建场景');
+  await waitPond();
+  assert.equal(await p.locator('#arrival-percent').textContent(),'20%');
+  await snap('lake');
+  await clickFish(false);scene();
+  await p.locator('#render-loading.pond-ready').waitFor();
+  await state('scoop');await resume();
+  await p.waitForFunction(()=>lakeside.getState().screen==='lake'&&!worldMap.getState().busy);
+  assert.equal(await p.locator('iframe.waiting-pond.playing').count(),0);
+  console.log('Lake Okeechobee engine, 20% scene and empty net passed');
   assert.deepEqual(errors,[]);
  }finally{server.close();server.closeAllConnections();await browser?.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

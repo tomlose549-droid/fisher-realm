@@ -1,41 +1,35 @@
 import {assetUrl} from '../release-assets.js';
 
-// A short cached load should never wait for the pond, its script or its images.
-const sessions=new WeakMap();
+// index.html starts the first session before the manifest. Keep the same browsing
+// context across all later loads: moving an iframe between parents reloads it.
 export function openPond(root){
-  if(sessions.has(root)||root.hidden)return;
-  const session={};
-  sessions.set(root,session);
-  session.timer=setTimeout(()=>{
-    if(root.hidden)return;
-    const frame=document.createElement('iframe');
-    session.frame=frame;
+  if(root.hidden)return;
+  let frame=document.getElementById('waiting-pond');
+  if(!frame){
+    // Compatibility with a cached HTML entry.
+    frame=document.createElement('iframe');
+    frame.id='waiting-pond';
     frame.className='waiting-pond';
     frame.title='等待小游戏 · 池塘捞鱼';
-    frame.pondReady=finish=>{
-      if(sessions.get(root)!==session||session.ending)return;
-      session.finish=finish;
-      root.classList.add('pond-active');
-    };
     frame.src=assetUrl('waiting/pond.html');
-    root.append(frame);
-  },200);
+    document.body.append(frame);
+  }
+  if(frame.pondRoot===root)return;
+  frame.pondRoot=root;
+  frame.pond?.resume();
 }
 
 export function finishPond(root){
-  const session=sessions.get(root);
-  if(!session)return;
-  clearTimeout(session.timer);
-  if(!session.finish)return;
+  const frame=document.getElementById('waiting-pond');
+  if(frame?.pondRoot!==root||!frame.pond)return;
   root.classList.add('pond-ready');
-  return session.ending??=session.finish();
+  return frame.pond.finish();
 }
 
 export function removePond(root){
-  const session=sessions.get(root);
-  if(!session)return;
-  sessions.delete(root);
-  clearTimeout(session.timer);
-  session.frame?.remove();
+  const frame=document.getElementById('waiting-pond');
+  if(frame?.pondRoot!==root)return;
+  frame.pond?.pause();
+  frame.pondRoot=null;
   root.classList.remove('pond-active','pond-ready');
 }

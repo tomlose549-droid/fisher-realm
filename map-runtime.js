@@ -43,6 +43,8 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
   try{
    const work=(async()=>{
     onProgress('scene',0,0);
+    // Present the pond and accept input before synchronous scene construction.
+    await nextPaint();
     const previousChildren=new Set(scene.children);
     if(job.signal.aborted)throw job.signal.reason??new DOMException('Cancelled','AbortError');
     if(hasRealistic&&next!=='low'){

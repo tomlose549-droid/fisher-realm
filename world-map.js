@@ -1,4 +1,4 @@
-import {finishPond,removePond} from './rendering/waiting-pond.js';
+import {openPond,finishPond,removePond} from './rendering/waiting-pond.js';
 import {restoreQuests} from './quest-rules.js';
 import {mapUnlocked} from './shop-progression.js';
 import {createSaveSlots} from './save-slots.js';
@@ -97,6 +97,10 @@ async function loadForEntry(id){
   if(game)return game;
   // Show the same arrival panel while main.js and its imports are in flight.
   // Only runtime.enter may open the workbench or attempt a transaction.
+  const arrival=document.getElementById('render-loading');
+  arrival.hidden=false;
+  document.getElementById('render-fallback').hidden=true;
+  openPond(arrival);
   let finished=false,view,cancel;
   const cancelled=new Promise((_,reject)=>{
     cancel=()=>reject(Object.assign(new Error('已返回世界地图，未收取入场费。'),{entryDenied:true}));
@@ -109,15 +113,18 @@ async function loadForEntry(id){
     ui.showLoading(id,settings.createRenderSettings().value.quality,cancel,true);
   }).catch(()=>{});
   try{
-    const loaded=await Promise.race([loadGame(),cancelled]);
-    finished=true;
-    await view?.finishLoading();
-    return loaded;
-  }
-  finally{
+    return await Promise.race([loadGame(),cancelled]);
+  }finally{
     finished=true;
     window.removeEventListener('keydown',escape,true);
-    view?.closeLoading(true);
+    if(view){
+      await view.finishLoading();
+      view.closeLoading(true);
+    }else{
+      await finishPond(arrival);
+      removePond(arrival);
+      arrival.hidden=true;
+    }
   }
 }
 async function run(action){
@@ -154,6 +161,18 @@ startBackgroundMusic();
 await cloudAccount.init();
 if(cloudAccount.status().profile&&cloudAccount.status().canPlay)await accountPanel.receiveRewards();
 const splash=document.querySelector('#loading');
+// Keep the pond interactive until the world image is available or its retry UI can be shown.
+if(!image.complete)await new Promise(resolve=>{
+  const timeout=setTimeout(settled,20000);
+  function settled(){
+    clearTimeout(timeout);
+    image.removeEventListener('load',settled);
+    image.removeEventListener('error',settled);
+    resolve();
+  }
+  image.addEventListener('load',settled);
+  image.addEventListener('error',settled);
+});
 await finishPond(splash);
 removePond(splash);
 splash.hidden=true;showWorld();

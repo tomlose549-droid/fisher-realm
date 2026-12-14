@@ -8,6 +8,13 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23224942'/%3E%3Cpath d='M12 38q10-10 20 0t20 0M12 48q10-10 20 0t20 0' fill='none' stroke='%23c4d9bd' stroke-width='4'/%3E%3Ccircle cx='32' cy='20' r='7' fill='%23edce8e'/%3E%3C/svg%3E">
   <style id="bootstrap-style">
     #world-map{display:none}body{margin:0;background:#183d35;color:#e8eddf;font-family:system-ui,"Microsoft YaHei",sans-serif}#game>:not(#loading):not(#error){display:none!important}#loading,#error{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:24px;box-sizing:border-box}#loading[hidden],#error[hidden]{display:none}#error button{padding:10px 20px;cursor:pointer}
+
+#waiting-pond{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:999;visibility:hidden}
+#waiting-pond.playing{visibility:visible}
+#loading.pond-active{z-index:1000;background:transparent;pointer-events:none}
+#loading.pond-active>:not(#loading-text){display:none}
+#loading.pond-active #loading-text{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));margin:0;padding:10px 14px;background:#092b28dc;color:#fffbe7;border:1px solid #f0e8c448;border-radius:14px;font-size:13px;letter-spacing:1px;max-width:calc(100% - 130px)}
+body:has(#waiting-pond:is([data-state="book"],[data-state="catch"])) .pond-active :is(.arrival,#loading-text){display:none}
   </style>
 </head>
 <body>
@@ -68,7 +75,23 @@
 <section id="render-loading" class="render-loading" role="status" hidden><div><p id="render-progress">正在准备湖岸…</p><button id="render-fallback" type="button">使用低档当前场景</button></div></section>
   <section id="world-map" aria-labelledby="world-title"><header class="world-header"><div><p>REALM OWNER · WORLD</p><h1 id="world-title">世界地图</h1></div><div class="world-tools"><span id="world-coins" aria-label="金币余额"></span><span id="world-version"></span><button id="world-account" type="button">好友 / 账号</button><button id="world-warehouse" type="button">仓库</button></div></header><div id="world-viewport" aria-label="可拖动和缩放的世界地图"><div id="world-surface"><img id="world-image" alt="世界地图" draggable="false"></div></div><aside id="world-preview" aria-labelledby="world-location-name" hidden><button id="world-preview-close" type="button" aria-label="关闭钓点预览">×</button><p id="world-region"></p><p id="world-entry-fee"></p><h2 id="world-location-name"></h2><img id="world-preview-image" alt="当前3D钓鱼场景预览"><p id="world-preview-fallback" hidden>预览暂未加载，仍可点击白点进入。</p><p>再次点击白色光点进入钓点</p></aside><div class="world-zoom" aria-label="地图缩放"><button id="world-zoom-in" type="button" aria-label="放大地图">＋</button><button id="world-zoom-out" type="button" aria-label="缩小地图">−</button><button id="world-reset" type="button">复位</button></div><footer class="world-footer"><p id="world-status" role="status"></p><span>拖动地图 · 滚轮或双指缩放</span><button id="world-reload" type="button" hidden>重新加载</button></footer></section>
   <script>
-    window.showGameError = (message) => { document.getElementById('loading').hidden = true; document.getElementById('error').hidden = false; document.getElementById('error-text').textContent = message; };
+    // Begin before release-loader, the manifest and the main stylesheet.
+    const pondFrame=document.createElement('iframe');
+    if(location.protocol!=='file:'){
+      pondFrame.id='waiting-pond';
+      pondFrame.className='waiting-pond';
+      pondFrame.title='等待小游戏 · 池塘捞鱼';
+      pondFrame.pondRoot=document.getElementById('loading');
+      pondFrame.src='./waiting/pond.html?v=0.95.2';
+      document.body.append(pondFrame);
+    }
+    window.showGameError = async (message) => {
+      if(pondFrame.pondRoot){
+        await pondFrame.pond?.finish();
+        pondFrame.pond?.pause();
+        pondFrame.pondRoot=null;
+      }
+      document.getElementById('loading').hidden = true; document.getElementById('error').hidden = false; document.getElementById('error-text').textContent = message; };
     if (location.protocol === 'file:') showGameError('请关闭此页，双击文件夹中的「启动游戏.cmd」。游戏需要通过本地服务器打开。');
     else { const loader=document.createElement('script'); loader.src='./release-loader.js?boot='+Date.now(); loader.onerror=()=>showGameError('加载启动程序失败，请检查网络后重新加载。'); document.head.append(loader); }
   </script>

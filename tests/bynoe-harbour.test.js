@@ -42,8 +42,30 @@ test('Bynoe classic scene restores its parent without releasing unrelated object
  const sky=parent.background=new Color('blue'),fog=parent.fog=new Fog('white',1,20);
  const mod=await getMapDefinition(id).load(),scene=mod.createMap(parent);
  assert.equal(parent.children.length,2);
- assert.equal(scene.getDiagnostics().decorationColliders,0);
+ const info=scene.getDiagnostics();
+ assert.equal(info.decorationColliders,0);
+ assert.equal(info.chairs.length,1);
+ for(const [x,,z] of [info.chairs[0].position,info.tackleBox])assert.ok(!context.isWater(x,z));
+ const root=parent.getObjectByName('map-bynoe-harbour');
+ let triangles=0,batches=0;
+ root.traverse(o=>{
+  if(!o.isMesh)return;
+  const g=o.geometry;
+  assert.ok(g.attributes.position.array.every(Number.isFinite),o.name);
+  triangles+=(g.index?.count??g.attributes.position.count)*(o.count??1)/3;
+  if(o.isInstancedMesh){
+   batches++;
+   assert.ok(o.instanceMatrix.array.every(Number.isFinite),o.name);
+  }
+ });
+ assert.ok(batches>0&&batches<=12);
+ assert.ok(triangles<140000,`classic geometry budget exceeded: ${triangles}`);
+ const water=root.getObjectByName('bynoe-tide');
+ scene.update(3.5);
+ assert.equal(water.material.uniforms.time.value,3.5);
+ assert.ok(water.material.uniforms.reflection.value.image.width<=512);
  scene.dispose();scene.dispose();
+ assert.equal(scene.getDiagnostics().disposed,true);
  assert.equal(parent.background,sky);assert.equal(parent.fog,fog);assert.deepEqual(parent.children,[sibling]);
 });
 test('Bynoe uses existing compressed local models and all four PBR channels',async()=>{

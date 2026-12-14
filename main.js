@@ -1,7 +1,7 @@
 import {ROOM_ID} from './maps/snack-room.js';
 import {ownsToken,bindTokenHold} from './token-hold.js';
 import {isSnack} from './snack-items.js';
-import {showLoading,closeLoading,renderProgress} from './rendering/loading-view.js';
+import {showLoading,finishLoading,closeLoading,renderProgress} from './rendering/loading-view.js';
 import {WEATHER_ICONS} from './weather-rules.js';
 import {createWeatherPanel} from './weather-panel.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
@@ -161,6 +161,7 @@ async function prepareMapView(id){
     initialPreparation=new AbortController();
     loadingView(true,id,back);
     const result=await createMapRuntime({scene,camera,renderer,id,quality,onProgress:renderProgress,signal:initialPreparation.signal,hooks:renderHooks});
+    if(!cancelled)await finishLoading();
     if(cancelled){result.dispose();throw new DOMException('Cancelled','AbortError');}
     return result;
   }
@@ -186,7 +187,7 @@ async function changeQuality(tier){if(!['low','medium','high'].includes(tier))th
  if(initialPreparation){if(tier==='low')initialPreparation.abort();return;}
  if(!map){adaptiveScale=1;applyResolution();return;}
  const token=++renderOperation;renderBusy=true;loadingView(true,map.context.id);keys.clear();stopDragging();fishing.release();if(!gameTime.paused){gameTime.pause();fishing.update(gameTime.now());fishing.pauseAudio();map?.setPaused(true);}
- try{await map.setQuality(tier);}catch(error){if(token!==renderOperation)return;if(tier!=='low'){renderSettings.set({quality:'low'});fine=false;syncRenderControls();loadingView(true,map.context.id);await map.setQuality('low');toast('写实场景暂不可用，已切回当前场景');}else{toast('画面准备失败，请返回地图重试');throw error;}}
+ try{await map.setQuality(tier);if(token===renderOperation)await finishLoading();}catch(error){if(token!==renderOperation)return;if(tier!=='low'){renderSettings.set({quality:'low'});fine=false;syncRenderControls();loadingView(true,map.context.id);await map.setQuality('low');if(token===renderOperation)await finishLoading();toast('写实场景暂不可用，已切回当前场景');}else{toast('画面准备失败，请返回地图重试');throw error;}}
  finally{if(token===renderOperation){renderBusy=false;loadingView(false);autoQuality.reset();adaptiveScale=1;applyResolution();renderSettledAt=performance.now();renderMetrics.resetWindow();sceneDirty=true;clock.reset();nextFrame=performance.now();if(cloudAccount.status().canPlay&&!inWorld&&!document.querySelector('dialog[open]')){gameTime.resume();fishing.resumeAudio();map?.setPaused(false);}canvas.focus({preventScroll:true});}}
 }
 document.querySelector('#quality').addEventListener('click',()=>{const tiers=['low','medium','high'];void changeQuality(tiers[(tiers.indexOf(renderSettings.value.quality)+1)%3]).catch(console.error);});

@@ -1,0 +1,949 @@
+<!doctype html>
+<!-- 池塘背景由内置 imagegen 生成。原始提示词
+自然写实插画，俯视的夏日林间池塘，16:9 横幅游戏背景。A refined, luminous and lush hand-painted naturalistic environment illustration for a premium relaxing 2D fishing game. Looking STRAIGHT DOWN close to a beautiful jade pond, NO horizon. 83% of frame is luminous clear open blue-green water, tranquil and inviting. Central two thirds is uninterrupted softly graded medium-light turquoise water, subtly deeper and bluer towards one side, with gentle sunlight glints, delicate transparent ripples, a few soft dreamy sky reflections and restrained caustics. The viewer can see smooth pebbles through shallow water at the margins. Rich irregular framing along only the outermost edges and corners: small clusters of mossy boulders, reeds, intricate ferns, grasses, round lily pads with two pale blush waterlilies on lower left, an overhanging Japanese maple branch with glowing green leaves at upper left, dappled leafy shade in corners. Elegant asymmetry. Breezy golden morning sunlight spilling in from upper right. Exquisite painterly detail with realistic forms and depth, lively rich greens and cool teal, peaceful, magical but grounded. The empty open water in center must be bright enough for dark fish silhouettes to be added later. NO fish, no shadows of fish, no animals, no humans, no structures, no text, no UI, no graphic elements. Full bleed.
+-->
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#175952">
+<title>等待界面小游戏</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#15574f;color:#fff8db;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body,button{font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+button{padding:0;color:inherit;border:0;background:none;font-size:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid #fff5b8;outline-offset:4px}
+[hidden]{display:none!important}
+#land,#water,#pool,.layer{position:absolute;inset:0;width:100%;height:100%}
+#land{object-fit:cover;pointer-events:none}
+#pool{touch-action:none;cursor:crosshair}
+.serif,h1,h2,#guide,#hint,#mode{font-family:"Songti SC","Noto Serif CJK SC","SimSun",serif}
+#guide{position:absolute;right:max(22px,env(safe-area-inset-right));top:max(20px,env(safe-area-inset-top));width:clamp(58px,8.8vmin,86px);filter:drop-shadow(0 3px 4px #091b1aaa);transition:transform .22s}
+#guide:hover{transform:scale(1.07) rotate(-3deg)}
+#guide:active{transform:scale(.96)}
+#guide .cover{width:86%;aspect-ratio:.8;transform:rotate(8deg);margin:auto}
+#guide span{display:block;font-size:clamp(15px,2vmin,20px);font-weight:bold;letter-spacing:.23em;text-indent:.23em;text-shadow:0 1px 2px #10281f,0 0 6px #072e27,0 0 11px #06291c;margin-top:12px}
+#hint{pointer-events:none;position:absolute;bottom:max(6.5%,env(safe-area-inset-bottom));width:100%;text-align:center;font-weight:bold;letter-spacing:.15em;text-shadow:0 2px 3px #09352c,0 0 5px #15372e,0 0 16px #031f19;font-size:clamp(16px,2.4vmin,23px);transition:opacity .65s}
+#hint:before,#hint:after,.orn:before,.orn:after{content:"";height:1px;background:linear-gradient(90deg,transparent,#ffedba);width:clamp(24px,6vw,80px);display:inline-block;vertical-align:middle;margin:0 12px;box-shadow:0 1px 2px #33482655}
+#hint:after,.orn:after{transform:rotate(180deg)}
+.layer{display:grid;place-items:center;animation:appear .26s both;background:radial-gradient(ellipse,#112e29a1,#031714c7);backdrop-filter:blur(5px);perspective:1300px}
+@keyframes appear{from{opacity:0}to{opacity:1}}
+@keyframes arrive{from{transform:translateY(16px) scale(.85);opacity:0}to{transform:none;opacity:1}}
+@keyframes open{from{transform:rotateY(-60deg) scale(.94);opacity:0}to{transform:none;opacity:1}}
+.cover,#sheet{position:relative;border-radius:3% 6% 6% 3% / 2% 4% 4% 2%;background:linear-gradient(90deg,#12352c,#285248 2%,#103b34 5%,#08251f 6%,#427262 7%,transparent 9%),radial-gradient(ellipse at 65% 18%,#357367,#174b41 56%,#0b322c);box-shadow:inset 0 0 0 1px #543216,inset 0 0 0 2px #c39b59,inset 0 0 6px 3px #142a1c,0 2px #633e21,0 4px #fbe4a6,0 5px #ac7840,0 7px #ffeabd,0 9px #402310,0 10px 3px #10201866}
+.cover:before{content:"";position:absolute;inset:4% 5% 4% 11%;border:1px solid #d9ae63;border-radius:3%;box-shadow:0 0 0 2px #15342844,inset 0 0 0 2px #0b322d,inset 0 0 0 3px #dcb86888;pointer-events:none}
+.cover:after{content:"";position:absolute;top:100%;left:19%;width:12%;height:14%;background:linear-gradient(90deg,#7b251d,#e05a36 44%,#aa2a1f 90%);clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
+.goldfish{position:absolute;width:76%;height:70%;left:15%;top:15%;filter:drop-shadow(0 2px 1px #271f13a1)}
+#front{width:min(94vw,75vh,565px);height:min(84vh,107vw,640px);animation:arrive .32s both;text-align:center;box-shadow:inset 0 0 0 2px #674327,inset 0 0 0 4px #bc975c,inset 0 0 19px 6px #0f1c11,0 4px #5b4022,0 8px #ffe5ad,0 10px #a07e43,0 13px #ecc984,0 16px #402616,0 24px 38px #020e0dc9}
+#front .goldfish{width:56%;left:25%;height:39%;top:9%}
+#front:after{height:9%;width:6%}
+h1,h2,p{margin:0}
+#front h1{position:absolute;width:100%;left:3%;top:50%;font-size:min(6.5vw,5.8vh,46px);color:#fce2a2;letter-spacing:.24em;text-indent:.24em;text-shadow:0 2px #3d2d15,0 0 12px #ac90344d}
+#total{position:absolute;top:61%;width:100%;left:3%;letter-spacing:.12em;font-size:clamp(12px,2vh,17px);color:#f2dfb4}
+#mode{position:absolute;top:85%;width:100%;left:3%;font-weight:bold;font-size:clamp(13px,2vh,18px);letter-spacing:.09em;color:#fce9b6}
+.tabs{display:flex;align-items:stretch;gap:1.1%;height:10%;isolation:isolate}
+#front .tabs{position:absolute;left:14%;right:8%;top:71%}
+.tabs button{position:relative;flex:1;min-width:0;transition:.18s;filter:drop-shadow(0 3px 2px #140c09a3)}
+.tabs button:before,.tabs button:after{content:"";position:absolute;inset:0;background:#cfaa64;clip-path:polygon(0 0,100% 0,100% 100%,50% 81%,0 100%)}
+.tabs button:after{inset:1px 1px 2px;background:linear-gradient(#0005,transparent 14%,#fff4 22%,transparent 43%,#0002),var(--q)}
+.tabs button:hover,.tabs button[aria-pressed=true]{transform:translateY(-12%);filter:drop-shadow(0 0 5px #fff4cb) brightness(1.18)}
+.tabs button[aria-pressed=true]:before{background:#fffce3}
+.tabs button[aria-pressed=true]:after{inset:2px 2px 4px}
+.close{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));height:40px;width:40px;display:grid;place-items:center;border:1px solid #e6cf94bb;background:#0c302bea;border-radius:50%;z-index:4;font:28px/1 Georgia;color:#ffeabb}
+.close:hover{background:#28564e}
+#sheet{width:min(92vw,766px);height:min(82vh,680px);padding:10px;border-radius:10px 22px 22px 10px;animation:open .32s both}
+.paper{height:100%;background:linear-gradient(90deg,#af8b50,#fff1c9 1.4%,#d7bc87 3%,transparent 7%),radial-gradient(ellipse,#fffbee 20%,#f5e7c3 80%,#dfc692);box-shadow:inset 0 0 12px #70462266;border-radius:4px 15px 15px 4px;color:#374935;display:flex;flex-direction:column;padding:0 5% 0 8%}
+#sheet .tabs{height:clamp(30px,7vh,55px);flex-shrink:0}
+#sheet button:focus-visible{outline-color:#8d6129}
+#page{display:flex;flex-direction:column;min-height:0;flex:1}
+header,footer{display:flex;align-items:center;justify-content:space-between}
+header{margin-top:clamp(8px,2.5vh,28px);padding:0 0 clamp(8px,1.8vh,22px);border-bottom:3px double #ac8c54aa}
+h2{display:flex;align-items:center;gap:.42em;font-size:clamp(19px,3.6vmin,32px);letter-spacing:.07em}
+.gem{background:var(--q);width:.57em;height:.57em;border-radius:2px;transform:rotate(45deg);box-shadow:0 0 0 2px #fff2cb,0 0 0 3px #b59152;margin:0 .23em;display:inline-block}
+#latin{letter-spacing:.1em;font:italic clamp(14px,2.3vmin,21px) Georgia}
+#count{font-size:clamp(12px,2vmin,17px);white-space:nowrap}
+#species{min-height:0;flex:1;overflow:auto;display:grid;grid-template-columns:repeat(2,1fr);align-content:start;scrollbar-color:#b4a072 transparent;scrollbar-width:thin}
+figure{margin:0;text-align:center;padding:8% 5% 5%;border-bottom:1px solid #ad925d66}
+figure img{width:100%;height:clamp(80px,15vh,150px);object-fit:contain;filter:drop-shadow(0 6px 4px #5a452332)}
+figcaption{font-size:clamp(13px,2vmin,18px);margin-top:8px;font-weight:bold}
+.empty{align-self:center;color:#887758;letter-spacing:.12em;font-size:clamp(14px,2.4vmin,20px);padding:24px 0;text-align:center}
+#species:has(.empty){display:grid;grid-template-columns:100%;align-content:center}
+footer{padding:clamp(6px,1.8vh,16px) 0;border-top:1px solid #b09159;font-size:clamp(13px,2.2vmin,18px)}
+footer button{padding:5px;color:#4c5c42}
+footer button:disabled{opacity:.3;cursor:default}
+footer button:hover:enabled{color:#90551e}
+#folio{font:italic 16px Georgia}
+#catch{cursor:pointer;text-align:center;background:radial-gradient(ellipse,#071e21b3,#021716dc);backdrop-filter:blur(4px)}
+.prize{width:min(96vw,740px);animation:arrive .4s both;position:relative;text-shadow:0 2px 5px #061b1a}
+#badge{font-weight:bold;letter-spacing:.26em;text-indent:.26em;color:#ffdf9b;font-size:clamp(16px,3.1vmin,26px)}
+#prizeImage{width:87%;height:min(39vh,320px);object-fit:contain;margin:3vh 0;filter:drop-shadow(0 12px 9px #051813a3);position:relative}
+#halo{position:absolute;top:3%;height:76%;width:100%;background:radial-gradient(ellipse,var(--q),transparent 65%);opacity:.41;filter:blur(12px)}
+#fishName{display:block;font:bold clamp(26px,5.4vmin,50px) "Songti SC",SimSun,serif;letter-spacing:.12em;text-indent:.12em;color:var(--q);-webkit-text-stroke:1.6px #fff4ce;paint-order:stroke fill;text-shadow:0 3px 4px #011610,0 0 12px #061b1b}
+#grade{margin:2vh 0 5vh;letter-spacing:.1em;font-size:clamp(14px,2.5vmin,22px)}
+#grade i{margin-right:12px}
+.small{opacity:.85;letter-spacing:.18em;font-size:14px}
+#notice{position:fixed;bottom:6px;left:0;width:100%;font-size:13px;color:white;text-shadow:0 1px 4px black;text-align:center;pointer-events:none}
+@media(max-height:530px){#front{height:89vh;width:min(110vh,90vw)}#front .goldfish{height:35%}#front h1{top:46%}#front #total{top:57%}#front .tabs{top:68%;height:13%}#sheet{height:90vh;width:84vw}.close{top:5px;right:5px;width:34px;height:34px}#mode{top:84%}#prizeImage{margin:1.5vh 0}#guide{top:12px;right:12px}}
+@media(max-width:500px){#latin{display:none}#sheet{width:97vw;padding:6px}.close{top:8px;right:8px}#mode{letter-spacing:0}.tabs{gap:2px}#front .tabs{left:13%;right:7%}#front{height:min(78vh,126vw)}#front #total{top:60%}#front h1{font-size:8vw}#guide{right:14px}}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="foil" x1="0" x2=".45" y2="1"><stop stop-color="#e9b35a"/><stop offset=".42" stop-color="#fff2bc"/><stop offset=".78" stop-color="#dba654"/><stop offset="1" stop-color="#ffe4a2"/></linearGradient>
+<symbol id="seal" viewBox="0 0 200 200">
+<g fill="none" stroke="url(#foil)" stroke-width="2">
+<circle cx="100" cy="100" r="91"/><circle cx="100" cy="100" r="85" stroke-width="1" stroke-dasharray="1 4"/>
+<path d="M44 126q38 40 99 16m-75 10q31 17 59 5M85 167q13 5 26 1"/>
+<g transform="rotate(-26 100 96)" stroke-linejoin="round">
+<path d="M32 92Q68 49 111 77C145 102 151 73 176 64Q168 80 176 89Q165 99 174 118Q154 116 143 104C126 88 78 149 32 92Z" fill="url(#foil)"/>
+<path d="M65 69Q95 39 123 61L106 71M89 122Q103 138 123 111M116 76L132 69L128 83" fill="url(#foil)"/>
+<g stroke="#18483e" stroke-width="2.5"><path d="M61 72Q79 97 57 109M36 96L47 95M74 87Q92 90 98 107Q80 108 74 87ZM78 74Q109 77 133 94M145 94L170 74M145 96L170 109M149 95L168 90"/>
+<circle cx="51" cy="86" r="3" fill="#164339"/>
+<path d="M82 78q8 4 0 8m11-5q8 4 0 9m10-6q7 5 0 10m9-5q8 5 0 10m-16-7q7 5 4 9m6-4q6 4 1 8" stroke-width="1.5"/></g></g>
+<circle cx="54" cy="89" r="4"/><circle cx="70" cy="61" r="6"/><circle cx="91" cy="43" r="3"/>
+</g></symbol></defs></svg>
+<img id="land" alt="" src="pond-c8e1cbc1dc34.webp" draggable="false"><canvas id="water"></canvas>
+<canvas id="pool" aria-label="点击水中的鱼影下网"></canvas>
+<button id="guide" aria-label="打开鱼类图鉴"><div class="cover"><svg class="goldfish"><use href="#seal"/></svg></div><span>图鉴</span></button>
+<div id="hint">点击水中的鱼影下网</div>
+<section class="layer" id="book" role="dialog" aria-label="鱼类图鉴" aria-modal="true" hidden>
+<button class="close" aria-label="关闭图鉴">×</button>
+<div class="cover" id="front">
+<svg class="goldfish"><use href="#seal"/></svg>
+<h1>鱼类图鉴</h1><p id="total"></p><div class="tabs"></div><p id="mode" aria-live="polite"></p>
+</div>
+<div id="sheet" hidden><div class="paper"><div class="tabs"></div>
+<div id="page"><header><h2><i class="gem"></i><span id="ch"></span><span id="latin"></span></h2><div id="count"></div></header>
+<div id="species" class="serif"></div></div>
+<footer><button id="prev">‹ 上一页</button><button id="back">封面</button><span id="folio"></span><button id="next">下一页 ›</button></footer>
+</div></div></section>
+<button class="layer" id="catch" hidden aria-label="收下鱼，返回池塘">
+<div class="prize"><div id="halo"></div><p class="serif orn" id="badge"></p><img alt="" id="prizeImage" draggable="false"><span id="fishName"></span><p id="grade"></p><p class="small">点击任意处继续</p></div></button>
+<div id="notice"></div>
+<script>
+'use strict';
+const qualities=["grey","white","light green","green","turquoise","blue","indigo","dark purple","violet","pink","yellow","orange","red","dark red"];
+const fish=[
+ {
+  "id": "TILAPIA",
+  "name": "罗非鱼",
+  "q": 0,
+  "color": "#808080",
+  "img": "TILAPIA-17f9633a5f4c.webp"
+ },
+ {
+  "id": "BLUEGILL",
+  "name": "蓝鳃太阳鱼",
+  "q": 3,
+  "color": "#008000",
+  "img": "BLUEGILL-8fa5723f8454.webp"
+ },
+ {
+  "id": "REDEAR",
+  "name": "红耳太阳鱼",
+  "q": 2,
+  "color": "#90ee90",
+  "img": "REDEAR-91708da7a6ab.webp"
+ },
+ {
+  "id": "BLACKBERRY_BASS",
+  "name": "黑莓鲈",
+  "q": 1,
+  "color": "#ffffff",
+  "img": "BLACKBERRY_BASS-868a386678ea.webp"
+ },
+ {
+  "id": "GOLDEN_SHINER",
+  "name": "金色闪光鲦",
+  "q": 5,
+  "color": "#0000ff",
+  "img": "GOLDEN_SHINER-669565e956fe.webp"
+ },
+ {
+  "id": "NILE_TILAPIA",
+  "name": "尼罗罗非鱼",
+  "q": 1,
+  "color": "#ffffff",
+  "img": "NILE_TILAPIA-e5197f8844bf.webp"
+ },
+ {
+  "id": "COMMON_CARP",
+  "name": "普通鲤鱼",
+  "q": 1,
+  "color": "#ffffff",
+  "img": "COMMON_CARP-272dbb003ea0.webp"
+ },
+ {
+  "id": "EUROPEAN_PERCH",
+  "name": "欧洲河鲈",
+  "q": 2,
+  "color": "#90ee90",
+  "img": "EUROPEAN_PERCH-e1328c599103.webp"
+ },
+ {
+  "id": "WHITE_CATFISH",
+  "name": "白鮰",
+  "q": 3,
+  "color": "#008000",
+  "img": "WHITE_CATFISH-7a9e9bf8096c.webp"
+ },
+ {
+  "id": "CHANNEL_CATFISH",
+  "name": "斑点叉尾鮰",
+  "q": 4,
+  "color": "#40e0d0",
+  "img": "CHANNEL_CATFISH-abe51a47a426.webp"
+ },
+ {
+  "id": "LARGEMOUTH_BASS",
+  "name": "大口黑鲈",
+  "q": 5,
+  "color": "#0000ff",
+  "img": "LARGEMOUTH_BASS-240f0af55ceb.webp"
+ },
+ {
+  "id": "CHAIN_PICKEREL",
+  "name": "链纹狗鱼",
+  "q": 7,
+  "color": "#301934",
+  "img": "CHAIN_PICKEREL-6f03655b4b4b.webp"
+ },
+ {
+  "id": "LEOPARD_PLECO",
+  "name": "豹纹翼甲鲶",
+  "q": 0,
+  "color": "#808080",
+  "img": "LEOPARD_PLECO-ad63857cb71b.webp"
+ },
+ {
+  "id": "LONGNOSE_GAR",
+  "name": "长吻雀鳝",
+  "q": 8,
+  "color": "#4b0082",
+  "img": "LONGNOSE_GAR-fbfa8c058146.webp"
+ },
+ {
+  "id": "MAYAN_CICHLID",
+  "name": "玛雅慈鲷",
+  "q": 3,
+  "color": "#008000",
+  "img": "MAYAN_CICHLID-1cfaed2588c6.webp"
+ },
+ {
+  "id": "OSCAR",
+  "name": "地图鱼",
+  "q": 4,
+  "color": "#40e0d0",
+  "img": "OSCAR-1e1219c75ad1.webp"
+ },
+ {
+  "id": "FLORIDA_GAR",
+  "name": "佛罗里达雀鳝",
+  "q": 7,
+  "color": "#301934",
+  "img": "FLORIDA_GAR-af525a62d12d.webp"
+ },
+ {
+  "id": "YELLOW_BULLHEAD",
+  "name": "黄鲶",
+  "q": 3,
+  "color": "#008000",
+  "img": "YELLOW_BULLHEAD-d9cf30545acc.webp"
+ },
+ {
+  "id": "BOWFIN",
+  "name": "弓鳍鱼",
+  "q": 5,
+  "color": "#0000ff",
+  "img": "BOWFIN-7a81c45814f7.webp"
+ },
+ {
+  "id": "AMERICAN_EEL",
+  "name": "美洲鳗鲡",
+  "q": 4,
+  "color": "#40e0d0",
+  "img": "AMERICAN_EEL-b3d86877cff5.webp"
+ },
+ {
+  "id": "REDFIN_PICKEREL",
+  "name": "红鳍狗鱼",
+  "q": 6,
+  "color": "#00008b",
+  "img": "REDFIN_PICKEREL-4e6bd43c388a.webp"
+ },
+ {
+  "id": "GRASS_CARP",
+  "name": "草鱼",
+  "q": 2,
+  "color": "#90ee90",
+  "img": "GRASS_CARP-92d77fc8e8ea.webp"
+ },
+ {
+  "id": "WALKING_CATFISH",
+  "name": "行走鲶",
+  "q": 4,
+  "color": "#40e0d0",
+  "img": "WALKING_CATFISH-cfb2c7ada3c3.webp"
+ },
+ {
+  "id": "JACK_DEMPSEY",
+  "name": "杰克登普西慈鲷",
+  "q": 6,
+  "color": "#00008b",
+  "img": "JACK_DEMPSEY-5154bf1a382e.webp"
+ },
+ {
+  "id": "PEACOCK_BASS",
+  "name": "孔雀鲈",
+  "q": 6,
+  "color": "#00008b",
+  "img": "PEACOCK_BASS-ae803239f1f2.webp"
+ },
+ {
+  "id": "AFRICAN_JEWEL_CICHLID",
+  "name": "非洲宝石慈鲷",
+  "q": 5,
+  "color": "#0000ff",
+  "img": "AFRICAN_JEWEL_CICHLID-5f7e61b099bf.webp"
+ },
+ {
+  "id": "LAKE_SUCKER",
+  "name": "湖吸口鱼",
+  "q": 4,
+  "color": "#40e0d0",
+  "img": "LAKE_SUCKER-2be4baffbac7.webp"
+ },
+ {
+  "id": "AMAZON_LONG_SARDINE",
+  "name": "亚马逊长沙丁鱼",
+  "q": 1,
+  "color": "#ffffff",
+  "img": "AMAZON_LONG_SARDINE-8da0b1ca8176.webp"
+ },
+ {
+  "id": "AMAZON_SILVER_PACU",
+  "name": "亚马逊银帕库鱼",
+  "q": 2,
+  "color": "#90ee90",
+  "img": "AMAZON_SILVER_PACU-04b29f595f90.webp"
+ },
+ {
+  "id": "BANDED_LEPORINUS",
+  "name": "条纹兔脂鲤",
+  "q": 2,
+  "color": "#90ee90",
+  "img": "BANDED_LEPORINUS-d8a23fbad4ca.webp"
+ },
+ {
+  "id": "GUPPY",
+  "name": "孔雀鱼",
+  "q": 2,
+  "color": "#90ee90",
+  "img": "GUPPY-43e9c5b67fb7.webp"
+ },
+ {
+  "id": "AFRICAN_SHARPTOOTH_CATFISH",
+  "name": "非洲胡子鲶",
+  "q": 3,
+  "color": "#008000",
+  "img": "AFRICAN_SHARPTOOTH_CATFISH-97ceef4e9f9e.webp"
+ },
+ {
+  "id": "AMAZON_BRYCON",
+  "name": "亚马逊布氏脂鲤",
+  "q": 4,
+  "color": "#40e0d0",
+  "img": "AMAZON_BRYCON-e8f3b98d4a23.webp"
+ },
+ {
+  "id": "AMAZON_FRESHWATER_DRUM",
+  "name": "亚马逊淡水石首鱼",
+  "q": 4,
+  "color": "#40e0d0",
+  "img": "AMAZON_FRESHWATER_DRUM-529516e6e490.webp"
+ },
+ {
+  "id": "RED_BELLIED_PIRANHA",
+  "name": "红腹食人鱼",
+  "q": 4,
+  "color": "#40e0d0",
+  "img": "RED_BELLIED_PIRANHA-e8bd5c134389.webp"
+ },
+ {
+  "id": "SOUTH_AMERICAN_WOLFFISH",
+  "name": "南美狼鱼",
+  "q": 8,
+  "color": "#4b0082",
+  "img": "SOUTH_AMERICAN_WOLFFISH-83d721150d20.webp"
+ },
+ {
+  "id": "BLOCH_CATFISH",
+  "name": "布洛赫长须鲶",
+  "q": 5,
+  "color": "#0000ff",
+  "img": "BLOCH_CATFISH-00b0e5a85c77.webp"
+ },
+ {
+  "id": "RED_BELLIED_PACU",
+  "name": "红腹帕库鱼",
+  "q": 5,
+  "color": "#0000ff",
+  "img": "RED_BELLIED_PACU-20ca886e4106.webp"
+ },
+ {
+  "id": "BROWN_TROUT",
+  "name": "褐鳟",
+  "q": 6,
+  "color": "#00008b",
+  "img": "BROWN_TROUT-f9ebec5ce91c.webp"
+ },
+ {
+  "id": "CUTTHROAT_TROUT",
+  "name": "割喉鳟",
+  "q": 6,
+  "color": "#00008b",
+  "img": "CUTTHROAT_TROUT-bbac2e32d0bf.webp"
+ },
+ {
+  "id": "TAMBAQUI",
+  "name": "坦巴基鱼",
+  "q": 7,
+  "color": "#301934",
+  "img": "TAMBAQUI-eb0e442e8dc9.webp"
+ },
+ {
+  "id": "TIGER_SHOVELNOSE_CATFISH",
+  "name": "虎纹鸭嘴鲶",
+  "q": 8,
+  "color": "#4b0082",
+  "img": "TIGER_SHOVELNOSE_CATFISH-2f16ef3c105d.webp"
+ },
+ {
+  "id": "REDTAIL_CATFISH",
+  "name": "红尾鲶",
+  "q": 9,
+  "color": "#ffc0cb",
+  "img": "REDTAIL_CATFISH-145e3ef764b3.webp"
+ },
+ {
+  "id": "AMAZON_GILDED_CATFISH",
+  "name": "亚马逊金鲶",
+  "q": 10,
+  "color": "#ffff00",
+  "img": "AMAZON_GILDED_CATFISH-4ef20a4ee6d2.webp"
+ },
+ {
+  "id": "BLACK_AROWANA",
+  "name": "黑龙鱼",
+  "q": 9,
+  "color": "#ffc0cb",
+  "img": "BLACK_AROWANA-dc033b124290.webp"
+ },
+ {
+  "id": "SILVER_AROWANA",
+  "name": "银龙鱼",
+  "q": 10,
+  "color": "#ffff00",
+  "img": "SILVER_AROWANA-07b0f5cdf302.webp"
+ },
+ {
+  "id": "SOUTHERN_SARATOGA",
+  "name": "南方澳洲龙鱼",
+  "q": 10,
+  "color": "#ffff00",
+  "img": "SOUTHERN_SARATOGA-14b76e5a26b0.webp"
+ },
+ {
+  "id": "AUSTRALIAN_PEARL_AROWANA",
+  "name": "澳洲珍珠龙鱼",
+  "q": 11,
+  "color": "#ffa500",
+  "img": "AUSTRALIAN_PEARL_AROWANA-d7d15f6372e4.webp"
+ },
+ {
+  "id": "GOLDEN_AROWANA",
+  "name": "金龙鱼",
+  "q": 12,
+  "color": "#ff0000",
+  "img": "GOLDEN_AROWANA-332cca8aa374.webp"
+ },
+ {
+  "id": "ASIAN_AROWANA",
+  "name": "亚洲龙鱼",
+  "q": 13,
+  "color": "#8b0000",
+  "img": "ASIAN_AROWANA-fe6f45714efc.webp"
+ },
+ {
+  "id": "BLOTCHED_SNAKEHEAD",
+  "name": "斑鳢",
+  "q": 7,
+  "color": "#301934",
+  "img": "BLOTCHED_SNAKEHEAD-3cd5e0fc64e4.webp"
+ },
+ {
+  "id": "NORTHERN_SNAKEHEAD",
+  "name": "乌鳢",
+  "q": 8,
+  "color": "#4b0082",
+  "img": "NORTHERN_SNAKEHEAD-d27f2115552b.webp"
+ },
+ {
+  "id": "GIANT_SNAKEHEAD",
+  "name": "小盾鳢",
+  "q": 9,
+  "color": "#ffc0cb",
+  "img": "GIANT_SNAKEHEAD-3fa06cc358d7.webp"
+ },
+ {
+  "id": "BLUE_SNAKEHEAD",
+  "name": "蓝宝石雷龙",
+  "q": 10,
+  "color": "#ffff00",
+  "img": "BLUE_SNAKEHEAD-454d6e2c2f89.webp"
+ },
+ {
+  "id": "COBRA_SNAKEHEAD",
+  "name": "眼镜蛇雷龙",
+  "q": 10,
+  "color": "#ffff00",
+  "img": "COBRA_SNAKEHEAD-80287a29b3f9.webp"
+ },
+ {
+  "id": "RAINBOW_SNAKEHEAD",
+  "name": "七彩雷龙",
+  "q": 11,
+  "color": "#ffa500",
+  "img": "RAINBOW_SNAKEHEAD-a98e4ae9ff56.webp"
+ },
+ {
+  "id": "GOLDEN_COBRA_SNAKEHEAD",
+  "name": "黄金眼镜蛇雷龙",
+  "q": 12,
+  "color": "#ff0000",
+  "img": "GOLDEN_COBRA_SNAKEHEAD-5f08e9fbcd9a.webp"
+ },
+ {
+  "id": "BARCA_SNAKEHEAD",
+  "name": "巴卡雷龙",
+  "q": 13,
+  "color": "#8b0000",
+  "img": "BARCA_SNAKEHEAD-4fcdf158ad87.webp"
+ },
+ {
+  "id": "PINK_RIVER_DOLPHIN",
+  "name": "粉红河豚",
+  "q": 12,
+  "color": "#ff0000",
+  "img": "PINK_RIVER_DOLPHIN-5e11499cddc9.webp"
+ },
+ {
+  "id": "BLACK_BACKED_GIANT_CATFISH",
+  "name": "黑背巨鲶",
+  "q": 12,
+  "color": "#ff0000",
+  "img": "BLACK_BACKED_GIANT_CATFISH-465adb99a6bb.webp"
+ },
+ {
+  "id": "LOWLAND_ELECTRIC_EEL",
+  "name": "低地电鳗",
+  "q": 12,
+  "color": "#ff0000",
+  "img": "LOWLAND_ELECTRIC_EEL-660a0ed580b1.webp"
+ },
+ {
+  "id": "AMAZON_GIANT_CATFISH",
+  "name": "亚马逊巨鲶",
+  "q": 12,
+  "color": "#ff0000",
+  "img": "AMAZON_GIANT_CATFISH-7e9ceec08de3.webp"
+ },
+ {
+  "id": "ARAPAIMA",
+  "name": "巨骨舌鱼",
+  "q": 13,
+  "color": "#8b0000",
+  "img": "ARAPAIMA-d31c3f3aef61.webp"
+ },
+ {
+  "id": "MEXICAN_BLINDFISH",
+  "name": "墨西哥盲鱼",
+  "q": 11,
+  "color": "#ffa500",
+  "img": "MEXICAN_BLINDFISH-f29591534f1f.webp"
+ },
+ {
+  "id": "YUCATAN_BLIND_SWAMP_EEL",
+  "name": "尤卡坦盲沼鳝",
+  "q": 11,
+  "color": "#ffa500",
+  "img": "YUCATAN_BLIND_SWAMP_EEL-7678db823e69.webp"
+ },
+ {
+  "id": "MITCHELL_CAVE_SHRIMP",
+  "name": "米切尔洞穴虾",
+  "q": 9,
+  "color": "#ffc0cb",
+  "img": "MITCHELL_CAVE_SHRIMP-2034cf30c427.webp"
+ },
+ {
+  "id": "MO_CAVE_SHRIMP",
+  "name": "莫氏洞穴虾",
+  "q": 9,
+  "color": "#ffc0cb",
+  "img": "MO_CAVE_SHRIMP-fd6eccc5ce35.webp"
+ },
+ {
+  "id": "YUCATAN_MOSQUITOFISH",
+  "name": "尤卡坦食蚊鱼",
+  "q": 1,
+  "color": "#ffffff",
+  "img": "YUCATAN_MOSQUITOFISH-703597fc36d5.webp"
+ }
+];
+const $=id=>document.getElementById(id), pool=$('pool'), c=pool.getContext('2d'), land=$('land');
+const chances=[500,4500,1600,1400,500,400,300,250,200,150,90,60,35,15];
+const names=['灰色','白色','浅绿色','绿色','青绿色','蓝色','靛蓝色','深紫色','紫罗兰色','粉色','黄色','橙色','红色','深红色'];
+const groups=qualities.map((_,i)=>fish.filter(f=>f.q===i));
+const rand=(a,b)=>a+Math.random()*(b-a), tau=Math.PI*2, clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b)), ease=x=>.5-.5*Math.cos(Math.PI*clamp(x));
+function roll(r=Math.random()*10000){
+ let i=0;while(i<13 && r>=chances[i])r-=chances[i++];
+ const group=groups[i];return group[Math.floor(Math.random()*group.length)];
+}
+const saveKey='fisher.waiting.guide.v1';
+let unlocked=new Set();
+function warn(){ $('notice').textContent='浏览器未允许本地存档，图鉴进度仅本次有效'; }
+function readGuide(){
+ try{
+  const ids=JSON.parse(localStorage.getItem(saveKey)||'[]');
+  if(Array.isArray(ids))for(const id of ids)if(typeof id==='string')unlocked.add(id);
+ }catch{warn()}
+}
+readGuide();
+function showCatch(f){
+ readGuide();
+ const fresh=!unlocked.has(f.id);
+ unlocked.add(f.id);
+ try{localStorage.setItem(saveKey,JSON.stringify([...unlocked]))}catch{warn()}
+ const box=$('catch');
+ box.style.setProperty('--q',f.color);
+ $('badge').textContent=fresh?'首次发现':'捕获成功';
+ $('prizeImage').src=f.img;$('prizeImage').alt=f.name;
+ $('fishName').textContent=f.name;$('grade').innerHTML='<i class="gem"></i>'+names[f.q]+' · '+qualities[f.q];
+ box.hidden=false;box.focus({preventScroll:true});$('guide').inert=true;
+}
+function dismiss(){$('catch').hidden=true;$('guide').inert=false;syncPond()}
+$('catch').onclick=dismiss;
+let current=-1,selected=-1;
+const book=$('book'),front=$('front'),sheet=$('sheet');
+function selectTab(i){
+ selected=i;
+ document.querySelectorAll('.tabs').forEach(t=>Array.from(t.children).forEach((b,k)=>b.setAttribute('aria-pressed',k===i)));
+ $('mode').textContent=i<0?'点击色签选择品质':names[i]+' · 再点一次翻开';
+}
+for(const strip of document.querySelectorAll('.tabs')){
+ groups.forEach((g,i)=>{
+  const b=document.createElement('button');b.style.setProperty('--q',g[0].color);
+  b.title=(i+1)+'  '+names[i]+' · '+qualities[i];b.setAttribute('aria-label',b.title);
+  b.onclick=()=>current<0&&selected!==i?selectTab(i):page(i);
+  strip.append(b);
+ });
+}
+function cover(){
+ readGuide();
+ current=-1;selectTab(-1);front.hidden=false;sheet.hidden=true;
+ $('total').textContent='已收集  '+fish.filter(f=>unlocked.has(f.id)).length+' / '+fish.length+'  种';
+}
+function page(i){
+ if(i<0||i>=groups.length)return;
+ const direction=i<current?-1:1;
+ current=i;selectTab(i);front.hidden=true;sheet.hidden=false;
+ const g=groups[i],list=g.filter(f=>unlocked.has(f.id));
+ sheet.style.setProperty('--q',g[0].color);$('ch').textContent=names[i];$('latin').textContent=qualities[i];
+ $('count').textContent='已解锁 '+list.length+' / '+g.length+' 种';
+ const cont=$('species');cont.replaceChildren();
+ if(!list.length)cont.innerHTML='<p class="empty">尚未发现此品质的鱼</p>';
+ for(const f of list){
+  const item=document.createElement('figure'),pic=new Image(),label=document.createElement('figcaption');
+  pic.src=f.img;pic.alt=f.name;pic.draggable=false;label.textContent=f.name;item.append(pic,label);cont.append(item);
+ }
+ cont.scrollTop=0;
+ $('folio').textContent=(i+1)+' / 14';$('prev').disabled=i===0;$('next').disabled=i===13;
+ $('page').animate([{transform:'perspective(800px) rotateY('+direction*19+'deg)',opacity:.25},{transform:'none',opacity:1}],{duration:300,easing:'ease-out'});
+}
+$('prev').onclick=()=>page(current-1);$('next').onclick=()=>page(current+1);$('back').onclick=cover;
+$('guide').onclick=()=>{if(finishing||scoop||!$('catch').hidden)return;cover();book.hidden=false;syncPond();$('guide').inert=true;book.querySelector('.close').focus({preventScroll:true})};
+function closeBook(){book.hidden=true;$('guide').inert=false;syncPond()}
+book.querySelector('.close').onclick=closeBook;book.onclick=e=>{if(e.target===book)closeBook()};
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){if(!book.hidden)closeBook();else if(!$('catch').hidden)dismiss()}
+ if(!book.hidden&&current>=0){
+ if(e.key==='ArrowLeft')page(current-1);if(e.key==='ArrowRight')page(current+1)}
+});
+let W,H,dpr,unit,rx,ry,cx,cy,scale,ox,oy;
+let shadows=[],rings=[],drops=[],scoop=null,seconds=0,nextSpawn=rand(7.5,12),nextBubble=1;
+function resize(){
+ const oldW=W,oldH=H,oldRx=rx,oldRy=ry,oldCx=cx,oldCy=cy;
+ W=innerWidth;H=innerHeight;dpr=Math.min(2,devicePixelRatio||1);
+ pool.width=W*dpr;pool.height=H*dpr;c.setTransform(dpr,0,0,dpr,0,0);
+ scale=Math.max(W/1672,H/941);ox=(W-scale*1672)/2;oy=(H-scale*941)/2;
+ cx=W*.505;cy=H*.495;rx=Math.min(W*.39,scale*535);ry=Math.min(H*.345,scale*295);
+ unit=clamp(Math.min(W,H)/780,.64,1.32);
+ if(oldW){
+  for(const s of shadows){s.x=cx+(s.x-oldCx)*rx/oldRx;s.y=cy+(s.y-oldCy)*ry/oldRy}
+  if(scoop){scoop.x=scoop.target?.x??scoop.x*W/oldW;scoop.y=scoop.target?.y??scoop.y*H/oldH}
+  rings=[];drops=[];
+ }
+ resizeWater();
+}
+// Restrict refraction to open water. Static illustration remains visible on devices without WebGL.
+const water=$('water');let gl,program;
+function initWater(){
+ try{
+ gl=water.getContext('webgl',{alpha:false,antialias:false});
+ if(!gl)return;
+ const shader=(type,src)=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh};
+ program=gl.createProgram();
+ gl.attachShader(program,shader(gl.VERTEX_SHADER,`attribute vec2 p; varying vec2 uv;
+ uniform vec2 span;void main(){gl_Position=vec4(p,0.,1.);uv=.5+p*vec2(.5,-.5)*span;}`));
+ gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`precision highp float;
+ varying vec2 uv;uniform sampler2D img;uniform float time;uniform vec3 pulse;
+ void main(){
+ vec2 p=uv*vec2(1.777,1.); float t=time;
+ float mask=1.-smoothstep(.73,1.,length((uv-vec2(.507,.491))/vec2(.43,.45)));
+ float a=sin(46.*p.y+3.*sin(p.x*18.+t*.45)+t*1.17);
+ float b=sin(113.*p.y-13.*p.x+2.6*sin(24.*p.x-t*.68)-t*1.43);
+ vec2 d=vec2(sin(45.*p.x+a+t*.66)*.00065+a*.00049,.00125*a+.0011*b)*mask;
+ vec2 r=p-pulse.xy; float dist=length(r);
+ float wave=sin(325.*dist-22.*pulse.z)*exp(-abs(dist-.088*pulse.z)*72.)*max(0.,1.-pulse.z*.62);
+ d+=wave*r/(dist+.001)*vec2(.0016,.0029);
+ vec3 col=texture2D(img,uv+d).rgb;
+ float spark=pow(max(0.,.5*(a+b)),12.)*.058*mask;
+ gl_FragColor=vec4(col+spark+.04*wave,1.);}`));
+ gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('water');
+ gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+ const p=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ for(let k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,land);
+ for(const name of ['time','span','pulse'])program[name]=gl.getUniformLocation(program,name);
+ water.addEventListener('webglcontextlost',()=>{water.hidden=true;gl=null});
+ }catch{water.hidden=true;gl=null}
+}
+let pulse=[0,0,-5],lastWater=-10;
+function resizeWater(){
+ if(!gl)return;
+ water.width=W;water.height=H;gl.viewport(0,0,W,H);gl.uniform2f(program.span,W/(1672*scale),H/(941*scale));lastWater=-10;
+}
+function surface(){
+ if(!gl||seconds-lastWater<.031)return;
+ lastWater=seconds;gl.uniform1f(program.time,seconds%3000);
+ gl.uniform3f(program.pulse,pulse[0],pulse[1],seconds-pulse[2]);gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function point(){
+ const a=rand(0,tau),r=Math.sqrt(Math.random())*.97;return {x:cx+rx*r*Math.cos(a),y:cy+ry*r*Math.sin(a)};
+}
+function spawn(){
+ if(shadows.length>=3)return;
+ let p;for(let i=0;i<80;i++){p=point();if(shadows.every(s=>Math.hypot(p.x-s.x,p.y-s.y)>unit*154))break}
+ shadows.push({...p,a:rand(0,tau),goal:point(),speed:rand(16,32),size:rand(.86,1.19),phase:rand(0,6),turn:rand(3,7),rest:0,age:seconds===0?2:0});
+}
+function move(s,dt){
+ s.age+=dt;
+ if(s===scoop?.target)return;
+ s.turn-=dt;s.rest-=dt;
+ if(s.turn<=0||Math.hypot(s.goal.x-s.x,s.goal.y-s.y)<22*unit){
+ s.goal=point();s.turn=rand(4,10);s.rest=rand(.2,1.35);s.speed=rand(16,34)}
+ let vx=(s.goal.x-s.x)/rx,vy=(s.goal.y-s.y)/ry;
+ const u=(s.x-cx)/rx,v=(s.y-cy)/ry,edge=Math.hypot(u,v);
+ if(edge>.85){vx-=u*(edge-.85)*15;vy-=v*(edge-.85)*15}
+ for(const o of shadows){if(o===s)continue;const x=s.x-o.x,y=s.y-o.y,d=Math.hypot(x,y)||1;if(d<unit*160){vx+=x/d*(160-d/unit)*.027;vy+=y/d*(160-d/unit)*.027}}
+ const delta=Math.atan2(vy,vx)-s.a+.11*Math.sin(seconds*1.8+s.phase);
+ const turn=Math.atan2(Math.sin(delta),Math.cos(delta));s.a+=clamp(turn,-1.27*dt,1.27*dt);
+ const step=dt*unit*s.speed*(s.rest>0?.08:1)*(.75+.25*Math.cos(turn))*(.94+.2*Math.sin(s.phase*2));
+ s.phase+=dt*(s.rest>0?2.4:5.2);
+ s.x+=step*Math.cos(s.a);s.y+=step*Math.sin(s.a);
+ const e=Math.hypot((s.x-cx)/rx,(s.y-cy)/ry);
+ if(e>1){s.x=cx+(s.x-cx)/e;s.y=cy+(s.y-cy)/e}
+}
+const shade=document.createElement('canvas');shade.width=340;shade.height=176;const sc=shade.getContext('2d');
+function shadow(s){
+ const phase=s.phase, bend=Math.sin(phase)*6,tail=Math.sin(phase-.7)*14;
+ sc.setTransform(2,0,0,2,170,88);sc.clearRect(-85,-44,170,88);sc.fillStyle='#042429';
+ sc.beginPath();sc.moveTo(53,0);
+ sc.bezierCurveTo(50,-11,28,-17,15,-15);sc.bezierCurveTo(-9,-14,-29,bend-4,-42,bend-3);
+ sc.bezierCurveTo(-50,bend-4,-56,tail-11,-69,tail-12);sc.quadraticCurveTo(-58,tail,-69,tail+12);
+ sc.bezierCurveTo(-54,tail+11,-51,bend+4,-42,bend+3);sc.bezierCurveTo(-12,bend+6,-12,14,15,15);sc.bezierCurveTo(29,16,50,12,53,0);sc.fill();
+ sc.globalAlpha=.82;
+ for(let side of [-1,1]){sc.save();sc.scale(1,side);sc.beginPath();sc.moveTo(23,12);sc.quadraticCurveTo(11,24+Math.sin(phase)*2,-1,22);sc.lineTo(5,12);sc.fill();sc.beginPath();sc.moveTo(-6,9);sc.lineTo(-25,15);sc.lineTo(-20,6);sc.fill();sc.restore()}
+ sc.globalAlpha=1;
+ const z=unit*s.size,depth=.5+.5*Math.sin(s.age*.98+s.size*26);
+ c.save();c.translate(s.x,s.y);c.rotate(s.a);c.scale(z,z);
+ c.globalAlpha=ease(s.age/1.05)*(.61+.19*depth)*(s===scoop?.target?1-ease((scoop.t-.38)/.38):1);
+ c.filter='blur('+Math.max(1.25,(3.5-depth*1.9)*z*dpr)+'px)';c.drawImage(shade,-85,-44,170,88);c.restore();
+}
+function hit(s,x,y){
+ const k=s.size*unit,dx=(x-s.x)/k,dy=(y-s.y)/k;
+ const u=dx*Math.cos(s.a)+dy*Math.sin(s.a),v=dy*Math.cos(s.a)-dx*Math.sin(s.a);
+ const width=clamp(25/unit,18,29);
+ return ((u-10)/51)**2+(v/width)**2<=1 || (u<-14&&u>-72&&Math.abs(v-Math.sin(s.phase-.7)*clamp((-u-14)/51)*14)<Math.max(12,width*.64));
+}
+function circle(x,y,r){c.beginPath();c.arc(x,y,r,0,tau)}
+function ring(x,y,r=35,l=1.7){rings.push({x,y,r:r*unit,life:l,birth:seconds})}
+function splash(x,y,n){
+ for(let i=0;i<n;i++){const a=rand(0,tau),v=rand(15,90)*unit;drops.push({x,y,dx:v*Math.cos(a),dy:v*Math.sin(a),life:rand(.23,.55),r:rand(1.3,3.2)*unit,birth:seconds})}
+ ring(x,y,90,1.42);pulse=[(x-ox)/(941*scale),(y-oy)/(941*scale),seconds]
+}
+const glints=Array.from({length:65},()=>({x:rand(.15,.87),y:rand(.18,.79),a:rand(0,50),freq:rand(.5,1.8),r:rand(1.2,4.7)}));
+function surfaceDetails(){
+ leaves();
+ c.save();c.fillStyle='#fffde0';c.globalCompositeOperation='lighter';
+ for(let g of glints){
+  const p=Math.sin(seconds*g.freq+g.a);
+  if(p<.8)continue;
+  const x=ox+(g.x*1672+Math.sin(seconds+g.a)*5)*scale,y=oy+g.y*941*scale,k=(p-.8)*5;
+  c.globalAlpha=k*.78;const r=g.r*k*unit;
+  c.beginPath();c.moveTo(x-r*1.7,y);c.quadraticCurveTo(x,y,x,y-r);c.quadraticCurveTo(x,y,x+r*1.7,y);c.quadraticCurveTo(x,y,x,y+r);c.quadraticCurveTo(x,y,x-r*1.7,y);c.fill();
+  circle(x,y,.82*unit);c.fill();
+ }
+ c.restore();
+ rings=rings.filter(r=>seconds-r.birth<r.life);
+ for(const r of rings){
+  const p=(seconds-r.birth)/r.life;c.save();c.translate(r.x,r.y);c.scale(1,.76);
+  for(let j=0;j<2;j++){
+   const t=p-j*.16;if(t<=0)continue;
+   const radius=r.r*(1-(1-t)**2);
+   c.globalAlpha=(1-p)*.7;c.lineWidth=unit*1.3;
+   c.strokeStyle='#0f63684d';circle(0,1,radius+1);c.stroke();
+   c.strokeStyle='#defff2a6';circle(0,0,radius);c.stroke();
+   c.strokeStyle='#fffede';c.beginPath();c.arc(0,0,radius,4.1+p,5.1+p);c.stroke();
+  }
+  c.restore();
+ }
+}
+// A leaf tumbles away from the overhanging maple, then floats with the current.
+function leaves(){
+ const t=seconds%24;
+ if(t>20)return;
+ const fly=clamp(t/3.8),drift=Math.max(0,t-3.8);
+ const x=ox+(350+217*fly+Math.sin(fly*10)*45+drift*8)*scale;
+ const y=oy+(105+252*fly+Math.sin(drift*.8)*3+drift*5)*scale;
+ c.save();c.translate(x,y);c.scale(scale,scale);
+ c.globalAlpha=.22*clamp(20-t);c.fillStyle='#15372e';
+ c.beginPath();c.ellipse(2,4+(1-fly)*70,11,5,-.28,0,tau);c.fill();
+ c.globalAlpha=.95*clamp(20-t)*clamp(t*2);
+ c.rotate(fly*10+drift*.07+.08*Math.sin(drift));c.scale(1,.67+.29*Math.cos(fly*16));
+ const blade=c.createLinearGradient(0,-7,0,7);blade.addColorStop(0,'#ffe694');blade.addColorStop(.6,'#e9b739');blade.addColorStop(1,'#98561b');
+ c.fillStyle=blade;c.beginPath();c.moveTo(-12,0);c.quadraticCurveTo(1,-13,13,-2);c.quadraticCurveTo(2,12,-12,0);c.fill();
+ c.strokeStyle='#fff3af';c.beginPath();c.moveTo(-16,0);c.quadraticCurveTo(0,2,12,-2);c.stroke();c.restore();
+}
+function spray(){
+ drops=drops.filter(d=>seconds-d.birth<d.life);
+ c.save();
+ for(let d of drops){
+  const t=seconds-d.birth,k=t/d.life,x=d.x+d.dx*t,y=d.y+d.dy*t,z=unit*48*4*k*(1-k);
+  c.globalAlpha=1-k*k;c.fillStyle='#0b656154';circle(x,y,d.r);c.fill();
+  c.fillStyle='#ebffff';c.beginPath();c.ellipse(x,y-z,d.r*.72,d.r*1.32,d.dx*.006,0,tau);c.fill();
+ }
+ c.restore();
+}
+function drawNet(){
+ const {x,y,t,side}=scoop,enter=ease(t/.26),sweep=ease((t-.2)/.38),lift=ease((t-.52)/.28);
+ const dx=side*((1-enter)*96+42-75*sweep+85*lift);
+ const yy=y+unit*((1-enter)*180+42-74*sweep-60*lift);
+ const wet=enter*(1-lift);
+ c.save();c.translate(x+dx*unit,yy);c.scale(unit,unit);c.rotate(-side*(.48+.19*sweep-.25*lift));c.globalAlpha=clamp(t/.085)*(1-ease((t-.66)/.14));
+ c.save();c.translate(3,12+lift*17);c.scale(1,.8);circle(0,0,51);c.fillStyle='#052e3147';c.fill();c.restore();
+ const wood=c.createLinearGradient(-7,0,7,0);
+ for(const [pos,col] of [[0,'#4e2812'],[.22,'#b16a32'],[.42,'#ffe1a0'],[.65,'#db9850'],[1,'#6b351b']])wood.addColorStop(pos,col);
+ const len=Math.max(W,H)*2/unit;
+ c.fillStyle=wood;c.fillRect(-7,46,14,len);
+ for(let y=90;y<len;y+=100){c.fillStyle='#5b3521aa';c.fillRect(-7,y,14,3);c.fillStyle='#fbd189';c.fillRect(-7,y+3,14,1)}
+ c.fillStyle='#314a42';c.fillRect(-9,41,18,36);
+ for(let i=0;i<10;i++){c.fillStyle=i%2?'#b99253':'#ead293';c.fillRect(-9,46+i*2.6,18,2)}
+ c.scale(1,.88-.19*lift);
+ c.save();circle(0,0,53);c.clip();c.fillStyle='rgba(222,255,240,'+(.32-.11*wet)+')';c.fill();
+ c.strokeStyle='#ffffe5c4';c.lineWidth=1.2;
+ for(let sign of [-1,1]){c.save();c.rotate(sign*.77);
+ for(let j=-70;j<=70;j+=8){c.beginPath();c.moveTo(j,-60);c.quadraticCurveTo(j*.49+sign*11,5,j,60);c.stroke()}
+ c.restore()}
+ c.restore();
+ const rim=c.createLinearGradient(-48,-42,49,49);
+ for(const [pos,col] of [[0,'#fff3b9'],[.29,'#cc974e'],[.51,'#7c4c24'],[.73,'#f7d382'],[1,'#bd8239']])rim.addColorStop(pos,col);
+ circle(0,0,54);c.strokeStyle='#513920';c.lineWidth=8;c.stroke();c.lineWidth=6;c.strokeStyle=rim;c.stroke();
+ c.setLineDash([1.4,7]);c.strokeStyle='#fff2c599';c.stroke();c.setLineDash([]);
+ c.strokeStyle='#ffedb2';c.lineWidth=1.2;circle(0,0,56);c.stroke();
+ c.globalAlpha*=wet;c.fillStyle='#25aa9b75';circle(0,0,58);c.fill();c.strokeStyle='#d0fff9';c.lineWidth=2.6;
+ for(let i of [0,1,2]){c.beginPath();c.arc(0,0,58+i*5,3.4+i*.3,5.5-i*.32);c.stroke()}
+ c.restore();
+}
+function tickScoop(dt){
+ const old=scoop.t;scoop.t+=dt;
+ for(let t of [.21,.55])if(old<t&&scoop.t>=t)splash(scoop.x+(t<.3?24:-23)*scoop.side*unit,scoop.y+(t<.3?18:-29)*unit,t<.3?18:25);
+ if(scoop.t>=.8){
+  if(scoop.target){shadows=shadows.filter(s=>s!==scoop.target);nextSpawn=rand(7.5,12);showCatch(roll())}
+  scoop=null;$('guide').disabled=false;syncPond();
+ }
+}
+function inWater(x,y){
+ const u=(x-ox)/scale/1672,v=(y-oy)/scale/941;
+ const shore=[[0,.31],[.15,.25],[.23,.185],[.41,.048],[.7,.035],[.77,.046],[.8,.1],[.88,.118],[.89,.185],[.97,.23],[.967,.37],[.939,.46],[.915,.557],[.883,.638],[.842,.69],[.77,.77],[.72,.86],[.646,.856],[.611,.96],[.58,1],[.369,1],[.25,.91],[.245,.82],[.21,.75],[.165,.64],[.08,.64],[.085,.47],[.14,.33]];
+ let inside=false;
+ for(let i=0,j=shore.length-1;i<shore.length;j=i++){
+ const [a,b]=shore[i],[d,e]=shore[j];
+ if((b>v)!==(e>v)&&u<(d-a)*(v-b)/(e-b)+a)inside=!inside}
+ return inside;
+}
+pool.onpointerdown=e=>{
+ if(finishing||e.button!==0||!e.isPrimary||scoop||!book.hidden||!$('catch').hidden)return;
+ const x=e.clientX,y=e.clientY;
+ const target=shadows.find(s=>s.age>.1&&hit(s,x,y));
+ if(!target&&!inWater(x,y))return;
+ $('hint').style.opacity=0;
+ scoop={target,x,y,t:0,side:x<W*.82?1:-1};$('guide').disabled=true;syncPond();
+};
+function tick(dt){
+ const before=seconds%24;
+ seconds+=dt;
+ if(before<3.8&&seconds%24>=3.8)ring(ox+(567+Math.sin(10)*45)*scale,oy+357*scale,31,1.8);
+ if(seconds>8)$('hint').style.opacity=0;
+ if(shadows.length<3&&(nextSpawn-=dt)<=0){spawn();nextSpawn=rand(7.5,12)}
+ if((nextBubble-=dt)<0){
+  const s=shadows.length&&Math.random()<.66?shadows[Math.floor(Math.random()*shadows.length)]:point();
+  ring(s.x+rand(-12,12),s.y+rand(-12,12),rand(14,39),rand(1.1,2));nextBubble=rand(.85,2.9);
+ }
+ shadows.forEach(s=>move(s,dt));
+ if(scoop)tickScoop(dt);
+}
+function draw(){
+ surface();c.clearRect(0,0,W,H);
+ shadows.forEach(shadow);surfaceDetails();if(scoop)drawNet();spray();
+}
+// Only a completed miss, a dismissed catch or a closed guide can release a pending departure.
+let finishing=false,done=null;
+const host=window.frameElement;
+function syncPond(){
+ const state=!book.hidden?'book':!$('catch').hidden?'catch':scoop?'scoop':'idle';
+ if(host)host.dataset.state=state;
+ if(finishing&&state==='idle')done?.();
+}
+function finish(){
+ finishing=true;
+ return new Promise(resolve=>{done=resolve;syncPond()});
+}
+let last=0;
+function loop(now){
+ if(now-last<32){requestAnimationFrame(loop);return}
+ const dt=last?clamp((now-last)/1000,0,.12):0;last=now;
+ if(book.hidden&&$('catch').hidden&&!document.hidden){tick(dt);draw()}
+ requestAnimationFrame(loop);
+}
+function start(){
+ if(!land.naturalWidth)return;
+ initWater();resize();const n=Math.random();const amount=n<.7?1:n<.99?2:3;
+ for(let i=0;i<amount;i++)spawn();
+ window.addEventListener('resize',()=>{resize();draw()});
+ document.addEventListener('visibilitychange',()=>last=0);
+ draw();syncPond();
+ host?.pondReady?.(finish);
+ requestAnimationFrame(loop);
+}
+if(land.complete)start();else land.onload=start;
+
+</script></body></html>

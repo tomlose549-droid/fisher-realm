@@ -1,3 +1,4 @@
+import {finishPond,removePond} from './rendering/waiting-pond.js';
 import {restoreQuests} from './quest-rules.js';
 import {mapUnlocked} from './shop-progression.js';
 import {createSaveSlots} from './save-slots.js';
@@ -107,7 +108,12 @@ async function loadForEntry(id){
     view=ui;
     ui.showLoading(id,settings.createRenderSettings().value.quality,cancel,true);
   }).catch(()=>{});
-  try{return await Promise.race([loadGame(),cancelled]);}
+  try{
+    const loaded=await Promise.race([loadGame(),cancelled]);
+    finished=true;
+    await view?.finishLoading();
+    return loaded;
+  }
   finally{
     finished=true;
     window.removeEventListener('keydown',escape,true);
@@ -147,7 +153,10 @@ window.worldMap={getState:()=>({screen:root.hidden?'lake':'world',selected:!!sel
 startBackgroundMusic();
 await cloudAccount.init();
 if(cloudAccount.status().profile&&cloudAccount.status().canPlay)await accountPanel.receiveRewards();
-document.querySelector('#loading').hidden=true;showWorld();
+const splash=document.querySelector('#loading');
+await finishPond(splash);
+removePond(splash);
+splash.hidden=true;showWorld();
 
 async function warmWorld(){
   if('serviceWorker' in navigator){

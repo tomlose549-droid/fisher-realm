@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.94.1",
+  "version": "0.95.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -145,7 +145,8 @@
       "rendering/bynoe/scene.js",
       "rendering/bynoe/terrain.js",
       "rendering/bynoe/vegetation.js",
-      "rendering/bynoe/water.js"
+      "rendering/bynoe/water.js",
+      "rendering/waiting-pond.js"
     ],
     "styles": [
       "style.css",

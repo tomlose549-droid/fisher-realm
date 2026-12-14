@@ -1,5 +1,7 @@
 // Classic script, freshly loaded before any game modules or import map resolution.
 (async()=>{
+  const splash=document.querySelector('#loading');
+  let pond;
   try{
     if(!HTMLScriptElement.supports?.('importmap'))throw new Error('请使用支持模块映射的最新 Chrome 或 Edge。');
     const base=new URL('./',document.baseURI);
@@ -36,6 +38,10 @@
     })));
     document.querySelector('#bootstrap-style')?.remove();
     for(const path of release.preloadImages){const link=document.createElement('link');link.rel='preload';link.as='image';link.href=assetUrl(path);link.fetchPriority='low';document.head.append(link);}
+    void import('./rendering/waiting-pond.js').then(ui=>{
+      pond=ui;
+      if(!splash.hidden)ui.openPond(splash);
+    }).catch(()=>{});
     await import('./world-map.js');
-  }catch(error){console.error(error);showGameError('加载游戏失败，请检查网络后重新加载。详情：'+error.message);}
+  }catch(error){pond?.removePond(splash);console.error(error);showGameError('加载游戏失败，请检查网络后重新加载。详情：'+error.message);}
 })();

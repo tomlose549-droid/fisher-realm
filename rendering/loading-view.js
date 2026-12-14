@@ -1,3 +1,4 @@
+import {openPond,finishPond,removePond} from './waiting-pond.js';
 import {assetUrl} from '../release-assets.js';
 import {WORLD_LOCATIONS} from '../world-map-data.js';
 import {assetPlan,preloadMap,stopPreview} from './map-loading.js';
@@ -75,10 +76,17 @@ export function showLoading(id,tier,back,boot=false){
   };
   refresh();
   root.hidden=false;
+  openPond(root);
   timer=setInterval(refresh,125);
 }
 export function renderProgress(kind,done){refresh?.(kind,done);}
+// Finish outside the renderer deadline, while gameplay and the fee transaction are still paused.
+export function finishLoading(){
+  clearInterval(timer);
+  return finishPond(root);
+}
 export function closeLoading(boot=false){
+  removePond(root);
   if(!boot)stopPreview();
   clearInterval(timer);
   refresh=null;

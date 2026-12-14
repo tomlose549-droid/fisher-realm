@@ -31,23 +31,32 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.waitForFunction(()=>window.lakeside?.getState().screen==='lake');
   const s=await state();assert.equal(s.scene,'bynoe-harbour');assert.equal(s.storage.coins,0);
   assert.equal(s.map.presentation.backend,'classic');
-  assert.ok(!files.some(f=>f.endsWith('.ktx2')||f.endsWith('.glb')||f.endsWith('.gltf')));
   await p.screenshot({path:path.join(out,'integrated-low.png')});
+  async function checkWeather(backend){
+   for(const id of ['night','dusk','rain','day']){
+    await p.locator('#settings-toggle').click();await p.locator('#realm-command').fill('weather');
+    await p.locator('#realm-command').press('Enter');
+    await p.locator('#weather-options [data-weather="'+id+'"]').click();
+    await p.waitForFunction(id=>lakeside.getState().map.weather.id===id&&!lakeside.getState().paused,id);
+    const current=await state();
+    assert.equal(current.storage.coins,0);assert.equal(current.mapSession.created,s.mapSession.created);
+    assert.equal(current.map.presentation.backend,backend);
+    if(backend==='classic'){
+     const style=await p.addStyleTag({content:'body *:not(#scene){visibility:hidden!important}#scene{visibility:visible!important}'});
+     await p.locator('#scene').screenshot({path:path.join(out,'classic-'+id+'.png')});
+     await style.evaluate(el=>el.remove());
+    }else if(id==='rain')await p.screenshot({path:path.join(out,'integrated-rain.png')});
+   }
+  }
+  await checkWeather('classic');
+  assert.ok(!files.some(f=>f.endsWith('.ktx2')||f.endsWith('.glb')||f.endsWith('.gltf')));
   await p.evaluate(()=>lakeside.setQuality('high'));
   await p.waitForTimeout(1600);
   const css=await p.addStyleTag({content:'body *:not(#scene){visibility:hidden!important}#scene{visibility:visible!important}'});
   await p.locator('#scene').screenshot({path:path.join(out,'preview.png')});await css.evaluate(el=>el.remove());
   assert.ok(files.filter(f=>f.endsWith('.ktx2')).length>0);
   assert.equal((await state()).map.decorationColliders,0);
-  for(const id of ['night','dusk','rain','day']){
-   await p.locator('#settings-toggle').click();await p.locator('#realm-command').fill('weather');
-   await p.locator('#realm-command').press('Enter');
-   await p.locator('#weather-options [data-weather="'+id+'"]').click();
-   await p.waitForFunction(id=>lakeside.getState().map.weather.id===id&&!lakeside.getState().paused,id);
-   const current=await state();
-   assert.equal(current.storage.coins,0);assert.equal(current.mapSession.created,s.mapSession.created);
-   if(id==='rain')await p.screenshot({path:path.join(out,'integrated-rain.png')});
-  }
+  await checkWeather('realistic');
   await p.locator('#warehouse-toggle').click();await p.locator('#warehouse-dialog').waitFor();
   const back=await state();assert.equal(back.mapSession.liveMaps,0);assert.equal(back.mapSession.liveFishing,0);
   assert.equal(back.storage.coins,0);

@@ -12,6 +12,7 @@ button{padding:0;color:inherit;border:0;background:none;font-size:inherit;cursor
 button:focus-visible{outline:2px solid #fff5b8;outline-offset:4px}
 [hidden]{display:none!important}
 #land,#water,#pool,.layer{position:absolute;inset:0;width:100%;height:100%}
+body{background:radial-gradient(ellipse at 47% 52%,#37c9ba,#178c87 55%,#135c56 82%,#174035)}
 #land{object-fit:cover;pointer-events:none}
 #pool{touch-action:none;cursor:crosshair}
 .serif,h1,h2,#guide,#hint,#mode{font-family:"Songti SC","Noto Serif CJK SC","SimSun",serif}
@@ -668,7 +669,7 @@ function page(i){
  $('page').animate([{transform:'perspective(800px) rotateY('+direction*19+'deg)',opacity:.25},{transform:'none',opacity:1}],{duration:300,easing:'ease-out'});
 }
 $('prev').onclick=()=>page(current-1);$('next').onclick=()=>page(current+1);$('back').onclick=cover;
-$('guide').onclick=()=>{if(finishing||scoop||!$('catch').hidden)return;cover();book.hidden=false;syncPond();$('guide').inert=true;book.querySelector('.close').focus({preventScroll:true})};
+$('guide').onclick=()=>{if(!active||finishing||scoop||!$('catch').hidden)return;cover();book.hidden=false;syncPond();$('guide').inert=true;book.querySelector('.close').focus({preventScroll:true})};
 function closeBook(){book.hidden=true;$('guide').inert=false;syncPond()}
 book.querySelector('.close').onclick=closeBook;book.onclick=e=>{if(e.target===book)closeBook()};
 document.addEventListener('keydown',e=>{
@@ -891,7 +892,7 @@ function inWater(x,y){
  return inside;
 }
 pool.onpointerdown=e=>{
- if(finishing||e.button!==0||!e.isPrimary||scoop||!book.hidden||!$('catch').hidden)return;
+ if(!active||finishing||e.button!==0||!e.isPrimary||scoop||!book.hidden||!$('catch').hidden)return;
  const x=e.clientX,y=e.clientY;
  const target=shadows.find(s=>s.age>.1&&hit(s,x,y));
  if(!target&&!inWater(x,y))return;
@@ -915,35 +916,80 @@ function draw(){
  surface();c.clearRect(0,0,W,H);
  shadows.forEach(shadow);surfaceDetails();if(scoop)drawNet();spray();
 }
-// Only a completed miss, a dismissed catch or a closed guide can release a pending departure.
-let finishing=false,done=null;
+// The parent only requests departure. A cast is protected from pointerdown,
+// including the interval before the net has drawn its very first frame.
 const host=window.frameElement;
+let active=false,finishing=false,ending=null,done=null,last=0,animation=0;
 function syncPond(){
  const state=!book.hidden?'book':!$('catch').hidden?'catch':scoop?'scoop':'idle';
  if(host)host.dataset.state=state;
  if(finishing&&state==='idle')done?.();
 }
 function finish(){
- finishing=true;
- return new Promise(resolve=>{done=resolve;syncPond()});
+ if(ending)return ending;
+ ending=new Promise(resolve=>{done=resolve});
+ // Give pending pointer events the next paint, even on a fast cached load.
+ // The timer is only a fallback for throttled frames. It never expires a scoop.
+ const requested=ending;
+ let timer;
+ function settle(){
+  if(finishing||!active||requested!==ending)return;
+  clearTimeout(timer);
+  finishing=true;
+  syncPond();
+ }
+ if(scoop||!book.hidden||!$('catch').hidden)settle();
+ else{
+  timer=setTimeout(settle,100);
+  requestAnimationFrame(()=>setTimeout(settle,0));
+ }
+ return ending;
 }
-let last=0;
 function loop(now){
- if(now-last<32){requestAnimationFrame(loop);return}
+ if(!active)return;
+ animation=requestAnimationFrame(loop);
+ if(now-last<32)return;
  const dt=last?clamp((now-last)/1000,0,.12):0;last=now;
  if(book.hidden&&$('catch').hidden&&!document.hidden){tick(dt);draw()}
- requestAnimationFrame(loop);
+}
+function pause(){
+ active=false;
+ cancelAnimationFrame(animation);
+ if(host){
+  host.classList.remove('playing');
+  host.blur();
+ }
+}
+function resume(){
+ if(active)return;
+ active=true;finishing=false;ending=null;done=null;last=0;
+ readGuide();resize();
+ if(!shadows.length){spawn();shadows[0].age=2;}
+ nextSpawn=rand(7.5,12);
+ $('hint').style.opacity=seconds>8||scoop?0:1;
+ draw();syncPond();
+ if(host){
+  host.pondRoot.classList.add('pond-active');
+  host.classList.add('playing');
+ }
+ animation=requestAnimationFrame(loop);
 }
 function start(){
- if(!land.naturalWidth)return;
- initWater();resize();const n=Math.random();const amount=n<.7?1:n<.99?2:3;
- for(let i=0;i<amount;i++)spawn();
- window.addEventListener('resize',()=>{resize();draw()});
+ const n=Math.random(),amount=n<.7?1:n<.99?2:3;
+ if(host){
+  host.pond={finish,pause,resume};
+  if(host.pondRoot&&!host.pondRoot.hidden)resume();
+ }else resume();
+ if(active)for(let i=1;i<amount;i++)spawn();
+ window.addEventListener('resize',()=>{if(active){resize();draw()}});
  document.addEventListener('visibilitychange',()=>last=0);
- draw();syncPond();
- host?.pondReady?.(finish);
- requestAnimationFrame(loop);
 }
-if(land.complete)start();else land.onload=start;
-
+// Input, the guide and fish shadows are available before the scenery downloads.
+function scenery(){
+ if(!land.naturalWidth)return;
+ initWater();
+ if(active){resizeWater();draw()}
+}
+start();
+if(land.complete)scenery();else land.onload=scenery;
 </script></body></html>

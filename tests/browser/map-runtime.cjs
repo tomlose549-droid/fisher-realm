@@ -30,7 +30,17 @@ const server=http.createServer((req,res)=>{try{const name=decodeURIComponent(new
       for(let i=0;i<3;i++){
         const map=await createMapRuntime({scene,camera,renderer,quality:'low'});map.update(1);await map.setQuality(false);
         check(camera.position.toArray().join(',')==='0,1.78,32'&&camera.rotation.x===-.065&&camera.rotation.y===0,'successful map creation did not apply spawn');
-        check(map.getDiagnostics().reflectionSize.join(',')==='1024,640','fast reflection size');
+        const info=map.getDiagnostics();
+        check(info.reflectionSize.join(',')===SUMMER_POND.quality.fast.reflection.join(','),'fast reflection size');
+        check(info.presentation.classicInstances>0&&info.presentation.classicInstances<16000,'classic instance budget');
+        let triangles=0;
+        scene.getObjectByName('map-summer-pond').traverse(o=>{
+          if(!o.isMesh)return;
+          const g=o.geometry;
+          triangles+=(g.index?.count??g.attributes.position.count)*(o.count??1)/3;
+          if(o.isInstancedMesh)check(o.instanceMatrix.array.every(Number.isFinite),'invalid pond transform');
+        });
+        check(triangles<275000,'classic triangle budget exceeded: '+triangles);
         await map.setQuality('low');camera.updateMatrixWorld();map.renderReflection({frame:1,fine:true,force:true});renderer.render(scene,camera);
         if(i===0){
           const render=renderer.render;let after=false;renderer.render=()=>{throw Error('intentional reflection failure');};
@@ -95,7 +105,7 @@ const server=http.createServer((req,res)=>{try{const name=decodeURIComponent(new
     }finally{fishing?.dispose();equipment.dispose();window.Audio=AudioBefore;Math.random=random;}
     check(localStorage.getItem('fisher-realm-inventory-v1')===inventoryBefore,'map lifecycle changed inventory');
     check(localStorage.getItem('fisher-realm-discoveries-v1')===guideBefore,'map lifecycle changed discoveries');
-    check(listMaps().map(m=>m.id).join(',')==='summer-pond,amazon-confluence,amazon-flooded-forest,sac-actun','registered production maps differ');
+    check(listMaps().map(m=>m.id).join(',')==='summer-pond,amazon-confluence,amazon-flooded-forest,bynoe-harbour,sac-actun','registered production maps differ');
     return {cycles:cycleReports,memory,customShorelineMatchesTerrainAndShader:true,failedConstructionPreservesCamera:true,constructionFailureCleaned:true,reflectionFailureRestored:true,
       injectedWaterAndPool:true,globalSavesPreserved:true,registeredMaps:listMaps()};
   });

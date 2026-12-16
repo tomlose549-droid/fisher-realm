@@ -17,7 +17,7 @@ export const DEFAULT_MAP_ID=SUMMER_POND.id;
 const definitions=Object.freeze({[ROOM_ID]:SNACK_ROOM,[DEFAULT_MAP_ID]:Object.freeze({config:SUMMER_POND,
     isWater:isSummerPondWater,encounters:SUMMER_POND_ENCOUNTERS,load:()=>import('./pond-scene.js'),loadRealistic:()=>import('./rendering/scene.js')}),
   [AMAZON_CONFLUENCE.id]:Object.freeze({config:AMAZON_CONFLUENCE,isWater:isAmazonWater,encounters:AMAZON_CONFLUENCE_ENCOUNTERS,load:()=>import('./amazon-scene.js'),loadRealistic:()=>import('./rendering/amazon/scene.js'),renderDpr:{low:1.4,medium:1,high:1.1}}),
-  [AMAZON_FLOODED_FOREST.id]:Object.freeze({config:AMAZON_FLOODED_FOREST,isWater:isFloodedForestWater,encounters:FLOODED_FOREST_ENCOUNTERS,load:()=>import('./flooded-forest-scene.js')}),
+  [AMAZON_FLOODED_FOREST.id]:Object.freeze({config:AMAZON_FLOODED_FOREST,isWater:isFloodedForestWater,encounters:FLOODED_FOREST_ENCOUNTERS,loadLow:()=>import('./amazon-scene.js'),load:()=>import('./flooded-forest-scene.js')}),
   [BYNOE_HARBOUR.id]:Object.freeze({
     config:BYNOE_HARBOUR,isWater:isBynoeWater,encounters:SUMMER_POND_ENCOUNTERS,
     load:()=>import('./rendering/bynoe/classic.js'),loadRealistic:()=>import('./rendering/bynoe/scene.js'),

@@ -36,7 +36,7 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
   if(weatherJob)throw Error('天气正在切换，请稍候');
   if(disposed)throw Error('地图已释放');const next=normalize(value);
   if(view&&next===tier)return;
-  if(!hasRealistic&&view){view.setQuality(next);tier=next;return;}
+  if(!hasRealistic&&view&&(!definition.loadLow||(tier==='low')===(next==='low'))){view.setQuality(next);tier=next;return;}
   const token=++generation;view?.dispose();view=null;controller?.abort();controller=new AbortController();const job=controller;busy=true;
   const abort=()=>job.abort(signal.reason);signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
   let candidate=null;const release=()=>candidate?.dispose();job.signal.addEventListener('abort',release,{once:true});
@@ -50,7 +50,7 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
     if(hasRealistic&&next!=='low'){
      const module=await definition.loadRealistic();if(job.signal.aborted)throw job.signal.reason??new DOMException('Cancelled','AbortError');
      candidate=await module.createRealistic({parentScene:scene,renderer,camera,quality:next,progress:onProgress,signal:job.signal});
-    }else{const {createMap}=await definition.load();if(job.signal.aborted)throw job.signal.reason??new DOMException('Cancelled','AbortError');candidate=createMap(scene,camera,renderer,definition.config,{sharedResources});candidate.setQuality(hasRealistic||next!=='low');}
+    }else{const {createMap}=await (next==='low'&&definition.loadLow?definition.loadLow:definition.load)();if(job.signal.aborted)throw job.signal.reason??new DOMException('Cancelled','AbortError');candidate=createMap(scene,camera,renderer,definition.config,{sharedResources});candidate.setQuality(hasRealistic||next!=='low');}
     if(job.signal.aborted){release();throw job.signal.reason??new DOMException('Cancelled','AbortError');}
     onProgress('weather',0,0);
     if(!definition.empty)candidate=await decorate(candidate,next,previousChildren,job.signal);

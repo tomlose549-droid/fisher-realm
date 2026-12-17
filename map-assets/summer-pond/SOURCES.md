@@ -1,5 +1,13 @@
 # 素材与授权记录
 
+## 0.97.0 奥基乔比湖钓具
+
+本项目原创的双手、手套、握把和渔轮由 `scripts/build-lake-tackle.py` 在 Blender 5.3 后台生成，分别导出为 `tackle-medium.glb`、`tackle-high.glb`。两档使用不同的截面细分及 Draco 网格压缩。脚本会重置 Blender 场景，仅在独立的后台进程运行。竿身、导环、穿线、湿边、草、碎砾与小型环境鱼由渲染模块生成，不读取任何鱼图。环境鱼外观及动作独立设计。
+
+解码器取自与项目一致的 three 0.186.1 包。DRACOLoader.js 仅调整 Three.js 的导入路径，沿用 vendor/LICENSE-three。vendor/addons/libs/draco/gltf/ 的 draco_wasm_wrapper.js 和 draco_decoder.wasm 来自该包的 examples/jsm/libs/draco/gltf/，Google Draco 项目采用 Apache 2.0 许可，见 vendor/addons/libs/draco/LICENSE。
+
+## 既有素材
+
 所有新外部模型/材质/HDRI来自Poly Haven，CC0-1.0。官方授权说明：<https://polyhaven.com/license>。制作阶段已校验原始下载的MD5；原始高精度素材保留在独立样板目录，不随正式网页分发。运行时只加载压缩/简化后的副本，不热链素材网站。
 
 | 素材 | 来源 | 用途与处理 |

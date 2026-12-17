@@ -26,7 +26,7 @@ export function lakeLight(root,water,film,time,scope){
    seen.add(m);
    const gravel=o.name==='gravel';
    const shore=o.name==='shore-and-lakebed'||o.name.includes('rock_moss')||o.name==='gravel';
-   const leaf=o.name.includes('fern')||o.name.includes('anthurium')||o.name.includes('island_tree')||o.name==='pond-grass';
+   const leaf=o.name.includes('fern')||o.name.startsWith('lake-leaves')||o.name==='pond-grass';
    const hook=m.onBeforeCompile,key=m.customProgramCacheKey();
    m.customProgramCacheKey=()=>key+':lake-air:'+gravel+shore+':'+leaf;
    m.onBeforeCompile=function(shader,...args){
@@ -61,10 +61,6 @@ export function lakeLight(root,water,film,time,scope){
        #endif
        gl_FragColor.rgb=mix(gl_FragColor.rgb,mist,1.-exp(-density*max(0.,d-7.)*(.24+.53*veil+.52*vapor+.43*rim)));
      `);
-     if(o.name.startsWith('island_tree')&&m.isMeshBasicMaterial){
-       shader.vertexShader='uniform float lakeTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-         '#include <begin_vertex>\ntransformed.x+=.008*position.y*position.y*sin(lakeTime*.8+instanceMatrix[3].x);');
-     }
      if(gravel)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec3 speck=floor(lakePos*490.);
@@ -144,20 +140,25 @@ export function habitat(root,scope,high,time){
    dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix);
    rocks.setColorAt(i,tint.setHSL(.07+.12*random(),.11+.19*random(),.02+random()*.069));
  }
- const p=[],idx=[],colors=[],steps=high?6:4;
+ const p=[],idx=[],colors=[],flow=[],steps=high?8:5;
+ const flora=rng(51209);
  for(let i=0;i<(high?100:58);i++){
    const x=random()*15-7.5,z=22.4+random()*5.3;
-   for(let j=0;j<(high?14:9);j++){
+   const size=.18+.75*flora()**1.5,drift=.19+.3*flora(),olive=flora();
+   for(let j=0;j<(high?22:12);j++){
      const a=random()*6.28,dx=Math.cos(a),dz=Math.sin(a);
      const bx=x+dx*random()*.24,bz=z+dz*random()*.24,by=elevation(bx,bz)-.045;
-     const h=Math.min(MAP.water.level-.08-by,.18+random()*.68);
+     const h=Math.min(MAP.water.level-.08-by,size*(.4+.72*random()));
+     const width=.008+.011*flora(),curve=.13+flora()*.59;
      if(h<.15)continue;
      for(let k=0;k<=steps;k++){
-       const u=k/steps,w=(1-u*u)*.021,bend=h*u*u*.45;
+       const u=k/steps,w=(1-u*u)*width,bend=h*u*u*curve;
+       const twist=a+u*1.3;
        const b=p.length/3;
        for(const side of [-1,1]){
-         p.push(bx+dx*bend+side*dz*w,by+u*h,bz+dz*bend-side*dx*w);
-         colors.push(.028+.12*u,.054+.19*u,.014+.025*u);
+         p.push(bx+dx*bend+side*Math.sin(twist)*w+h*u*u*drift,by+u*h,bz+dz*bend-side*Math.cos(twist)*w);
+         flow.push(u*u*h);
+         colors.push(.017+(.044+.086*olive)*u,.039+.12*u,.011+.018*u);
        }
        if(k)idx.push(b-2,b-1,b,b-1,b+1,b);
      }
@@ -166,6 +167,12 @@ export function habitat(root,scope,high,time){
  const grassGeo=new T.BufferGeometry();
  grassGeo.setAttribute('position',new T.Float32BufferAttribute(p,3));grassGeo.setAttribute('color',new T.Float32BufferAttribute(colors,3));grassGeo.setIndex(idx);grassGeo.computeVertexNormals();
  const grass=new T.Mesh(grassGeo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.8}));
+ grassGeo.setAttribute('flow',new T.Float32BufferAttribute(flow,1));
+ grass.material.onBeforeCompile=shader=>{
+   shader.uniforms.sway=time;
+   shader.vertexShader='uniform float sway; attribute float flow;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+     '#include <begin_vertex>\ntransformed.x+=flow*.086*sin(sway*1.45+position.z*2.+position.x);');
+ };
  grass.layers.set(1);grass.name='pond-grass';grass.receiveShadow=true;
  const fish=shoal(high,time);group.add(rocks,grass,fish);root.add(ownTree(scope,group));
  const routes=Array.from({length:fish.count},(_,i)=>({phase:i%2*Math.PI+random()*.85,z:25.15+random()*1.38,size:.143+.106*random()}));

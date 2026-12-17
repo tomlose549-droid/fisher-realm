@@ -104,6 +104,7 @@
       "rendering/water.js",
       "rendering/lake-tackle.js",
       "rendering/lake-film.js",
+      "rendering/lake-woodland.js",
       "rendering/lake-habitat.js",
       "vendor/addons/loaders/DRACOLoader.js",
       "vendor/addons/libs/draco/gltf/draco_wasm_wrapper.js",

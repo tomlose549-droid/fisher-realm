@@ -7,7 +7,7 @@ export function createIdleRod(camera){
   const metal=mat('#293632',{metalness:.5,roughness:.45}),boxGeometry=new THREE.BoxGeometry(1,1,1),axisY=new THREE.Vector3(0,1,0);
   function mesh(geometry,material,parent,position,scale){const m=new THREE.Mesh(geometry,material);if(position)m.position.set(...position);if(scale)m.scale.set(...scale);parent.add(m);return m;}
   function beam(parent,a,b,r1,r2,material){const start=new THREE.Vector3(...a),end=new THREE.Vector3(...b),d=end.clone().sub(start);const m=mesh(new THREE.CylinderGeometry(r2,r1,d.length(),8),material,parent);m.position.copy(start).add(end).multiplyScalar(.5);m.quaternion.setFromUnitVectors(axisY,d.normalize());return m;}
-  const rod=new THREE.Group();camera.add(rod);rod.scale.setScalar(.84);rod.position.set(.08,-.19,-.03);rod.rotation.y=-.16;
+  const rod=new THREE.Group();rod.name='idle-tackle';camera.add(rod);rod.scale.setScalar(.84);rod.position.set(.08,-.19,-.03);rod.rotation.y=-.16;
   const corkMat=mat('#ae8955'),rodMat=mat('#263d37',{roughness:.34,metalness:.25});
   const points=[[.57,-.63,-.75],[.48,-.38,-1.1],[.29,-.02,-1.7],[.04,.28,-2.4],[-.17,.43,-3.1],[-.30,.47,-3.65]];
   for(let i=1;i<points.length;i++)beam(rod,points[i-1],points[i],.025-i*.0032,.022-i*.0032,i===1?corkMat:rodMat);

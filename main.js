@@ -237,7 +237,7 @@ let elapsed=0,nextFrame=performance.now(),sampleStart=performance.now(),sampleFr
 function animate(now){
   if(contextLost)return;
   requestAnimationFrame(animate);
-  if(inWorld||!map||renderBusy){clock.update();sceneDirty=false;nextFrame=now+1000/TARGET_FPS;sampleStart=now;sampleFrames=0;return;}
+  if(inWorld||!map||renderBusy||map.preparingLake){clock.update();sceneDirty=false;nextFrame=now+1000/TARGET_FPS;sampleStart=now;sampleFrames=0;return;}
   if(document.hidden){nextFrame=now+1000/TARGET_FPS;sampleStart=now;sampleFrames=0;return;}
   // Keep the last canvas as a static backdrop; resize requests one fresh frame.
   if(gameTime.paused&&!sceneDirty){clock.update();nextFrame=now+1000/TARGET_FPS;sampleStart=now;sampleFrames=0;return;}
@@ -254,9 +254,9 @@ function animate(now){
   camera.rotation.set(pitch,yaw,0);camera.updateMatrixWorld();
   fishing.updateDistanceLabel();
   rod.position.y=-.19+Math.sin(elapsed*1.1)*.004;rod.rotation.z=Math.sin(elapsed*.65)*.003;
-  map.update(elapsed);
+  map.update(elapsed,mapSession.fishing);
   map.renderReflection({frame,fine,time:elapsed,force:refreshScene,before:()=>{rod.visible=false;fishing.hideReflection();},after:()=>fishing.restoreReflection(),metrics:renderMetrics});
-  renderMetrics.measure('main',()=>renderer.render(scene,camera));frame++;sampleFrames++;
+  renderMetrics.measure('main',()=>map.renderMain());frame++;sampleFrames++;
   if(renderMetrics.end(now)){const m=renderMetrics.snapshot;if(!gameTime.paused&&now-renderSettledAt>5000&&autoQuality.update({time:now,p95:Math.max(m.cpuP95,m.fps<TARGET_FPS*.94?1000/TARGET_FPS:0),cap:TARGET_FPS,enabled:renderSettings.value.automatic})){adaptiveScale=autoQuality.scale;map.setAdaptive(adaptiveScale);applyResolution();}if(renderSettings.value.showStats){document.querySelector('#performance-values').textContent=m.fps.toFixed(1)+' FPS · 帧间隔 '+m.frameMs.toFixed(1)+'ms · CPU '+m.cpuMs.toFixed(1)+'ms · Draw Call '+m.calls+' · 三角形 '+m.triangles.toLocaleString();}}
   if(gameTime.paused){sampleStart=now;sampleFrames=0;return;}
   if(frame===3){sampleStart=performance.now();sampleFrames=0;}

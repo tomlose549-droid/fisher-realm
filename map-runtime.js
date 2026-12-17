@@ -13,11 +13,11 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
  let weather=definition.empty?null:chooseWeather(weatherRandom),weatherSeed=Math.floor(weatherUnit()*4294967296),audio=weather?.id==='rain'?createRainAudio({cave:id==='sac-actun'}):null,paused=true,elapsed=0,weatherJob=null;
  async function decorate(candidate,next,previousChildren,signal){
   const roots=scene.children.filter(o=>!previousChildren.has(o));let layer=null,skyImage=null,style=weather,seed=weatherSeed,activeTier=next,closed=false;
-  const apply=value=>{layer=createMapWeather({scene,renderer,context,roots,weather:style,seed,quality:value,skyImage});};
+  const apply=value=>{candidate.setLight?.(style.id);layer=createMapWeather({scene,renderer,context,roots,weather:style,seed,quality:value,skyImage});};
   try{skyImage=await loadWeatherSky(weather,signal);if(signal.aborted)throw signal.reason;apply(next);}catch(error){skyImage?.close();candidate.dispose();throw error;}
   const update=candidate.update.bind(candidate),dispose=candidate.dispose.bind(candidate),diagnostics=candidate.getDiagnostics.bind(candidate),set=candidate.setQuality?.bind(candidate);
   const pass=fn=>(...args)=>{layer.hideReflection?.();try{return fn.apply(candidate,args);}finally{layer.restoreReflection?.();}};
-  return {...candidate,update(t){update(t);layer.update(t);},setQuality(value){layer.dispose();set?.(value!=='low');activeTier=value;apply(value);},
+  return {...candidate,update(t,gear){update(t,gear);layer.update(t);},setQuality(value){layer.dispose();set?.(value!=='low');activeTier=value;apply(value);},
    async replaceWeather(nextStyle,nextSeed,signal,validate){
     const image=await loadWeatherSky(nextStyle,signal);if(closed||signal.aborted){image?.close();throw signal.reason??new DOMException('Cancelled','AbortError');}
     const previous={style,seed,skyImage};layer.dispose();style=nextStyle;seed=nextSeed;skyImage=image;
@@ -31,6 +31,7 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
  const normalize=value=>typeof value==='boolean'?(value?'high':'low'):['low','medium','high'].includes(value)?value:'high';
  const measure=(name,fn)=>fn();
  function resize(candidate=view){const size=renderer.getDrawingBufferSize?.(new THREE.Vector2());if(size)candidate?.resize?.(size.x,size.y);}
+ function draw(candidate){if(candidate?.renderMain)candidate.renderMain();else renderer.render(scene,camera);}
  function prepasses(candidate,options){if(candidate.renderPrepasses){try{options.before?.();candidate.renderPrepasses(options.time??0,options.metrics??{measure},[]);}finally{options.after?.();}}else candidate.renderReflection({...options,fine:true,force:true});}
  async function setQuality(value){
   if(weatherJob)throw Error('天气正在切换，请稍候');
@@ -59,7 +60,7 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
     const materials=new Set();scene.traverse(o=>{for(const m of [].concat(o.material??[]))materials.add(m);});for(const m of materials)m.needsUpdate=true;
     resize(candidate);onProgress('compile',0,0);
     if(renderer.compileAsync)await withDeadline(cancelable(renderer.compileAsync(scene,camera),job.signal),20000,()=>job.abort(Error('材质准备超时')),'材质准备');
-    if(job.signal.aborted)throw job.signal.reason;onProgress('frame',0,0);candidate.update(0);prepasses(candidate,{frame:1,time:0,...hooks});renderer.setRenderTarget?.(null);renderer.render(scene,camera);await nextPaint();return candidate;
+    if(job.signal.aborted)throw job.signal.reason;onProgress('frame',0,0);candidate.update(0);prepasses(candidate,{frame:1,time:0,...hooks});renderer.setRenderTarget?.(null);draw(candidate);await nextPaint();return candidate;
    })();
    const ready=await withDeadline(cancelable(work,job.signal),45000,()=>job.abort(Error('场景准备超时')),'场景准备');
    if(token!==generation||disposed||job.signal.aborted){ready.dispose();throw new DOMException('Cancelled','AbortError');}
@@ -73,7 +74,7 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
   try{await withDeadline(cancelable(current.replaceWeather(next,seed,job.signal,async()=>{
     const materials=new Set();scene.traverse(o=>[].concat(o.material??[]).forEach(m=>materials.add(m)));materials.forEach(m=>m.needsUpdate=true);
     if(renderer.compileAsync)await cancelable(renderer.compileAsync(scene,camera),job.signal);
-    if(job.signal.aborted||disposed)throw job.signal.reason??new DOMException('Cancelled','AbortError');current.update(elapsed);prepasses(current,{frame:1,time:elapsed,...hooks});renderer.setRenderTarget?.(null);renderer.render(scene,camera);
+    if(job.signal.aborted||disposed)throw job.signal.reason??new DOMException('Cancelled','AbortError');current.update(elapsed);prepasses(current,{frame:1,time:elapsed,...hooks});renderer.setRenderTarget?.(null);draw(current);
    }),job.signal),30000,()=>job.abort(Error('天气切换超时')),'天气切换');
    weather=next;weatherSeed=seed;audio?.dispose();audio=next.id==='rain'?createRainAudio({cave:context.id==='sac-actun'}):null;audio?.setPaused(paused);
   }finally{weatherJob=null;busy=false;}
@@ -81,8 +82,8 @@ export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,
  const previousPosition=camera.position.clone(),previousQuaternion=camera.quaternion.clone();
  camera.position.set(...context.spawn.position);camera.rotation.set(context.spawn.pitch,context.spawn.yaw,0);camera.updateMatrixWorld();
  try{await setQuality(quality);}catch(error){disposed=true;controller?.abort();view?.dispose();audio?.dispose();camera.position.copy(previousPosition);camera.quaternion.copy(previousQuaternion);camera.updateMatrixWorld();throw error;}
- return Object.freeze({context,get weather(){return weather;},playerPosition:new THREE.Vector3(...context.spawn.position),setQuality,setWeather,setPaused(value){paused=value;audio?.setPaused(value);},
-  update:t=>{elapsed=t;view?.update(t);},resize:()=>resize(),setAdaptive:value=>view?.setAdaptive?.(value),
+ return Object.freeze({context,get weather(){return weather;},get preparingLake(){return context.id==='summer-pond'&&tier!=='low'&&busy;},playerPosition:new THREE.Vector3(...context.spawn.position),setQuality,setWeather,setPaused(value){paused=value;audio?.setPaused(value);},
+  renderMain:()=>draw(view),update:(t,gear)=>{elapsed=t;view?.update(t,gear);},resize:()=>resize(),setAdaptive:value=>view?.setAdaptive?.(value),
   renderReflection:options=>{if(!view)return;if(view.renderPrepasses)prepasses(view,options);else if(!Number.isFinite(options.time)||reflections.due(options.time,options.force))view.renderReflection({...options,fine:true,force:true});},
   getDiagnostics:()=>{const d=view?.getDiagnostics()??{disposed,chairs:[],treeCount:0};return {...d,waterLevel:context.waterLevel,renderBusy:busy,presentation:{...d.presentation,quality:tier??normalize(quality),backend:d.backend??'classic'}};},
   dispose(){if(disposed)return;disposed=true;generation++;weatherJob?.abort();view?.dispose();view=null;controller?.abort();audio?.dispose();}

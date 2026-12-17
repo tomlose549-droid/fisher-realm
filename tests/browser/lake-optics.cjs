@@ -1,0 +1,278 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
+const root=path.resolve(__dirname,'../..'),out=path.join(root,'.qa/lake/trees');
+fs.mkdirSync(out,{recursive:true});
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.wav':'audio/wav','.jpg':'image/jpeg','.wasm':'application/wasm'};
+const server=http.createServer((req,res)=>{
+ try{
+  const file=path.resolve(root,decodeURIComponent(new URL(req.url,'http://localhost').pathname.slice(1))||'index.html');
+  if(path.relative(root,file).startsWith('..'))return res.writeHead(403).end();
+  const data=fs.readFileSync(file);res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'}).end(data);
+ }catch{res.writeHead(404).end();}
+});
+// Observe the game's WebGL allocations without querying the driver on every draw.
+// Estimates payload bytes only. Driver overhead, canvas front/back buffers, browser
+// compositor, program binaries and CPU-side caches are outside these estimates.
+function traceStorage(){
+ const gl=WebGL2RenderingContext.prototype;
+ const allocations=new Map(),textures=new Map(),buffers=new Map(),formats=new Set();
+ let unit=gl.TEXTURE0,rb=null,bytes=0,peak=0;
+ const estimate=(kind,obj,size)=>{
+   if(!obj)return;
+   bytes+=size-(allocations.get(obj)?.size??0);
+   peak=Math.max(peak,bytes);
+   if(size)allocations.set(obj,{kind,size});else allocations.delete(obj);
+ };
+ const watch=(name,fn)=>{
+   const old=gl[name];
+   gl[name]=function(...args){const result=old.apply(this,args);fn(...args);return result;};
+ };
+ watch('activeTexture',n=>unit=n);
+ watch('bindTexture',(target,obj)=>textures.set(unit+':'+target,obj));
+ watch('bindBuffer',(target,obj)=>buffers.set(target,obj));
+ watch('bindRenderbuffer',(_,obj)=>rb=obj);
+ for(const key of ['Texture','Renderbuffer','Buffer'])watch('delete'+key,obj=>estimate(key,obj,0));
+ watch('bufferData',(target,data)=>estimate('geometry',buffers.get(target),data?.byteLength??data));
+ function pixelBytes(fmt){
+   if([gl.RGBA16F,gl.RG32F].includes(fmt))return 8;
+   if([gl.RGBA32F].includes(fmt))return 16;
+   if([gl.RGBA8,gl.SRGB8_ALPHA8,gl.RG16F,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT32F,gl.DEPTH24_STENCIL8,gl.R32F,gl.RGBA].includes(fmt))return 4;
+   if([gl.DEPTH_COMPONENT16,gl.RG8,gl.R16F].includes(fmt))return 2;
+   if([gl.R8,0x83f3,0x83f2,0x8c4f,0x8c4e,0x8e8c,0x8e8d,0x8dbd].includes(fmt))return 1;
+   if([0x83f0,0x83f1,0x8c4c,0x8c4d,0x8dbb].includes(fmt))return .5;
+   formats.add(fmt.toString(16));return 4;
+ }
+ watch('texStorage2D',(target,levels,fmt,w,h)=>{
+   const cube=target===gl.TEXTURE_CUBE_MAP,bpp=pixelBytes(fmt);
+   let size=0;
+   for(let i=0;i<levels;i++)size+=Math.max(1,w>>i)*Math.max(1,h>>i)*bpp;
+   estimate(cube?'cube':levels>1?'mipmapped':'otherTextures',textures.get(unit+':'+target),size*(cube?6:1));
+ });
+ watch('renderbufferStorage',(_,fmt,w,h)=>estimate('renderbuffers',rb,w*h*pixelBytes(fmt)));
+ watch('renderbufferStorageMultisample',(_,n,fmt,w,h)=>estimate('renderbuffers',rb,n*w*h*pixelBytes(fmt)));
+ window.glBudget=()=>{
+   const row={};
+   for(const {kind,size} of allocations.values())row[kind]=(row[kind]??0)+size/1048576;
+   return {...row,totalMiB:bytes/1048576,peakMiB:peak/1048576,unknownFormats:[...formats]};
+ };
+ window.resetPeak=()=>{peak=bytes;};
+}
+
+// Optional Windows driver counter for the isolated Chromium GPU process.
+// It includes Chromium caches and the compositor, so keep it separate from GL counts.
+async function driverSample(cdp){
+ const {processInfo}=await cdp.send('SystemInfo.getProcessInfo');
+ const pid=processInfo.find(row=>row.type==='GPU')?.id;
+ assert.ok(Number.isInteger(pid));
+ const query="(Get-Counter '\\GPU Process Memory(*)\\Dedicated Usage').CounterSamples | Where-Object InstanceName -Like 'pid_"+pid+"_*' | Select-Object -ExpandProperty CookedValue";
+ const result=require('node:child_process').execFileSync('powershell.exe',['-NoProfile','-Command',query],{encoding:'utf8',windowsHide:true}).trim();
+ assert.ok(result,'Windows did not report dedicated usage');
+ return result.split(/\s+/).reduce((sum,n)=>sum+Number(n),0)/1048576;
+}
+
+async function film(p,out){
+  await p.locator('#settings-toggle').click();
+  await p.locator('#realm-command').fill('realm owner');
+  await p.locator('#owner-fish').selectOption({label:'孔雀鱼'});
+  await p.locator('#owner-fish-form .primary').click();
+  await p.waitForFunction(()=>!lakeside.getState().paused);
+  await p.evaluate(async()=>{
+    await probe.weather('dusk');
+    probe.view(0,-.065);
+    const stream=document.querySelector('#scene').captureStream(25);
+    const recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp9',videoBitsPerSecond:8000000});
+    const data=[];
+    recorder.ondataavailable=e=>data.push(e.data);
+    window.finishFilm=()=>new Promise(resolve=>{
+      recorder.onstop=async()=>{
+        stream.getTracks().forEach(track=>track.stop());
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result.split(',')[1]);
+        reader.readAsDataURL(new Blob(data));
+      };
+      recorder.stop();
+    });
+    recorder.start();
+  });
+  await p.waitForTimeout(1800);
+  await p.keyboard.down('ArrowDown');await p.waitForTimeout(420);await p.keyboard.up('ArrowDown');
+  await p.waitForTimeout(2200);
+  await p.keyboard.down('ArrowUp');await p.waitForTimeout(420);await p.keyboard.up('ArrowUp');
+  await p.waitForTimeout(700);
+  await p.locator('#scene').focus();await p.keyboard.press('Space');await p.waitForTimeout(1450);
+  // Skip only the wait to bite. Reel and scoop use the game's normal frame clock.
+  await p.evaluate(()=>{
+    const f=lakeside.getState().fishing;
+    window.skip=f.rods[0].biteAt-f.time+.01;
+  });
+  const button=p.locator('[data-rod-slot="0"]');
+  await button.waitFor({state:'visible'});await p.waitForTimeout(420);await button.click();
+  await p.mouse.move(720,405);
+  const aim=await p.evaluate(()=>lakeside.getState().fishing);
+  await p.mouse.move(720+Math.atan2(Math.sin(aim.rodYaw-aim.fishYaw),Math.cos(aim.rodYaw-aim.fishYaw))/.006,405);
+  await p.mouse.down();
+  await p.waitForTimeout(1150);
+  await p.screenshot({path:path.join(out,'reeling.png')});
+  for(let i=0;i<250;i++){
+    const f=await p.evaluate(()=>lakeside.getState().fishing);
+    if(f.state!=='fighting')break;
+    const diff=f.rodYaw-f.fishYaw;
+    const dx=Math.atan2(Math.sin(diff),Math.cos(diff))/.006;
+    if(Math.abs(dx)>1)await p.locator('#scene').dispatchEvent('pointermove',{pointerType:'mouse',movementX:dx,buttons:1});
+    await p.waitForTimeout(70);
+  }
+  await p.mouse.up();
+  console.log(await p.evaluate(()=>{const f=lakeside.getState().fishing;return [f.state,f.failure,f.distance,f.fishName]}));
+  await p.locator('#net-spot').click({timeout:4000});await p.waitForTimeout(950);
+  if(await p.evaluate(()=>lakeside.getState().fishing.state==='net-struggling'))await p.mouse.click(720,405);
+  await p.waitForTimeout(900);
+  const bytes=await p.evaluate(()=>window.finishFilm());
+  fs.writeFileSync(path.join(out,'lake.webm'),Buffer.from(bytes,'base64'));
+}
+
+(async()=>{
+ let browser;
+ try{
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']});
+  const mode=process.argv[2]||'proof',sample=mode==='sample',perf=sample||mode==='perf',quick=mode==='preview';
+  const p=await browser.newPage({viewport:perf||mode==='budget'?{width:1920,height:1080}:mode==='release'?{width:960,height:540}:{width:1440,height:810}});
+  const errors=[];
+  p.on('pageerror',e=>{if(errors.length<4)console.error(e);errors.push(e.message);});
+  p.on('console',m=>{if(m.type()==='error'&&!m.text().includes('favicon')){if(errors.length<4)console.error(m.text());errors.push(m.text());}else if(m.type()==='warning'&&/Error|INVALID|WebGL:/.test(m.text())&&errors.length<3)console.log(m.text());});
+  p.on('dialog',d=>d.accept());
+  await p.addInitScript(()=>localStorage.setItem('fisher-realm-render-settings-v1',JSON.stringify({version:1,quality:'high',maxFps:25,automatic:false})));
+  await p.route('**/main.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'main.js'),'utf8').replace('frame++;sampleFrames++;','frame++;sampleFrames++;window.probe.samples?.push(now);').replace('window.lakeside={',`window.rendererCodes=()=>renderer.info.programs.map(p=>[p.name,p.usedTimes,p.cacheKey.slice(0,110)]);window.probe={
+    view(a,b){yaw=targetYaw=a;pitch=targetPitch=b;},
+    async weather(id){await map.setWeather(id);showWeather();dismissWelcome();},
+    gpu(){return {...window.counts,...renderer.info.memory,programs:renderer.info.programs.length,roots:scene.children.length,rigs:scene.getObjectsByProperty('name','lake-tackle').length};},
+    device(){const gl=renderer.getContext();return [gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),gl.drawingBufferWidth,gl.drawingBufferHeight];}
+  };window.lakeside={`)}));
+  if(mode==='budget')await p.addInitScript(traceStorage);
+  if(mode==='release')await p.addInitScript(()=>{
+   window.counts={};
+   const proto=WebGL2RenderingContext.prototype;
+   for(const kind of ['Texture','Framebuffer','Renderbuffer','Program','Buffer','VertexArray']){
+     const active=new Set();
+     for(const action of ['create','delete']){
+       const key=action+kind,fn=proto[key];
+       proto[key]=function(...args){
+         const obj=fn.apply(this,args);
+         if(action==='create')active.add(obj);else active.delete(args[0]);
+         counts[kind]=active.size;return obj;
+       };
+     }
+   }
+  });
+  if(mode==='film'){
+   await p.addInitScript(()=>window.skip=0);
+   await p.route('**/game-time.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game-time.js'),'utf8').replace('performance.now()/1000','performance.now()/1000+window.skip').replace('now(raw=this.raw()){','now(raw=this.raw()){raw=this.raw();')}));
+  }
+  if(process.env.LAKE_WEATHER)await p.route('**/weather-rules.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'weather-rules.js'),'utf8').replace(/export function weatherUnit\(\)\{[^}]+\}/,'export function weatherUnit(){return '+Number(process.env.LAKE_WEATHER)+';}')}));
+  await p.goto('http://127.0.0.1:'+server.address().port+'/');
+  const enter=()=>require('./enter-lake.cjs')(p);
+  await enter();
+  const state=()=>p.evaluate(()=>lakeside.getState());
+  const gpu=()=>p.evaluate(()=>probe.gpu());
+  const weather=id=>p.evaluate(id=>probe.weather(id),id);
+  const quality=q=>p.evaluate(q=>lakeside.setQuality(q),q);
+  const device=await p.evaluate(()=>probe.device());
+  console.log(browser.version(),device,(await state()).quality,await gpu());
+  assert.equal((await state()).map.lakeFilm,true);
+  const report={device,chrome:browser.version(),rows:[]};
+  const save=()=>fs.writeFileSync(path.join(out,mode+'.json'),JSON.stringify(report,null,2));
+  if(mode==='switch'){
+    console.log('initial',(await state()).map.weather.id);
+    for(const id of ['day','rain','day','night','day','dusk','day']){
+      await weather(id);await p.waitForTimeout(450);
+      const name=process.env.LAKE_WEATHER+'-'+report.rows.length+'-'+id;
+      const error=await p.evaluate(()=>document.querySelector('#scene').getContext('webgl2').getError());
+      console.log(name,error);assert.equal(error,0,name);
+      report.rows.push({name,error});save();
+      await p.screenshot({path:path.join(out,name+'.png')});
+    }
+  }else if(mode==='budget'){
+   for(const tier of ['high','medium']){
+     await p.evaluate(()=>resetPeak());await quality(tier);
+     for(const id of ['day','night','rain','dusk']){
+       await weather(id);await p.waitForTimeout(500);
+       const row=await p.evaluate(()=>glBudget());
+       report.rows.push({tier,id,...row});save();
+       console.log(tier,id,row.totalMiB,row.peakMiB,row.unknownFormats);
+     }
+   }
+   await p.locator('#warehouse-toggle').click();await p.locator('#warehouse-dialog').waitFor();
+   report.shared=await p.evaluate(()=>glBudget());save();
+  }else if(mode==='film')await film(p,out);
+  else if(mode==='release'){
+   // Warm all lighting and shadow permutations on both tiers before measuring.
+   for(const q of ['medium','high']){
+     await quality(q);
+     for(const id of ['day','night','rain','dusk'])await weather(id);
+   }
+   const cdp=process.env.LAKE_GPU_COUNTER==='1'?await browser.newBrowserCDPSession():null;
+   if(cdp)report.dedicatedMiB=[];
+   let baseline;
+   for(let i=0;i<11;i++){
+     if(i)await enter();
+     await weather(['rain','night','day','dusk'][i%4]);
+     if(i%3===1)await quality('medium');
+     assert.equal((await gpu()).rigs,1);
+     await p.locator('#warehouse-toggle').click();await p.locator('#warehouse-dialog').waitFor();
+     await p.locator('#warehouse-close').click();
+     if(cdp){
+       await p.waitForTimeout(1500);
+       report.dedicatedMiB.push(await driverSample(cdp));
+     }
+     const row=await gpu();report.rows.push(row);save();console.log(i,row);
+     assert.equal(row.rigs,0);assert.equal((await state()).mapSession.liveMaps,0);
+     report.keys=await p.evaluate(()=>rendererCodes());save();
+     if(i===0)baseline=row;
+   }
+   for(const row of report.rows.slice(1))assert.deepEqual(row,baseline);
+  }else{
+   for(const tier of quick?['high']:['high','medium']){
+    await quality(tier);
+    for(const id of quick?['day','dusk']:['day','dusk','night','rain']){
+     await weather(id);
+     assert.equal((await state()).map.weather.id,id);
+     if(perf){
+      await p.waitForTimeout(sample?3000:15000);
+      await p.evaluate(()=>probe.samples=[]);
+      const before=await state(),start=Date.now();
+      await p.waitForTimeout(sample?10000:60000);const after=await state();
+      const fps=(after.frames-before.frames)*1000/(Date.now()-start);
+      const stats=async cap=>{
+       const times=await p.evaluate(()=>probe.samples);
+       const durations=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>b-a);
+       const tail=durations.slice(0,Math.ceil(durations.length*.01));
+       const fps=1000*durations.length/(times.at(-1)-times[0]);
+       const low=1000*tail.length/tail.reduce((a,b)=>a+b,0);
+       const current=await state();assert.equal(current.targetFps,cap);
+       report.rows.push({tier,id,cap,fps,low,p95:durations[Math.floor(durations.length*.05)],metrics:current.renderMetrics,scale:current.adaptiveScale});
+       console.log(tier,id,cap,fps,low);save();
+      };
+      assert.ok(fps>0);
+      await stats(25);
+      if(id==='day')for(const cap of [50,100,25]){
+       await p.evaluate(cap=>{const f=document.querySelector('#max-fps');f.value=cap;f.dispatchEvent(new Event('change'));},cap);
+       if(cap===25)break;
+       await p.waitForTimeout(2500);await p.evaluate(()=>probe.samples=[]);await p.waitForTimeout(10000);await stats(cap);
+      }
+      continue;
+     }
+     for(const [label,a,b] of [['horizon',0,-.065],['shallows',0,-.285],['bank',-.64,-.19],['inlet',1.26,-.06],['grove',2.72,.13]]){
+       await p.evaluate(([a,b])=>probe.view(a,b),[a,b]);
+       await p.waitForTimeout(650);
+       const name=tier+'-'+id+'-'+label;
+       await p.screenshot({path:path.join(out,name+'.png'),timeout:20000});
+       assert.equal(await p.evaluate(()=>document.querySelector('#scene').getContext('webgl2').getError()),0,name);
+       const s=await state();report.rows.push({name,metrics:s.renderMetrics,gpu:await gpu()});save();
+       console.log(name,s.measuredFps,s.triangles,s.drawCalls);
+     }
+    }
+   }
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await browser?.close();server.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

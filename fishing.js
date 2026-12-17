@@ -6,9 +6,9 @@ import {createWaterEffects} from './water-effects.js';
 import {createFishingAudio} from './fishing-audio.js';
 import {createResourceScope} from './scene-resources.js';
 
-export function createFishing({scene,camera,player,mapContext,ownerState={fishName:null,remaining:0},canvas,idleRod,toast,onReady,onCast,onHook,onCaught=()=>{},getTime=()=>performance.now()/1000,prepareCast=()=>({ok:true}),beginFight=()=>({ok:true}),onRoundEnd=()=>({ok:true})}){
+export function createFishing({scene,camera,player,mapContext,isDiscovered,ownerState={fishName:null,remaining:0},canvas,idleRod,toast,onReady,onCast,onHook,onCaught=()=>{},getTime=()=>performance.now()/1000,prepareCast=()=>({ok:true}),beginFight=()=>({ok:true}),onRoundEnd=()=>({ok:true})}){
  if(!mapContext||typeof mapContext.isWater!=='function')throw TypeError('Fishing requires a map context');
- const now=getTime,{waterLevel,isWater,fishPool,encounters}=mapContext,round=new ThreeRodSession({player,isWater,fishPool,encounters,ownerState,prepareCast,beginFight,finishFight:onRoundEnd});let reflectionVisibility=[];let session=round.session,disposed=false,pointerX=null,leftHeld=false,reflectionHidden=false,lastTrailAt=-Infinity,lastNetWave=-Infinity,shorelineDistance=4.5,lastShoreYaw=null;
+ const now=getTime,{waterLevel,isWater,fishPool,encounters}=mapContext,round=new ThreeRodSession({player,isWater,fishPool,encounters,isDiscovered,ownerState,prepareCast,beginFight,finishFight:onRoundEnd});let reflectionVisibility=[];let session=round.session,disposed=false,pointerX=null,leftHeld=false,reflectionHidden=false,lastTrailAt=-Infinity,lastNetWave=-Infinity,shorelineDistance=4.5,lastShoreYaw=null;
  const root=new THREE.Group();root.name='player-fishing';scene.add(root);const props=createFishingProps(root,{player,waterLevel,groundYaw:mapContext.spawn.yaw}),waves=createWaterEffects(root,{waterLevel}),resources=createResourceScope(root),sounds=createFishingAudio();
  const doc=document,status=doc.querySelector('#fishing-status'),notice=doc.querySelector('#catch-notice'),distanceLabel=doc.querySelector('#fish-distance'),meters=doc.querySelector('#fishing-meters'),phaseLabel=doc.querySelector('#fish-phase');
  notice.classList.toggle('rainbow-catch',!!encounters?.exclusive);
@@ -33,18 +33,26 @@ export function createFishing({scene,camera,player,mapContext,ownerState={fishNa
  function updateDistanceLabel(){if(disposed)return;for(let i=0;i<3;i++){const r=round.rods.find(r=>r.slot===i),b=buttons[i];if(!r||r.session.state==='casting'){hide(b,true);continue;}props.projectedPoint(i,target);project(b,target);const bite=r.session.state==='bite';b.classList.toggle('biting',bite);b.setAttribute('aria-label','鱼竿'+(i+1)+(bite?'咬钩，点击开始拉鱼':'等待咬钩'));text(b,'竿'+(i+1)+(bite?' · '+Math.max(0,r.session.hookDeadline-now()).toFixed(1)+'秒':' · 静候'));}if(round.net?.state==='net-ready')project(netSpot,surface());else hide(netSpot,true);const distanceSession=round.state==='fighting'?session:!round.selected?round.rods.filter(r=>['waiting','bite'].includes(r.session.state)).at(-1)?.session:null;if(distanceSession){project(distanceLabel,surface(distanceSession));text(distanceLabel,distanceSession.distance.toFixed(1)+' 米');}else hide(distanceLabel,true);}
  function updateMeters(resource){hide(meters,round.state!=='fighting');setStyle(meters,'--line-color',resource.lineColor);const values=[['line',resource.durability,resource.durabilityMaximum],['stamina',resource.fishStamina,resource.fishStaminaMaximum]];for(const [id,value,max]of values){setStyle(doc.querySelector('#'+id+'-fill'),'width',value/max*100+'%');text(doc.querySelector('#'+id+'-value'),value.toFixed(1)+' / '+max);const meter=doc.querySelector('#'+id+'-meter');for(const [key,v]of [['aria-valuemax',max],['aria-valuenow',value.toFixed(1)]])if(meter.getAttribute(key)!==String(v))meter.setAttribute(key,String(v));}if(session.struggling)text(phaseLabel,(resource.lastBurstActive?'最后挣扎 · ':resource.turnSpecialActive?'特殊挣扎 · ':'')+(session.phaseSide>0?'← 向左挣扎':'向右挣扎 →')+' · 削耐方向差 '+resource.struggleAngle.toFixed(0)+'° · '+resource.phaseRemaining.toFixed(1)+' 秒');else text(phaseLabel,session.fishPhase==='exhausted'?(session.profile.behavior?.lastBurst&&!resource.lastBurstUsed?'耐力耗尽 · 收至'+session.profile.behavior.lastBurst.distance+'米触发最后挣扎':'耐力耗尽 · 永久休息'):session.fishPhase==='switch-pause'?'换边停顿 · '+resource.phaseRemaining.toFixed(1)+' 秒':session.fishPhase==='rest'?'休息中 · '+resource.phaseRemaining.toFixed(1)+' 秒':'收竿中');}
  function update(t){if(disposed)return;round.advance(t);session=round.session;
-  for(const e of round.drainEvents()){
+  const events=round.drainEvents(),lossMessages=events.length?[]:null;
+  let lingering=false,missed=false;
+  for(const e of events){
    if(e.type==='hooked'){sounds.play('hooked');pointerX=null;lastTrailAt=-Infinity;waves.pulse('hook',surface(),e.at,hookScale(session.profile.name));onHook();toast('已提竿 · 移动鼠标转竿，按住左键收线');}
-   if(e.type==='missed')toast('竿'+(e.slot+1)+'错过咬钩 · 可补抛，补抛消耗1个亮片');
+   if(e.type==='missed'){missed=true;lingering||=e.lingering;lossMessages.push('竿'+(e.slot+1)+'错过咬钩');}
    if(e.type==='shore-hit')toast('鱼撞岸 · 线韧性 -'+e.amount);
-   if(e.type==='failed'){if(e.reason==='line-broken')sounds.play('broken');const messages={'line-broken':'鱼线断了',escaped:'鱼跑出50米',landed:'鱼跑到了10米外陆地','net-timeout':'未及时抄鱼，鱼逃走了','net-escaped':'未及时确认，鱼从网中逃走了'};if(e.reason!=='interrupted')toast((messages[e.reason]||'钓鱼失败')+' · 空格重新抛竿');onReady(session.castYaw);}
+   if(e.type==='failed'){if(e.reason==='line-broken')sounds.play('broken');const messages={'line-broken':'鱼线断了',escaped:'鱼跑出50米',landed:'鱼跑到了10米外陆地','net-timeout':'未及时抄鱼，鱼逃走了','net-escaped':'未及时确认，鱼从网中逃走了'};if(e.reason!=='interrupted'){lingering||=e.lingering;lossMessages.push(messages[e.reason]||'钓鱼失败');}onReady(session.castYaw);}
    if(e.type==='net-ready'){leftHeld=false;lastNetWave=-Infinity;waves.pulse('catch',surface(),e.at);toast('换上抄网 · 10秒内点击水波气泡处');}
    if(e.type==='scoop')props.updateNet.startedAt=e.at;
    if(e.type==='net-struggling')toast('鱼在网里挣扎 · 2.6秒内再点击一下');
    if(e.type==='caught'){onCaught(session.lastCatchName);sounds.play('caught');}
    if(e.type==='ready')onReady(session.castYaw);
    if(e.type==='exhausted')toast('鱼已耗尽耐力 · 继续收线');
-   if(e.type==='settled'&&e.result?.destroyed)toast(e.result.name+'耐久耗尽 · 已卸下');
+   if(e.type==='settled'&&e.result?.destroyed)lossMessages.push(e.result.name+'耐久耗尽 · 已卸下');
+  }
+  if(lossMessages?.length){
+   if(lingering)lossMessages.push('鱼还在四周徘徊','下一竿有60%机会再遇到它');
+   else if(missed)lossMessages.push('可补抛，补抛消耗1个亮片');
+   else if(events.some(e=>e.type==='failed'&&e.reason!=='interrupted'))lossMessages.push('空格重新抛竿');
+   toast(lossMessages.join(' · '));
   }
   for(const r of round.rods)if(!r.landed&&t>=r.session.castAt+FISHING.flight){r.landed=true;if(t-r.session.castAt-FISHING.flight<1.15)waves.pulse('landing',surface(r.session),r.session.castAt+FISHING.flight);}
   if(round.state==='fighting'&&(session.reeling||session.struggling)&&t-lastTrailAt>=.18){lastTrailAt=t;waves.pulse('trail',surface(),t,(.8+session.efficiency*.24)*(session.struggling?trailScale(session.fishMoveSpeed):1));}

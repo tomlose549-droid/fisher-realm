@@ -8,7 +8,7 @@ const colorText=value=>colors[value.toLowerCase()]??value;
 // Pure formatting makes additions and tuning use the same data as the game.
 export function buildFishHelp(entries=FISH_DATA,encounters=getMapEncounterTable()){
   const count=entries.length;
-  const summary=count?`目前有${count}种鱼：${entries.map(f=>f.name).join('、')}。每竿按当前地图配置的概率独立随机遇鱼，具体概率见各鱼种资料；实际成功钓获比例受成功率影响。`:'目前暂无鱼种。';
+  const summary=count?`目前有${count}种鱼：${entries.map(f=>f.name).join('、')}。普通抛竿按当前地图的鱼池独立随机遇鱼。错过咬钩、拉鱼或抄网失败时，黄色及以上的鱼，以及图鉴未解锁的深紫色及以上的鱼，有22%概率在四周徘徊。本次留在钓点期间，接下来六竿的重遇概率依次为60%、50%、40%、30%、20%、10%。重遇时鱼恢复全部耐力，徘徊结束。无论是否钓获，下次抽到同品质或更高品质的鱼时，都会从当前地图全鱼池重抽一次，可能抽到更低品质。`:'目前暂无鱼种。';
   const profiles=entries.map(f=>{
     const s=f.struggle,times=s.durations??[s.firstDuration,s.secondDuration];
     const angle=s.minAngle===s.maxAngle?`${s.minAngle}°`:`${s.minAngle}°–${s.maxAngle}°`;

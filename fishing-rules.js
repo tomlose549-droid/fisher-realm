@@ -67,13 +67,13 @@ export class FishingSession{
     if(remaining>0&&!fish)throw TypeError('Unknown owner fish');
     this.forcedFish=remaining>0?fish:null;this.forcedRemaining=remaining;
   }
-  cast(now,yaw,{encounters=this.encounters,equipment={lineMaximum:100,reelBaseSpeed:3.75,fishSpeedScale:1}}={}){
+  cast(now,yaw,{encounters=this.encounters,selectFish=pickFish,equipment={lineMaximum:100,reelBaseSpeed:3.75,fishSpeedScale:1}}={}){
     this.advance(now);if(this.state!=='idle')return false;
     if(!Number.isFinite(equipment.lineMaximum)||equipment.lineMaximum<100||!Number.isFinite(equipment.reelBaseSpeed)||equipment.reelBaseSpeed<3.75||!Number.isFinite(equipment.fishSpeedScale)||equipment.fishSpeedScale<=0||equipment.fishSpeedScale>1)throw TypeError('Invalid equipment stats');
     this.lineMaximum=equipment.lineMaximum;this.reelBaseSpeed=equipment.reelBaseSpeed;this.fishSpeedScale=equipment.fishSpeedScale;
     this.forcedCastFish=this.forcedRemaining>0?this.forcedFish:null;
     if(this.forcedCastFish)this.profile=this.forcedCastFish;
-    else if(this.randomSpecies)this.profile=pickFish(this.randomUnit(),this.fishPool,encounters);
+    else if(this.randomSpecies)this.profile=selectFish(this.randomUnit(),this.fishPool,encounters);
     this.state='casting';this.castYaw=yaw;this.rodYaw=yaw;
     this.fishX=this.player.x-Math.sin(yaw)*FISHING.distance;this.fishZ=this.player.z-Math.cos(yaw)*FISHING.distance;
     this.castAt=now;this.biteAt=now+this.timing.minWait+this.randomUnit()*(this.timing.maxWait-this.timing.minWait);this.hookDeadline=this.biteAt+this.timing.hookWindow;

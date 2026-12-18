@@ -174,25 +174,6 @@ function sedges(scope,high,near){
  return dst.geometry(scope);
 }
 
-// Individual curved blades give nearby tufts depth when viewed from above.
-function nearBlades(scope,high){
- const dst=surface(),random=rng(8248),steps=high?7:5,count=high?36:22;
- for(let i=0;i<count;i++){
-   const a=i*2.399+random()*.4,base=random()*.13,lean=.12+random()*.35;
-   const h=.45+random()*.5,width=.009+random()*.011;
-   const colour=new T.Color().setHSL(.19+random()*.055,.29+random()*.18,.12+random()*.09);
-   for(let j=0;j<=steps;j++){
-     const t=j/steps,center=radial(a,base+lean*t*t,h*t-.16*lean*t*t*t-.04);
-     for(const side of [-1,1]){
-       const p=center.clone().add(radial(a+Math.PI/2,side*width*(1-t*t),0));
-       const k=dst.vertex(p,(side+1)/2,t,colour.clone().multiplyScalar(.56+.6*t));
-       if(side===1&&j)dst.join(k,2);
-     }
-   }
- }
- return dst.geometry(scope);
-}
-
 function wind(material,time,amount){
  material.customProgramCacheKey=()=> 'lake-wind-'+amount;
  material.onBeforeCompile=shader=>{
@@ -216,9 +197,8 @@ export async function plantWoodland(root,assets,scope,profile,time,foreground){
  const blades=await assets.texture('map-assets/summer-pond/sedge.ktx2');
  blades.colorSpace=T.SRGBColorSpace;blades.anisotropy=4;
  const grass=scope.own(new T.MeshStandardMaterial({...base,map:blades,alphaTest:.39}));
- const individual=scope.own(new T.MeshStandardMaterial({...base,roughness:.68}));
  const high=profile.shadow===2048;
- wind(leaf,time,.009);wind(bark,time,.009);wind(grass,time,.056);wind(individual,time,.056);
+ wind(leaf,time,.009);wind(bark,time,.009);wind(grass,time,.038);
  const random=rng(42917),m=new T.Object3D(),groups=new Map();
  let instances=0,batches=0;
  function batch(name,geometry,mat,entries,shadow){
@@ -244,7 +224,7 @@ export async function plantWoodland(root,assets,scope,profile,time,foreground){
    batch('lake-bark-'+key,wood,bark,entries,lod===0);
    batch('lake-leaves-'+key,crown,leaf,entries,lod===0);
  }
- const clumps=[],near=foreground.map(p=>({...p,spread:1.2,tint:p.variant/3}));
+ const clumps=[],near=foreground.map(p=>({...p,height:p.height*.72,spread:1.3,tint:p.variant/3}));
  for(let i=0;i<230;i++){
    const a=TAU*random();
    for(let j=0;j<(high?6:4);j++){
@@ -252,17 +232,15 @@ export async function plantWoodland(root,assets,scope,profile,time,foreground){
      if(z>22&&Math.abs(x)<2.32)continue;
      const height=(.52+random()*.69)*(.76+.28*Math.sin(a*21));
      const close=Math.hypot(x,z-32)<17;
-     (close?near:clumps).push({x,z,y:elevation(x,z),rotation:TAU*random(),height:height*(close?.72:1.22),spread:1,tint:random()});
+     (close?near:clumps).push({x,z,y:elevation(x,z),rotation:TAU*random(),height:height*(close?.51:1.22),spread:close?1.3:1,tint:random()});
    }
  }
  for(let i=0;i<580;i++){
    const x=(random()-.5)*30,z=29+random()*17;
    if(z<33.5||Math.hypot(x,z-32)<3.6)continue;
-   near.push({x,z,y:elevation(x,z),rotation:TAU*random(),height:.22+.67*random(),spread:1.34,tint:random()});
+   near.push({x,z,y:elevation(x,z),rotation:TAU*random(),height:.22+.36*random(),spread:1.5,tint:random()});
  }
  batch('lake-leaves-sedges',sedges(scope,high,false),grass,clumps,false);
  batch('lake-leaves-grasses',sedges(scope,high,true),grass,near,false);
- const foregroundBlades=near.filter(p=>Math.hypot(p.x,p.z-32)<10);
- batch('lake-leaves-blades',nearBlades(scope,high),individual,foregroundBlades,false);
  return {trees:layout.filter(t=>t.kind!==3).length,batches,instances};
 }

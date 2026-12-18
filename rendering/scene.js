@@ -4,6 +4,7 @@ import {ResourceScope} from './resources.js';
 import {MAP as DEFAULT_MAP,PROFILES as DEFAULT_PROFILES,CHAIRS as DEFAULT_CHAIRS} from './config.js';
 import {terrain,chairs} from './terrain.js';
 import {vegetation} from './vegetation.js';
+import {meadowSurface} from './lake-meadow.js';
 import {createWater} from './water.js';
 export async function createRealistic({renderer,camera,quality,progress,signal,parentScene,visual}){
  const {MAP=DEFAULT_MAP,PROFILES=DEFAULT_PROFILES,CHAIRS=DEFAULT_CHAIRS}=visual??{};
@@ -24,6 +25,7 @@ export async function createRealistic({renderer,camera,quality,progress,signal,p
  if(!visual){
    const [{lakeFilm},{habitat,lakeLight},{tackle}]=await Promise.all([
      import('./lake-film.js'),import('./lake-habitat.js'),import('./lake-tackle.js')]);
+   await meadowSurface(root.getObjectByName('shore-and-lakebed').material,assets,scope,plant.meadow);
    const high=quality==='high',film=lakeFilm(scope,renderer,scene,camera,high);
    const swim=habitat(root,scope,high,time),setLight=lakeLight(root,water,film,time,scope);
    const pose=await tackle({assets,scope,camera,quality,water});

@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import {elevation,rng,MAP} from './config.js';
 import {shorelinePoint} from '../maps/summer-pond.js';
+import {meadowLayout} from './lake-meadow.js';
 
 const TAU=Math.PI*2;
 const point=(...p)=>new T.Vector3(...p);
@@ -48,6 +49,8 @@ export function woodlandLayout(){
    if(Math.hypot(x,z-32)<5)continue;
    add(x,z,Math.min((z-32)*.32,.5+random()**1.5*4.8),3);
  }
+ // Close the gap between the meadow and the tree line beyond the right seat.
+ for(let i=0;i<42;i++)add(18+random()*12,30+random()*14,2.7+random()*4,3);
  return trees;
 }
 
@@ -105,7 +108,7 @@ function grow(kind,variant,lod,high,scope){
  const wood=surface(),leaves=surface(),random=rng(10031+kind*769+variant*331);
  const shrub=kind===3,cypress=kind===1,willow=kind===2;
  const detail=Math.min(2,lod+(high?0:1)+(shrub?1:0));
- const sides=[18,10,5][detail],n=shrub?4:cypress?12:8;
+ const sides=shrub?3:[18,10,5][detail],n=shrub?4:cypress?12:8;
  const sway=.06+random()*.135,lean=random()*TAU;
  const trunk=[],radii=[];
  for(let i=0;i<=n;i++){
@@ -143,7 +146,7 @@ function grow(kind,variant,lod,high,scope){
      limb(wood,path,path.map((_,j)=>.0015+radius*(1-j/(path.length-1))**1.6),high?8:5);
      const sprig=path[Math.floor(path.length*.4)];
      foliage(leaves,sprig,a+.84,.152,.096,kind,.68,2,.27);
-   }else limb(wood,[base,elbow,end],[radius,radius*.58,.002],detail===2?3:5);
+   }else limb(wood,[base,elbow,end],[radius,radius*.58,.002],shrub||detail===2?3:5);
    const w=(cypress?.246:shrub?.78:.364)*(.76+.38*random())*(1-.43*t*t);
    const h=Math.max(.1,Math.min(1.06-end.y,w*(willow?.74:.53+random()*.29)));
    const tone=(.49+.53*t)*(.8+.41*random());
@@ -156,55 +159,97 @@ function grow(kind,variant,lod,high,scope){
  return [wood.geometry(scope),leaves.geometry(scope)];
 }
 
-// Fold the grass towards the ground around a buried centre. Keep real bent
-// blades in the foreground and use fewer folds in the distance.
-function sedges(scope,high,near){
- const dst=surface(),rows=near&&high?3:1,columns=near?4:2;
- for(let i=0;i<(near?3:2);i++){
+// Folded undergrowth between the blades and in the distance. Suppress
+// isolated seed heads where mip filtering would drop their thin stems.
+function sedges(scope,high){
+ const dst=surface(),columns=high?2:1;
+ for(let i=0;i<2;i++){
    const a=i*1.83;
-   for(let j=0;j<=rows;j++)for(let k=0;k<=columns;k++){
-     const u=k/columns,v=j/rows,x=u-.5;
-     const pos=radial(a,x*1.48,v*(1-.18*i)-.105);
-     pos.add(radial(a+1.57,.61*x*x+.11*v*v,0));
-     const c=new T.Color(.63,.73,.78).multiplyScalar(.45+.6*v);
-     const id=dst.vertex(pos,u,1-v,c);
+   for(let j=0;j<=1;j++)for(let k=0;k<=columns;k++){
+     const u=k/columns,v=j,x=u-.5;
+     const pos=radial(a,x*(1.06+v*.65),v*(1.21-.22*i)-.145);
+     pos.add(radial(a+1.57,.68*x*x+.38*v-.1,0));
+     const c=new T.Color(.34,.48,.41).multiplyScalar(.47+.57*v);
+     const id=dst.vertex(pos,i?1-u:u,1-v,c);
      if(k&&j)dst.join(id,columns+1);
    }
  }
- return dst.geometry(scope);
+ const g=dst.geometry(scope);
+ const normals=g.attributes.normal;
+ for(let i=0;i<normals.count;i++){
+   const n=point(normals.getX(i),.62,normals.getZ(i)).normalize();
+   normals.setXYZ(i,n.x,n.y,n.z);
+ }
+ return g;
 }
 
-// A rooted tuft of separate, tapered leaves. Each leaf has a folded centre
-// and bends outwards, with varied height and direction within the same tuft.
-function grassTuft(scope,high,variant){
- const dst=surface(),random=rng(24617+variant*1289);
- const steps=high?5:4,count=high?20:14;
+// Stagger individual roots across a patch. The low mat mixes broad creeping
+// leaves and fresh shoots, whilst the taller grass arches and twists.
+function grassTuft(scope,high,tall,close=false){
+ const random=rng(tall?29867:close?13447:5389),pos=[],colors=[],normals=[],uv=[],index=[];
+ const count=tall?(high?15:10):close?(high?13:10):(high?11:8);
  for(let i=0;i<count;i++){
-   const angle=i*2.399+random()*.8;
-   const base=Math.sqrt(random())*.13;
-   const length=.28+random()*.39,spread=.16+random()*.42;
-   const width=.009+random()*.012,twist=(random()-.5)*1.1;
-   const colour=new T.Color().setHSL(.18+random()*.055,.35+random()*.12,.055+random()*.055);
-   for(let row=0;row<=steps;row++){
-     const t=row/steps,curvature=t*t*(1.0+.18*t);
-     const centre=radial(angle,base+spread*curvature,length*t-.38*spread*t*t*t-.065);
-     const bladeWidth=width*Math.sin(Math.PI*(.1+.9*t))*(1-.65*t);
-     const direction=angle+Math.PI/2+twist*t;
-     for(let col=0;col<3;col++){
-       const side=col-1;
-       const v=centre.clone().add(radial(direction,side*bladeWidth,-Math.abs(side)*bladeWidth*.22));
-       const k=dst.vertex(v,col/2,t,colour.clone().multiplyScalar(.54+.52*t+(col===1?.06:0)));
-       if(row&&col)dst.join(k,3);
+   const broad=!tall&&i%5===0;
+   const a=i*2.4+.85*random(),twist=1.72*(random()-.5);
+   const ground=radial(a,Math.sqrt(random())*(tall?.32:.61),-.125);
+   const h=(.61+random()*.66)*(broad?.71:1);
+   const reach=(.21+.76*random())*(tall?1:.71);
+   const w=(.012+.017*random())*(broad?2.4:tall?1:1.36);
+   const color=new T.Color().setHSL(broad?.24:.189+.05*random(),.54+random()*.19,.041+.067*random());
+   if(i===3)color.set('#736032');
+   const segments=tall||close?(high?4:3):2;
+   for(let j=0;j<=segments;j++){
+     const t=j/segments,dir=a+twist*t;
+     const centre=ground.clone().add(radial(a+twist*.4*t,reach*t*(.19+.81*t),h*t*(1.55-.55*t)-reach*.51*t**3));
+     const width=w*(broad?.18+.89*Math.sin(t*Math.PI):1-.64*t);
+     const k=pos.length/3;
+     for(const side of j===segments?[0]:[-1,1]){
+       const v=centre.clone().add(radial(dir+Math.PI/2,side*width,side*twist*width*.57));
+       const normal=radial(dir+side*.42,.7-.44*t,.87+.27*t).normalize();
+       const c=color.clone().multiplyScalar((.22+.75*t)*(1+side*.22));
+       uv.push(side,t);
+       pos.push(v.x,v.y,v.z);colors.push(c.r,c.g,c.b);normals.push(normal.x,normal.y,normal.z);
      }
+     if(j)index.push(k-2,k-1,k);
+     if(j&&j<segments)index.push(k-1,k+1,k);
    }
  }
- return dst.geometry(scope);
+ const g=scope.own(new T.BufferGeometry());
+ for(const [key,data] of [['position',pos],['color',colors],['normal',normals]])
+   g.setAttribute(key,new T.Float32BufferAttribute(data,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ g.setIndex(index);return g;
 }
 
-function wind(material,time,amount){
- material.customProgramCacheKey=()=> 'lake-wind-'+amount;
+function wind(material,time,amount,type='tree'){
+ material.customProgramCacheKey=()=> 'lake-wind-'+amount+type;
  material.onBeforeCompile=shader=>{
    shader.uniforms.gustTime=time;
+   // Both sides receive diffuse skylight from the top of the patch.
+   if(type!=='tree')shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+     '#include <normal_fragment_begin>\nnormal*=faceDirection;');
+   if(type==='sedge'){
+     // The strip represents many leaves facing different directions.
+     // Attenuate coherent specular flashes from its shared normal.
+     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+       outgoingLight=totalDiffuse+.17*totalSpecular;
+       #include <opaque_fragment>
+     `).replace('#include <alphatest_fragment>',`
+       diffuseColor.a*=smoothstep(.28,.5,vMapUv.y+.05*sin(vMapUv.x*38.));
+       #include <alphatest_fragment>
+     `);
+   }
+   if(type==='blade'){
+     shader.vertexShader='varying vec2 blade;\n'+shader.vertexShader.replace('#include <uv_vertex>',
+       '#include <uv_vertex>\nblade=uv;');
+     shader.fragmentShader='varying vec2 blade;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+       #include <color_fragment>
+       float ridge=abs(blade.x);
+       float vein=1.-smoothstep(.02,.13+fwidth(ridge),ridge);
+       diffuseColor.rgb*=.84+.21*vein+.07*cos(19.*ridge);
+       diffuseColor.rgb*=mix(vec3(.84,.96,.72),vec3(1.05,1.,.87),blade.y);
+     `);
+   }
    shader.vertexShader='uniform float gustTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     float phase=dot(instanceMatrix[3].xz,vec2(.41,.29))+gustTime*1.24;
@@ -223,11 +268,11 @@ export async function plantWoodland(root,assets,scope,profile,time,foreground){
  const leaf=scope.own(new T.MeshStandardMaterial({...base,map:atlas,alphaTest:.38}));
  const blades=await assets.texture('map-assets/summer-pond/sedge.ktx2');
  blades.colorSpace=T.SRGBColorSpace;blades.anisotropy=4;
- const grass=scope.own(new T.MeshStandardMaterial({...base,map:blades,alphaTest:.39}));
- const tuftMaterial=scope.own(new T.MeshStandardMaterial({...base,roughness:.96,envMapIntensity:.35}));
+ const grass=scope.own(new T.MeshStandardMaterial({...base,map:blades,alphaTest:.29,envMapIntensity:.46}));
+ const tuftMaterial=scope.own(new T.MeshStandardMaterial({...base,roughness:.98,envMapIntensity:.24}));
  const high=profile.shadow===2048;
- wind(leaf,time,.009);wind(bark,time,.009);wind(grass,time,.038);wind(tuftMaterial,time,.038);
- const random=rng(42917),m=new T.Object3D(),groups=new Map();
+ wind(leaf,time,.009);wind(bark,time,.009);wind(grass,time,.038,'sedge');wind(tuftMaterial,time,.038,'blade');
+ const m=new T.Object3D(),groups=new Map();
  let instances=0,batches=0;
  function batch(name,geometry,mat,entries,shadow){
    const inst=scope.own(new T.InstancedMesh(geometry,mat,entries.length));
@@ -241,7 +286,11 @@ export async function plantWoodland(root,assets,scope,profile,time,foreground){
  }
  const layout=woodlandLayout();
  for(const tree of layout){
-   if(tree.kind===3)tree.variant=0;
+   if(tree.kind===3){
+     tree.variant=0;
+     // Both distant shrub groups use the same geometry and shadow policy.
+     if(tree.lod===2)tree.lod=1;
+   }
    const key=tree.kind+'-'+tree.variant+'-'+tree.lod;
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push(tree);
@@ -252,29 +301,13 @@ export async function plantWoodland(root,assets,scope,profile,time,foreground){
    batch('lake-bark-'+key,wood,bark,entries,lod===0);
    batch('lake-leaves-'+key,crown,leaf,entries,lod===0);
  }
- const clumps=[],near=foreground.map(p=>({...p,height:p.height*.72,spread:1.3,tint:p.variant/3}));
- for(let i=0;i<230;i++){
-   const a=TAU*random();
-   for(let j=0;j<(high?6:4);j++){
-     const [x,,z]=shorelinePoint(a+random()*.074,1.013+random()**2*.06);
-     if(z>22&&Math.abs(x)<2.32)continue;
-     const height=(.52+random()*.69)*(.76+.28*Math.sin(a*21));
-     const close=Math.hypot(x,z-32)<17;
-     (close?near:clumps).push({x,z,y:elevation(x,z),rotation:TAU*random(),height:height*(close?.51:1.22),spread:close?1.3:1,tint:random()});
-   }
- }
- for(let i=0;i<580;i++){
-   const x=(random()-.5)*30,z=29+random()*17;
-   if(z<33.5||Math.hypot(x,z-32)<3.6)continue;
-   near.push({x,z,y:elevation(x,z),rotation:TAU*random(),height:.22+.36*random(),spread:1.5,tint:random()});
- }
- batch('lake-leaves-sedges',sedges(scope,high,false),grass,clumps,false);
- const close=near.filter(p=>Math.hypot(p.x,p.z-32)<12);
- const middle=near.filter(p=>Math.hypot(p.x,p.z-32)>=12);
- batch('lake-leaves-grasses',sedges(scope,high,true),grass,middle,false);
- for(let variant=0;variant<3;variant++){
-   const entries=close.filter((_,i)=>i%3===variant);
-   if(entries.length)batch('lake-leaves-tuft-'+variant,grassTuft(scope,high,variant),tuftMaterial,entries,false);
- }
- return {trees:layout.filter(t=>t.kind!==3).length,batches,instances};
+ const meadow=meadowLayout(high,foreground);
+ batch('lake-leaves-sedges',sedges(scope,high),grass,meadow.fringe,false);
+ const near=[],mid=[];
+ for(const plant of meadow.short)
+   (Math.hypot(plant.x,plant.z-MAP.spawn.position[2])<3.45?near:mid).push(plant);
+ batch('lake-leaves-tuft-near',grassTuft(scope,high,false,true),tuftMaterial,near,false);
+ batch('lake-leaves-tuft-mid',grassTuft(scope,high,false),tuftMaterial,mid,false);
+ batch('lake-leaves-tuft-long',grassTuft(scope,high,true),tuftMaterial,meadow.long,false);
+ return {trees:layout.filter(t=>t.kind!==3).length,batches,instances,meadow};
 }

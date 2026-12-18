@@ -24,6 +24,7 @@ for(const [id,dir] of Object.entries({'summer-pond':'','amazon-confluence':'amaz
   for(const tier of ['medium','high']){
     const list=new Set([manifest,environment]);
     if(id==='summer-pond'){
+      for(const name of ['diff_2k','nor_gl_1k','arm_1k'])list.add('map-assets/summer-pond/textures/sparse_grass_'+name+'.ktx2');
       for(const name of ['boughs','bark','sedge'])list.add('map-assets/summer-pond/'+name+'.ktx2');
       list.add('map-assets/summer-pond/tackle-'+tier+'.glb');
       for(const f of ['draco_wasm_wrapper.js','draco_decoder.wasm'])list.add('vendor/addons/libs/draco/gltf/'+f);

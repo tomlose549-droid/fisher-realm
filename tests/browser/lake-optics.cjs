@@ -1,6 +1,6 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
-const root=path.resolve(__dirname,'../..'),out=path.join(root,'.qa/lake/trees');
+const root=path.resolve(__dirname,'../..'),out=path.join(root,'.qa/lake',process.env.LAKE_REVIEW_DIR||'trees');
 fs.mkdirSync(out,{recursive:true});
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.wav':'audio/wav','.jpg':'image/jpeg','.wasm':'application/wasm'};
 const server=http.createServer((req,res)=>{
@@ -135,7 +135,7 @@ async function film(p,out){
  try{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']});
-  const mode=process.argv[2]||'proof',sample=mode==='sample',perf=sample||mode==='perf',quick=mode==='preview';
+  const mode=process.argv[2]||'proof',sample=mode==='sample',perf=sample||mode==='perf',quick=mode==='preview'||mode==='survey';
   const p=await browser.newPage({viewport:perf||mode==='budget'?{width:1920,height:1080}:mode==='release'?{width:960,height:540}:{width:1440,height:810}});
   const errors=[];
   p.on('pageerror',e=>{if(errors.length<4)console.error(e);errors.push(e.message);});
@@ -233,7 +233,7 @@ async function film(p,out){
   }else{
    for(const tier of quick?['high']:['high','medium']){
     await quality(tier);
-    for(const id of quick?['day','dusk']:['day','dusk','night','rain']){
+    for(const id of mode==='survey'?['day']:quick?['day','dusk']:['day','dusk','night','rain']){
      await weather(id);
      assert.equal((await state()).map.weather.id,id);
      if(perf){
@@ -261,7 +261,10 @@ async function film(p,out){
       }
       continue;
      }
-     for(const [label,a,b] of [['horizon',0,-.065],['shallows',0,-.285],['bank',-.64,-.19],['inlet',1.26,-.06],['grove',2.72,.13]]){
+     const views=[['horizon',0,-.065],['shallows',0,-.285],['bank',-.64,-.19],['inlet',1.26,-.06],['grove',2.72,.13]];
+     if(mode==='survey'||mode==='grass')views.push(['foot',0,-.94],['right',-1.34,-.29],
+       ['left',.88,-.44],['west',1.98,-.4],['rear',3.14,-.32],['east',-2.16,-.38]);
+     for(const [label,a,b] of views){
        await p.evaluate(([a,b])=>probe.view(a,b),[a,b]);
        await p.waitForTimeout(650);
        const name=tier+'-'+id+'-'+label;

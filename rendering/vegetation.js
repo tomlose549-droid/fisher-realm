@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import {mergeGeometries} from '../vendor/addons/utils/BufferGeometryUtils.js';
-import {MAP,elevation,rng,isSummerPondWater} from './config.js';
+import {MAP,PROFILES,elevation,rng,isSummerPondWater} from './config.js';
 import {plantWoodland} from './lake-woodland.js';
 import {shorelinePoint} from '../maps/summer-pond.js';
 export function inChairViewCorridor(x,z){return [-9.6,9.6].some(dx=>{const dz=-2.8,t=(x*dx+(z-32)*dz)/100;return t>0&&t<1.08&&Math.abs(x*dz-(z-32)*dx)/10<1.15;});}
@@ -18,6 +18,15 @@ export function placements(){const random=rng(4129196739),range=(a,b)=>a+random(
  }
  for(const [x,z,h]of [[-5,27.7,.75],[6,27.5,.7],[-15,23,1.3],[13,-32,.9]])add('tree_stump_01',x,z,h);
  for(const a of [1.38,1.79]){const [x,,z]=shorelinePoint(a,.994);items.push({id:'tree_stump_01',x,z,y:elevation(x,z),height:.4,rotation:range(0,Math.PI*2),tilt:.45,submerged:true});}
+ // Keep the original high-detail rock silhouettes when changing tier.
+ // A shorter LOD radius changes batch indices, not the landscape.
+ const nearRocks=new Map();
+ for(const p of items){
+   if(p.id!=='rock_moss_set_01'||Math.hypot(p.x,p.z-MAP.spawn.position[2])>=PROFILES.high.near)continue;
+   const cell=Math.floor(p.x/32)+':'+Math.floor(p.z/32);
+   p.variant=nearRocks.get(cell)??0;
+   nearRocks.set(cell,p.variant+1);
+ }
  return items;
 }
 function prefabs(gltf,scope,id){const root=gltf.scene,all=[];root.updateMatrixWorld(true);root.traverse(o=>{if(o.isMesh)all.push(o);});const separate=['rock_moss_set_01','fern_02'].includes(id);const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
@@ -46,6 +55,6 @@ export async function vegetation({assets,manifest,scope,profile,time}){const roo
  inst.computeBoundingBox();inst.computeBoundingSphere();root.add(inst);batchCount++;instanceCount+=entries.length;
  }}
  const wood=await plantWoodland(root,assets,scope,profile,time,items.filter(e=>e.hero));
- return {root,diagnostics:{treeCount:wood.trees,batches:batchCount+wood.batches,instances:instanceCount+wood.instances,
+ return {root,meadow:wood.meadow,diagnostics:{treeCount:wood.trees,batches:batchCount+wood.batches,instances:instanceCount+wood.instances,
    lodLevels:3,chunkMeters:32,submergedWood:2,stationFacingImpostors:false,collisionObjects:0,models:keys}};
 }

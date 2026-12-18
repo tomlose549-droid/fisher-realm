@@ -174,6 +174,33 @@ function sedges(scope,high,near){
  return dst.geometry(scope);
 }
 
+// A rooted tuft of separate, tapered leaves. Each leaf has a folded centre
+// and bends outwards, with varied height and direction within the same tuft.
+function grassTuft(scope,high,variant){
+ const dst=surface(),random=rng(24617+variant*1289);
+ const steps=high?5:4,count=high?20:14;
+ for(let i=0;i<count;i++){
+   const angle=i*2.399+random()*.8;
+   const base=Math.sqrt(random())*.13;
+   const length=.28+random()*.39,spread=.16+random()*.42;
+   const width=.009+random()*.012,twist=(random()-.5)*1.1;
+   const colour=new T.Color().setHSL(.18+random()*.055,.35+random()*.12,.055+random()*.055);
+   for(let row=0;row<=steps;row++){
+     const t=row/steps,curvature=t*t*(1.0+.18*t);
+     const centre=radial(angle,base+spread*curvature,length*t-.38*spread*t*t*t-.065);
+     const bladeWidth=width*Math.sin(Math.PI*(.1+.9*t))*(1-.65*t);
+     const direction=angle+Math.PI/2+twist*t;
+     for(let col=0;col<3;col++){
+       const side=col-1;
+       const v=centre.clone().add(radial(direction,side*bladeWidth,-Math.abs(side)*bladeWidth*.22));
+       const k=dst.vertex(v,col/2,t,colour.clone().multiplyScalar(.54+.52*t+(col===1?.06:0)));
+       if(row&&col)dst.join(k,3);
+     }
+   }
+ }
+ return dst.geometry(scope);
+}
+
 function wind(material,time,amount){
  material.customProgramCacheKey=()=> 'lake-wind-'+amount;
  material.onBeforeCompile=shader=>{
@@ -197,8 +224,9 @@ export async function plantWoodland(root,assets,scope,profile,time,foreground){
  const blades=await assets.texture('map-assets/summer-pond/sedge.ktx2');
  blades.colorSpace=T.SRGBColorSpace;blades.anisotropy=4;
  const grass=scope.own(new T.MeshStandardMaterial({...base,map:blades,alphaTest:.39}));
+ const tuftMaterial=scope.own(new T.MeshStandardMaterial({...base,roughness:.96,envMapIntensity:.35}));
  const high=profile.shadow===2048;
- wind(leaf,time,.009);wind(bark,time,.009);wind(grass,time,.038);
+ wind(leaf,time,.009);wind(bark,time,.009);wind(grass,time,.038);wind(tuftMaterial,time,.038);
  const random=rng(42917),m=new T.Object3D(),groups=new Map();
  let instances=0,batches=0;
  function batch(name,geometry,mat,entries,shadow){
@@ -241,6 +269,12 @@ export async function plantWoodland(root,assets,scope,profile,time,foreground){
    near.push({x,z,y:elevation(x,z),rotation:TAU*random(),height:.22+.36*random(),spread:1.5,tint:random()});
  }
  batch('lake-leaves-sedges',sedges(scope,high,false),grass,clumps,false);
- batch('lake-leaves-grasses',sedges(scope,high,true),grass,near,false);
+ const close=near.filter(p=>Math.hypot(p.x,p.z-32)<12);
+ const middle=near.filter(p=>Math.hypot(p.x,p.z-32)>=12);
+ batch('lake-leaves-grasses',sedges(scope,high,true),grass,middle,false);
+ for(let variant=0;variant<3;variant++){
+   const entries=close.filter((_,i)=>i%3===variant);
+   if(entries.length)batch('lake-leaves-tuft-'+variant,grassTuft(scope,high,variant),tuftMaterial,entries,false);
+ }
  return {trees:layout.filter(t=>t.kind!==3).length,batches,instances};
 }

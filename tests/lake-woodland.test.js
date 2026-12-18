@@ -46,6 +46,16 @@ test('both lake plans use the new texture set and 3D branches with lighter mediu
    try{
      const stats=await plantWoodland(root,assets,scope,PROFILES[quality],{value:0},placements().filter(t=>t.hero));
      assert.ok(stats.trees>100);
+     const tufts=root.children.filter(mesh=>mesh.name.startsWith('lake-leaves-tuft-'));
+     assert.ok(tufts.length>1);
+     for(const tuft of tufts){
+       assert.equal(tuft.material.map,null);
+       assert.ok(tuft.geometry.attributes.position.count>100);
+       assert.ok(tuft.geometry.boundingBox===null);
+       tuft.geometry.computeBoundingBox();
+       assert.ok(tuft.geometry.boundingBox.min.y<0);
+       assert.ok(tuft.geometry.boundingBox.max.y>.1);
+     }
      for(const mesh of root.children){
        assert.ok(mesh.isInstancedMesh);
        const g=mesh.geometry;

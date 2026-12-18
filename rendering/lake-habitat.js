@@ -4,7 +4,7 @@ import {ownTree} from './resources.js';
 import {WEATHER_STYLE} from '../weather-rules.js';
 
 // Height, near-water vapour and material response share one weather state.
-export function lakeLight(root,water,film,time,scope,daySun){
+export function lakeLight(root,water,film,time,scope,daySun,cavern=false){
  const mist={value:new T.Color()},density={value:0},sun=water.uniforms.sunDirection;
  // Warm solar aureole remains behind the treeline and is visible to the mirror.
  const halo=new T.Mesh(new T.SphereGeometry(285,32,16),new T.ShaderMaterial({
@@ -76,14 +76,18 @@ export function lakeLight(root,water,film,time,scope,daySun){
    // in rain makes the same leaves catch the changing sky more strongly.
    for(const [material,original] of foliageMaterials)
      material.roughness=id==='rain'?Math.min(original,.42):original;
-   halo.visible=id==='dusk';
+   halo.visible=!cavern&&id==='dusk';
    const style=WEATHER_STYLE[id],u=water.uniforms;
    sun.value.set(...(style?.direction??daySun??[-38,62,33])).normalize();
    density.value=({day:.0018,rain:.006,night:.0028,dusk:.0034})[id];
    mist.value.set(id==='dusk'?'#f6c3a3':style?.horizon??'#cadfed');
    u.daylight.value=({day:1,rain:.08,dusk:.65,night:0})[id];
    u.sunTint.value.set(...({day:[1,.93,.79],rain:[0,0,0],dusk:[1.9,1.03,.43],night:[.1,.16,.24]})[id]);
-   film.warm.value=id==='dusk'?1:0;
+   if(cavern){
+     mist.value.set(({day:'#659599',rain:'#73969c',dusk:'#6d6561',night:'#274263'})[id]);
+     density.value*=.85;
+   }
+   film.warm.value=id==='dusk'?(cavern?.32:1):0;
    water.resetReflection();
  };
 }

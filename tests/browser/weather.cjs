@@ -12,13 +12,31 @@ const server=http.createServer((q,r)=>{if(q.url==='/favicon.ico')return r.writeH
  await new Promise(r=>server.listen(0,'127.0.0.1',r));browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']});const p=await browser.newPage({viewport:{width:1280,height:720}});
  await p.route('**/rendering/scene.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'rendering/scene.js'),'utf8').replace('try{const manifest=await assets.manifest',"try{if(globalThis.weatherTestFail)throw Error('weather recovery probe');const manifest=await assets.manifest")}));p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!m.text().includes('favicon.ico'))errors.push(m.text());});await p.goto('http://127.0.0.1:'+server.address().port+'/weather-harness');await p.waitForFunction(()=>window.weatherHarness);
  let baseline=null;const trees={};
- for(const id of ['summer-pond','amazon-confluence','amazon-flooded-forest','sac-actun'])for(const [weather,n]of [['day',.2],['night',.7],['rain',.85],['dusk',.95]]){
+ for(const id of ['summer-pond','amazon-confluence','amazon-flooded-forest','sac-actun'])for(const [weather,n]of [['day',.2],['night',.7],['rain',.85],['dusk',.95],...(id==='sac-actun'?[['dusk',.95]]:[])]){
   if(process.env.WEATHER_MAPS&&!process.env.WEATHER_MAPS.split(',').includes(id))continue;if(process.env.WEATHER_FOCUS&&weather!==process.env.WEATHER_FOCUS)continue;let state=await p.evaluate(([id,n,q])=>weatherHarness.enter(id,n,q),[id,n,process.env.WEATHER_FOCUS&&!process.env.WEATHER_TIERS?'high':'low']);assert.equal(state.map.weather.id,weather);if(weather==='day')trees[id+':low']=state.map.treeCount;else if(trees[id+':low']!==undefined)assert.equal(state.map.treeCount,trees[id+':low']);
   for(const tier of (process.env.WEATHER_FOCUS&&!process.env.WEATHER_TIERS?[]:['medium','high'])){state=await p.evaluate(q=>weatherHarness.quality(q),tier);assert.equal(state.map.weather.id,weather);assert.equal(state.map.presentation.quality,tier);if(weather==='day')trees[id+':'+tier]=state.map.treeCount;else if(trees[id+':'+tier]!==undefined)assert.equal(state.map.treeCount,trees[id+':'+tier]);}
   await p.waitForTimeout(900);state=await p.evaluate(()=>weatherHarness.state());if(weather==='dusk')assert.equal(state.map.weather.skySource,'map-assets/weather/dusk-sky-v2.jpg');if(weather==='night')assert.equal(state.map.weather.albedoFill,true);await p.screenshot({path:path.join(out,id+'-'+weather+'.png')});rows.push({id,weather,gpu:state.gpu,calls:state.calls,triangles:state.triangles,weatherDiagnostics:state.map.weather});
   if(!process.env.WEATHER_FOCUS||process.env.WEATHER_TIERS){state=await p.evaluate(()=>weatherHarness.quality('low'));assert.equal(state.map.weather.id,weather);}const released=await p.evaluate(()=>weatherHarness.leave());assert.equal(released.roots,1);
   if(!baseline)baseline=released.gpu;else assert.deepEqual(released.gpu,baseline,'released GPU baseline '+id+' '+weather);
   assert.deepEqual(errors,[]);console.log(JSON.stringify({id,weather,result:'passed',release:released.gpu}));
+ }
+ if(rows.some(row=>row.id==='sac-actun')){
+  for(let i=0;i<2;i++){
+   const direct=await p.evaluate(()=>weatherHarness.enter('sac-actun',.95,'high'));
+   assert.equal(direct.map.weather.id,'dusk');
+   assert.equal(direct.map.lakeFilm,true);
+   await p.waitForTimeout(350);
+   if(i) {
+    const restored=await p.evaluate(async()=>{
+     window.weatherCompileFail=true;
+     try{await weatherHarness.command('rain');return false;}
+     catch(e){return e.message.includes('weather compile probe')&&weatherHarness.state().map.weather.id==='dusk';}
+     finally{window.weatherCompileFail=false;}
+    });
+    assert.equal(restored,true);
+   }
+   assert.deepEqual((await p.evaluate(()=>weatherHarness.leave())).gpu,baseline);
+  }
  }
  await p.evaluate(()=>weatherHarness.enter('summer-pond',.85,'low'));await p.evaluate(()=>window.weatherTestFail=true);
  const failed=await p.evaluate(async()=>{try{await weatherHarness.quality('high');return false;}catch(e){return e.message.includes('weather recovery probe');}});assert.equal(failed,true);await p.evaluate(()=>window.weatherTestFail=false);const fallback=await p.evaluate(()=>weatherHarness.quality('low'));assert.equal(fallback.map.weather.id,'rain');assert.deepEqual((await p.evaluate(()=>weatherHarness.leave())).gpu,baseline);assert.deepEqual(errors,[]);

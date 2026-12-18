@@ -27,7 +27,7 @@ export async function createRealistic({renderer,camera,quality,progress,signal,p
      import('./lake-film.js'),import('./lake-habitat.js'),import('./lake-tackle.js')]);
    if(!visual)await meadowSurface(root.getObjectByName('shore-and-lakebed').material,assets,scope,plant.meadow);
    const high=quality==='high',film=lakeFilm(scope,renderer,scene,camera,high);
-   const swim=(visual?.habitat??habitat)(root,scope,high,time),setLight=lakeLight(root,water,film,time,scope,visual?.lighting?.sun);
+   const swim=(visual?.habitat??habitat)(root,scope,high,time,water),setLight=lakeLight(root,water,film,time,scope,visual?.lighting?.sun,visual?.cavern);
    const pose=await tackle({assets,scope,camera,quality,water});
    // The mirror disables automatic shadow updates. Allocate both depth maps
    // before its first draw, including day entries without a weather layer.

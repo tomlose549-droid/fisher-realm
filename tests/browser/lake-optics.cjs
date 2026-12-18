@@ -176,13 +176,13 @@ async function film(p,out){
    await p.route('**/game-time.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game-time.js'),'utf8').replace('performance.now()/1000','performance.now()/1000+window.skip').replace('now(raw=this.raw()){','now(raw=this.raw()){raw=this.raw();')}));
   }
   if(process.env.LAKE_WEATHER)await p.route('**/weather-rules.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'weather-rules.js'),'utf8').replace(/export function weatherUnit\(\)\{[^}]+\}/,'export function weatherUnit(){return '+Number(process.env.LAKE_WEATHER)+';}')}));
-  const mapId=process.env.REALISTIC_MAP_ID,amazon=mapId?.startsWith('amazon-');
-  if(amazon)await p.addInitScript(progress=>localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify({
+  const mapId=process.env.REALISTIC_MAP_ID,amazon=mapId?.startsWith('amazon-'),cave=mapId==='sac-actun',paid=amazon||cave;
+  if(paid)await p.addInitScript(progress=>localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify({
     version:1,items:[],storage:{version:1,coins:3000,quests:{version:1,mainCompleted:0,counts:[0,0],side1Done:false,shop:progress}}
   })),require('./progression-fixture.cjs').mapProgress);
   await p.goto('http://127.0.0.1:'+server.address().port+'/');
   const enter=async(id=mapId)=>{
-    if(!amazon)return require('./enter-lake.cjs')(p);
+    if(!paid)return require('./enter-lake.cjs')(p);
     await p.waitForFunction(()=>window.worldMap?.getState().ready);
     const marker=p.locator('[data-map-id="'+id+'"]');
     if(await p.evaluate(id=>worldMap.getState().selectedMap!==id,id))await marker.click();
@@ -291,10 +291,13 @@ async function film(p,out){
          ['foot',-1.03,-1.16],['right',-1.67,-.09],['left',.49,-.47],['west',1.66,-.51],
          ['rear',3.14,-.32],['east',-2.05,-.49]);
      }
+     if(cave)views.splice(0,views.length,['horizon',-.45,.015],['shallows',-.84,-.39],
+       ['foot',-1.23,-1.06],['ledge',-.16,-.51],['lamp',.65,-.18],['roots',-.59,-.08],
+       ['opening',-.64,.32],['vault',-.48,.99],['left',.19,.06],['right',-1.57,.03],['rear',2.78,.04]);
      for(const [label,a,b] of views){
        await p.evaluate(([a,b])=>probe.view(a,b),[a,b]);
-       await p.waitForTimeout(amazon?300:650);
-       if(amazon&&tier==='high'&&id==='day'&&label==='horizon'){
+       await p.waitForTimeout(paid?300:650);
+       if(paid&&tier==='high'&&id==='day'&&label==='horizon'){
          await p.screenshot({path:path.join(out,'world-preview.png'),style:'body *:not(#scene){visibility:hidden!important} #scene{visibility:visible!important}'});
        }
        const name=tier+'-'+id+'-'+label;

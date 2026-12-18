@@ -23,6 +23,10 @@ for(const [id,dir] of Object.entries({'summer-pond':'','amazon-confluence':'amaz
   plans[id]={};
   for(const tier of ['medium','high']){
     const list=new Set([manifest,environment]);
+    if(cave){
+      list.add('map-assets/summer-pond/bark.ktx2');
+      list.add('map-assets/amazon-confluence/canopy.ktx2');
+    }
     if(id==='amazon-confluence')list.add('map-assets/amazon-confluence/timber.ktx2');
     if(id==='summer-pond'||dir==='amazon/'){
       if(id==='summer-pond')
@@ -30,12 +34,14 @@ for(const [id,dir] of Object.entries({'summer-pond':'','amazon-confluence':'amaz
       if(dir==='amazon/')list.add('map-assets/amazon-confluence/canopy.ktx2');
       else list.add('map-assets/summer-pond/boughs.ktx2');
       for(const name of ['bark','sedge'])list.add('map-assets/summer-pond/'+name+'.ktx2');
+    }
+    if(id==='summer-pond'||dir==='amazon/'||cave){
       list.add('map-assets/summer-pond/tackle-'+tier+'.glb');
       for(const f of ['draco_wasm_wrapper.js','draco_decoder.wasm'])list.add('vendor/addons/libs/draco/gltf/'+f);
     }
     const surfaces=cave?['gravelly_sand','rock_06']:[id==='bynoe-harbour'||dir==='amazon/'?'brown_mud_02':'gravelly_sand'];
     for(const surface of surfaces)for(const {file} of Object.values(textures[surface]))list.add(file);
-    const keys=cave?[...scanGroups().groups.keys(),'island_tree_01:0','dead_tree_trunk:1','rock_moss_set_01:1','fern_02:1']:
+    const keys=cave?[...scanGroups(tier==='high'?1:0).groups.keys(),'rock_moss_set_01:1','fern_02:1']:
       (await import('../rendering/'+dir+'vegetation.js')).vegetationGroups(PROFILES[tier]).keys;
     for(const key of keys){
       const [model,lod]=key.split(':');

@@ -5,7 +5,21 @@ import {PROFILES,elevation,isSummerPondWater} from '../rendering/config.js';
 import {woodlandLayout,plantWoodland} from '../rendering/lake-woodland.js';
 import {placements,inChairViewCorridor} from '../rendering/vegetation.js';
 import {ResourceScope} from '../rendering/resources.js';
+import {lakeLight} from '../rendering/lake-habitat.js';
 import {FILES,PLANS} from '../rendering/asset-catalog.js';
+
+test('rain makes foliage glossier and switching back restores its roughness',()=>{
+ const scope=new ResourceScope(),root=new T.Group();
+ const material=scope.own(new T.MeshStandardMaterial({roughness:.92}));
+ const leaf=new T.Mesh(scope.own(new T.PlaneGeometry()),material);
+ leaf.name='lake-leaves-test';root.add(leaf);
+ const water={uniforms:{sunDirection:{value:new T.Vector3()},daylight:{value:0},sunTint:{value:new T.Color()}},resetReflection(){}};
+ try{
+   const setWeather=lakeLight(root,water,{warm:{value:0}},{value:0},scope);
+   setWeather('rain');assert.equal(material.roughness,.42);
+   setWeather('night');assert.equal(material.roughness,.92);
+ }finally{scope.dispose();}
+});
 
 test('lake tree roots stay on land, clear of chairs, and are stable across quality changes',()=>{
  const trees=woodlandLayout();

@@ -26,6 +26,14 @@ export function woodlandLayout(){
      add(x,z,h,random()<.37?1:random()<.35?2:0);
    }
  }
+ // Additional irregular far-bank crowns close the visible gaps while
+ // preserving a lower skyline around the setting sun.
+ for(let i=0;i<105;i++){
+   const a=Math.PI+(i+random())/105*Math.PI;
+   const [x,,z]=shorelinePoint(a,1.27+random()*.58);
+   const opening=Math.exp(-(((x+6)/15)**2));
+   add(x,z,(5+random()*7)*(1-.48*opening),random()<.35?1:0);
+ }
  for(const [x,z,h,k] of [[-8,36,11,0],[7.7,37,13,1],[-15,31,10,2],[14,33,12,0],
    [-4,43,12,2],[4,48,14,0],[-12,46,16,1],[14,44,14,2]])add(x,z,h,k);
  for(let i=0;i<310;i++){
@@ -166,6 +174,25 @@ function sedges(scope,high,near){
  return dst.geometry(scope);
 }
 
+// Individual curved blades give nearby tufts depth when viewed from above.
+function nearBlades(scope,high){
+ const dst=surface(),random=rng(8248),steps=high?7:5,count=high?36:22;
+ for(let i=0;i<count;i++){
+   const a=i*2.399+random()*.4,base=random()*.13,lean=.12+random()*.35;
+   const h=.45+random()*.5,width=.009+random()*.011;
+   const colour=new T.Color().setHSL(.19+random()*.055,.29+random()*.18,.12+random()*.09);
+   for(let j=0;j<=steps;j++){
+     const t=j/steps,center=radial(a,base+lean*t*t,h*t-.16*lean*t*t*t-.04);
+     for(const side of [-1,1]){
+       const p=center.clone().add(radial(a+Math.PI/2,side*width*(1-t*t),0));
+       const k=dst.vertex(p,(side+1)/2,t,colour.clone().multiplyScalar(.56+.6*t));
+       if(side===1&&j)dst.join(k,2);
+     }
+   }
+ }
+ return dst.geometry(scope);
+}
+
 function wind(material,time,amount){
  material.customProgramCacheKey=()=> 'lake-wind-'+amount;
  material.onBeforeCompile=shader=>{
@@ -189,8 +216,9 @@ export async function plantWoodland(root,assets,scope,profile,time,foreground){
  const blades=await assets.texture('map-assets/summer-pond/sedge.ktx2');
  blades.colorSpace=T.SRGBColorSpace;blades.anisotropy=4;
  const grass=scope.own(new T.MeshStandardMaterial({...base,map:blades,alphaTest:.39}));
+ const individual=scope.own(new T.MeshStandardMaterial({...base,roughness:.68}));
  const high=profile.shadow===2048;
- wind(leaf,time,.009);wind(bark,time,.009);wind(grass,time,.056);
+ wind(leaf,time,.009);wind(bark,time,.009);wind(grass,time,.056);wind(individual,time,.056);
  const random=rng(42917),m=new T.Object3D(),groups=new Map();
  let instances=0,batches=0;
  function batch(name,geometry,mat,entries,shadow){
@@ -234,5 +262,7 @@ export async function plantWoodland(root,assets,scope,profile,time,foreground){
  }
  batch('lake-leaves-sedges',sedges(scope,high,false),grass,clumps,false);
  batch('lake-leaves-grasses',sedges(scope,high,true),grass,near,false);
+ const foregroundBlades=near.filter(p=>Math.hypot(p.x,p.z-32)<10);
+ batch('lake-leaves-blades',nearBlades(scope,high),individual,foregroundBlades,false);
  return {trees:layout.filter(t=>t.kind!==3).length,batches,instances};
 }

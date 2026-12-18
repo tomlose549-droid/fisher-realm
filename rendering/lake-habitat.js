@@ -19,7 +19,7 @@ export function lakeLight(root,water,film,time,scope){
    }`
  }));
  halo.name='dusk-aureole';halo.renderOrder=-1;root.add(ownTree(scope,halo));
- const seen=new Set();
+ const seen=new Set(),foliageMaterials=new Map();
  root.traverse(o=>{
    const m=o.material;
    if(!m||seen.has(m)||!(m.isMeshStandardMaterial||m.isMeshBasicMaterial))return;
@@ -27,6 +27,7 @@ export function lakeLight(root,water,film,time,scope){
    const gravel=o.name==='gravel';
    const shore=o.name==='shore-and-lakebed'||o.name.includes('rock_moss')||o.name==='gravel';
    const leaf=o.name.includes('fern')||o.name.startsWith('lake-leaves')||o.name==='pond-grass';
+   if(leaf&&m.isMeshStandardMaterial)foliageMaterials.set(m,m.roughness);
    const hook=m.onBeforeCompile,key=m.customProgramCacheKey();
    m.customProgramCacheKey=()=>key+':lake-air:'+gravel+shore+':'+leaf;
    m.onBeforeCompile=function(shader,...args){
@@ -71,6 +72,10 @@ export function lakeLight(root,water,film,time,scope){
    };
  });
  return id=>{
+   // Environment lighting is already weather-dependent. A lower roughness
+   // in rain makes the same leaves catch the changing sky more strongly.
+   for(const [material,original] of foliageMaterials)
+     material.roughness=id==='rain'?Math.min(original,.42):original;
    halo.visible=id==='dusk';
    const style=WEATHER_STYLE[id],u=water.uniforms;
    sun.value.set(...(style?.direction??[-38,62,33])).normalize();

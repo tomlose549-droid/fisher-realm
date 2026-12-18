@@ -4,7 +4,7 @@ import {ownTree} from './resources.js';
 import {WEATHER_STYLE} from '../weather-rules.js';
 
 // Height, near-water vapour and material response share one weather state.
-export function lakeLight(root,water,film,time,scope){
+export function lakeLight(root,water,film,time,scope,daySun){
  const mist={value:new T.Color()},density={value:0},sun=water.uniforms.sunDirection;
  // Warm solar aureole remains behind the treeline and is visible to the mirror.
  const halo=new T.Mesh(new T.SphereGeometry(285,32,16),new T.ShaderMaterial({
@@ -25,8 +25,8 @@ export function lakeLight(root,water,film,time,scope){
    if(!m||seen.has(m)||!(m.isMeshStandardMaterial||m.isMeshBasicMaterial))return;
    seen.add(m);
    const gravel=o.name==='gravel';
-   const shore=o.name==='shore-and-lakebed'||o.name.includes('rock_moss')||o.name==='gravel';
-   const leaf=o.name.includes('fern')||o.name.startsWith('lake-leaves')||o.name==='pond-grass';
+   const shore=o.userData.wet||o.name==='shore-and-lakebed'||o.name.includes('rock_moss')||o.name==='gravel';
+   const leaf=o.userData.leaf||o.name.includes('fern')||o.name.startsWith('lake-leaves')||o.name==='pond-grass';
    if(leaf&&m.isMeshStandardMaterial)foliageMaterials.set(m,m.roughness);
    const hook=m.onBeforeCompile,key=m.customProgramCacheKey();
    m.customProgramCacheKey=()=>key+':lake-air:'+gravel+shore+':'+leaf;
@@ -42,7 +42,7 @@ export function lakeLight(root,water,film,time,scope){
      `+shader.fragmentShader;
      if(shore)shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
        #include <roughnessmap_fragment>
-       float level=lakePos.y+.035;
+       float level=lakePos.y-(${water.mesh.position.y.toFixed(4)});
        vec2 p=lakePos.xz;
        float wet=1.-smoothstep(.025,.21+.06*sin(p.x*3.+sin(p.y*7.)),level);
        roughnessFactor=mix(roughnessFactor,.18,wet*smoothstep(-.1,.01,level));
@@ -78,7 +78,7 @@ export function lakeLight(root,water,film,time,scope){
      material.roughness=id==='rain'?Math.min(original,.42):original;
    halo.visible=id==='dusk';
    const style=WEATHER_STYLE[id],u=water.uniforms;
-   sun.value.set(...(style?.direction??[-38,62,33])).normalize();
+   sun.value.set(...(style?.direction??daySun??[-38,62,33])).normalize();
    density.value=({day:.0018,rain:.006,night:.0028,dusk:.0034})[id];
    mist.value.set(id==='dusk'?'#f6c3a3':style?.horizon??'#cadfed');
    u.daylight.value=({day:1,rain:.08,dusk:.65,night:0})[id];
@@ -88,7 +88,7 @@ export function lakeLight(root,water,film,time,scope){
  };
 }
 
-function shoal(high,time){
+export function shoal(high,time,river=false){
  const p=[],c=[],indices=[],n=high?12:8;
  function vertex(x,y,z,color){p.push(x,y,z);c.push(...new T.Color(color).toArray());}
  // Small olive-silver freshwater baitfish, with a forked tail and a dark lateral stripe.
@@ -96,7 +96,8 @@ function shoal(high,time){
  rings.forEach(([x,r],i)=>{
    for(let j=0;j<n;j++){
      const a=j*2*Math.PI/n,y=Math.sin(a);
-     vertex(x,y*r,Math.cos(a)*r*.57,y>.4?0x576443:y<-.38?0xd5ceab:Math.abs(y)<.1?0x394b39:0x9caa83);
+     if(river)vertex(x,y*r*1.32,Math.cos(a)*r*.52,y>.4?0x374839:y<-.38?0xdbc490:x>.22?0x983920:Math.abs(y)<.1?0x283129:0xc3ad64);
+     else vertex(x,y*r,Math.cos(a)*r*.57,y>.4?0x576443:y<-.38?0xd5ceab:Math.abs(y)<.1?0x394b39:0x9caa83);
      if(i){const k=i*n+j,l=i*n+(j+1)%n;indices.push(k-n,k,l,l,l-n,k-n);}
    }
  });

@@ -14,7 +14,11 @@ export function createWater(scope,profile){
  }
  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
  g.setAttribute('bed',new THREE.Float32BufferAttribute(bed,1));g.setIndex(idx);
- const reflector=scope.own(new Reflector(scope.own(new THREE.PlaneGeometry(1,1)),{textureWidth:profile.reflection[0],textureHeight:profile.reflection[1],multisample:0,clipBias:.002}));reflector.rotation.x=-Math.PI/2;reflector.position.y=MAP.water.level;reflector.updateMatrixWorld(true);const reflect=reflector.onBeforeRender.bind(reflector);reflector.onBeforeRender=()=>{};
+ return opticalWater(scope,profile,g,MAP.water.level);
+}
+
+export function opticalWater(scope,profile,g,level,riverColor){
+ const reflector=scope.own(new Reflector(scope.own(new THREE.PlaneGeometry(1,1)),{textureWidth:profile.reflection[0],textureHeight:profile.reflection[1],multisample:0,clipBias:.002}));reflector.rotation.x=-Math.PI/2;reflector.position.y=level;reflector.updateMatrixWorld(true);const reflect=reflector.onBeforeRender.bind(reflector);reflector.onBeforeRender=()=>{};
  const refraction=scope.own(new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true}));refraction.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
  const inversePlane=reflector.matrixWorld.clone().invert();const u={time:{value:0},reflection:{value:reflector.getRenderTarget().texture},mirrorMatrix:{value:new THREE.Matrix4()},sceneColor:{value:refraction.texture},sceneDepth:{value:refraction.depthTexture},resolution:{value:new THREE.Vector2(1,1)},vp:{value:new THREE.Matrix4()},invVP:{value:new THREE.Matrix4()},entry:{value:Array.from({length:4},()=>new THREE.Vector3(999,0,999))},daylight:{value:1},sunTint:{value:new THREE.Vector3(1,.9,.75)},high:{value:profile===undefined?0:profile.refractionScale>.7?1:0},sunDirection:{value:new THREE.Vector3(-.42,.82,.37)}};
  const vertex=`attribute float bed;varying float depth;varying vec3 world;varying vec4 mirror;uniform mat4 mirrorMatrix;void main(){depth=bed;vec4 p=modelMatrix*vec4(position,1.);world=p.xyz;mirror=mirrorMatrix*p;gl_Position=projectionMatrix*viewMatrix*p;}`;
@@ -59,8 +63,8 @@ export function createWater(scope,profile){
    vec3 q=pointAt(uv);
    if(q.y>=world.y){uv=screen;q=bottom;}
    float path=max(0.,world.y-q.y)/max(.1,-ray.y);
-   vec3 tr=exp(-vec3(1.07,.51,.78)*path);
-   vec3 body=mix(vec3(.026,.105,.076)*(.28+.72*daylight),texture2D(sceneColor,uv).rgb,tr);
+   ${riverColor??`vec3 tr=exp(-vec3(1.07,.51,.78)*path);
+   vec3 body=mix(vec3(.026,.105,.076)*(.28+.72*daylight),texture2D(sceneColor,uv).rgb,tr);`}
    vec2 ref=mirror.xy/mirror.w+vec2(d.x,-d.y)*vec2(.17,.29);
    vec3 sky=texture2D(reflection,clamp(ref,.002,.998)).rgb;
    float ci=clamp(dot(eye,n),0.,1.),ct=sqrt(1.-(1.-ci*ci)/(1.333*1.333));
@@ -75,7 +79,7 @@ export function createWater(scope,profile){
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
  }`;
- const material=scope.own(new THREE.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:fragment,depthWrite:true}));const mesh=new THREE.Mesh(g,material);mesh.userData.lakeOptics=true;mesh.name='single-depth-water';mesh.position.y=MAP.water.level;mesh.renderOrder=2;
+ const material=scope.own(new THREE.ShaderMaterial({uniforms:u,vertexShader:vertex,fragmentShader:fragment,depthWrite:true}));const mesh=new THREE.Mesh(g,material);mesh.userData.lakeOptics=true;mesh.name='single-depth-water';mesh.position.y=level;mesh.renderOrder=2;
  let last=-Infinity,disposed=false,adaptive=1;
  return {mesh,refraction,uniforms:u,resetReflection(){last=-Infinity;},setAdaptive(value){adaptive=value;},resize(w,h){const scale=Math.min(1,1920/w,1080/h)*profile.refractionScale;refraction.setSize(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));u.resolution.value.set(w,h);},update(t){u.time.value=t;},render(renderer,scene,camera,time,measure,hidden=[]){if(disposed)return;u.vp.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);u.invVP.value.copy(u.vp.value).invert();const old=renderer.getRenderTarget(),visibility=hidden.map(o=>o.visible);mesh.visible=false;hidden.forEach(o=>o.visible=false);
  try{if(time-last>=profile.reflectionInterval/Math.max(.45,adaptive*adaptive)||time<last){measure('reflection',()=>reflect(renderer,scene,camera));u.mirrorMatrix.value.copy(reflector.material.uniforms.textureMatrix.value).multiply(inversePlane);last=time;}

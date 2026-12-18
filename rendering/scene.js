@@ -22,12 +22,12 @@ export async function createRealistic({renderer,camera,quality,progress,signal,p
  const plant=await (visual?.vegetation??vegetation)({assets,manifest,scope,profile,time});root.add(plant.root);if(signal?.aborted)throw new DOMException('Aborted','AbortError');
  root.traverse(o=>{if(o.isLight||o.name==='shore-and-lakebed'||o.name==='batched-rock_moss_set_01'||o.name.startsWith('tree_stump_01-'))o.layers.enable(1);});
  const water=(visual?.water??createWater)(scope,profile);root.add(water.mesh);scope.own(water);let lake=null;
- if(!visual){
+ if(!visual||visual.habitat){
    const [{lakeFilm},{habitat,lakeLight},{tackle}]=await Promise.all([
      import('./lake-film.js'),import('./lake-habitat.js'),import('./lake-tackle.js')]);
-   await meadowSurface(root.getObjectByName('shore-and-lakebed').material,assets,scope,plant.meadow);
+   if(!visual)await meadowSurface(root.getObjectByName('shore-and-lakebed').material,assets,scope,plant.meadow);
    const high=quality==='high',film=lakeFilm(scope,renderer,scene,camera,high);
-   const swim=habitat(root,scope,high,time),setLight=lakeLight(root,water,film,time,scope);
+   const swim=(visual?.habitat??habitat)(root,scope,high,time),setLight=lakeLight(root,water,film,time,scope,visual?.lighting?.sun);
    const pose=await tackle({assets,scope,camera,quality,water});
    // The mirror disables automatic shadow updates. Allocate both depth maps
    // before its first draw, including day entries without a weather layer.

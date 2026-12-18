@@ -9,7 +9,7 @@ const files=Object.keys(FILES);
 const scenes={
   'summer-pond':['pond-scene.js','rendering/scene.js'],
   'amazon-confluence':['amazon-scene.js','rendering/amazon/scene.js'],
-  'amazon-flooded-forest':['flooded-forest-scene.js'],
+  'amazon-flooded-forest':['amazon-scene.js','rendering/amazon/forest.js'],
   'sac-actun':['cenote-scene.js','rendering/cenote/scene.js'],
   'bynoe-harbour':['rendering/bynoe/classic.js','rendering/bynoe/scene.js']
 };

@@ -12,7 +12,6 @@ test('asset catalog matches the checked-out maps, renderer LOD groups and binary
     assert.deepEqual(assetPlan(id,'low'),[]);
     for(const quality of ['medium','high']){
       const paths=assetPlan(id,quality);
-      if(id==='amazon-flooded-forest'){assert.deepEqual(paths,[]);continue;}
       assert.deepEqual(paths.slice(0,2),decoder);
       assert.equal(paths[2],'map-assets/'+id+'/manifest.json');
       assert.equal(paths.length,new Set(paths).size);

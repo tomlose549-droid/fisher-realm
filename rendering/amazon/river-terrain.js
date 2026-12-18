@@ -1,41 +1,179 @@
-import * as THREE from '../../vendor/three.module.js';
+import * as T from '../../vendor/three.module.js';
 import {mergeGeometries} from '../../vendor/addons/utils/BufferGeometryUtils.js';
-import {MAP,riverBank,amazonWaterMaxZ,elevation,rng} from './config.js';
+import {surface,limb,foliage} from '../lake-woodland.js';
+import {crossSections,elevation,riverBank,rng} from './config.js';
 
-// Display-only meshes: the original water configuration is never mutated.
-export function riverTerrain(scope,ground){
- const positions=[],uv=[],colors=[],indices=[],strips=[-12,-6,-2,-.5,0,.25,.7,1.5,4,10,25,60],N=220;
- for(const side of [-1,1]){const base=positions.length/3;for(let j=0;j<=N;j++){const z=MAP.water.minZ+(amazonWaterMaxZ(MAP.water)-MAP.water.minZ)*j/N;for(let i=0;i<strips.length;i++){const d=strips[i],x=riverBank(z,side,MAP.water)+side*d,y=elevation(x,z);positions.push(x,y,z);uv.push(x/3,z/3);const c=new THREE.Color(d<.5?'#5d5034':d<2?'#80643d':'#53623a');colors.push(c.r,c.g,c.b);if(j&&i){const n=base+j*strips.length+i;indices.push(n,n-1,n-strips.length,n-1,n-strips.length-1,n-strips.length);}}}}
- // Deep center bed spans the channel and widening; no second overlapping water plane.
- const bedBase=positions.length/3;for(let j=0;j<=N;j++){const z=MAP.water.minZ+(amazonWaterMaxZ(MAP.water)-MAP.water.minZ)*j/N;for(const side of [-1,1]){const x=riverBank(z,side,MAP.water);positions.push(x,-5.3,z);uv.push(x/3,z/3);colors.push(.25,.21,.13);}if(j){const n=bedBase+j*2;indices.push(n,n+1,n-2,n+1,n-1,n-2);}}
- for(const [end,dir]of [[MAP.water.minZ,-1],[amazonWaterMaxZ(MAP.water),1]]){const start=positions.length/3,depths=[0,.4,2,8,30,80],left=riverBank(end,-1,MAP.water)-60,right=riverBank(end,1,MAP.water)+60;
- for(let j=0;j<depths.length;j++)for(let i=0;i<=32;i++){const x=left+(right-left)*i/32,z=end+dir*depths[j];positions.push(x,elevation(x,z),z);uv.push(x/3,z/3);colors.push(.21,.26,.13);if(j&&i){const n=start+j*33+i;indices.push(n,n-1,n-33,n-1,n-34,n-33);}}}
- const g=scope.own(new THREE.BufferGeometry());g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('uv1',g.getAttribute('uv').clone());g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();const mat=scope.own(ground.clone());mat.vertexColors=true;mat.side=THREE.DoubleSide;const mesh=new THREE.Mesh(g,mat);mesh.name='shore-and-lakebed';mesh.receiveShadow=true;mesh.layers.enable(1);return mesh;
+export function riverTerrain(scope,ground,map){
+ const positions=[],uv=[],colors=[],indices=[];
+ crossSections(map,true,(x,y,z,i,j,n)=>{
+   const k=positions.length/3;
+   positions.push(x,y,z);uv.push(x*.47+.026*Math.sin(z),z*.47+.03*Math.cos(x*1.7));
+   const algae=T.MathUtils.smoothstep(y+.16*Math.sin(x*2+Math.sin(z*3)),.04,.8);
+   const c=new T.Color(1.47,1.34,1.03).lerp(new T.Color(.58,1.08,.49),algae);
+   colors.push(...c.multiplyScalar(.93+.17*Math.cos(x*2.6-z*1.5)).toArray());
+   if(i&&j)indices.push(k-n-1,k-1,k,k-n-1,k,k-n);
+ });
+ const g=scope.own(new T.BufferGeometry());
+ for(const [key,a,size] of [['position',positions,3],['uv',uv,2],['color',colors,3]])
+   g.setAttribute(key,new T.Float32BufferAttribute(a,size));
+ g.setAttribute('uv1',g.attributes.uv.clone());g.setIndex(indices);g.computeVertexNormals();
+ ground.map.colorSpace=T.SRGBColorSpace;
+ const mat=scope.own(ground.clone());mat.vertexColors=true;
+ const mesh=new T.Mesh(g,mat);mesh.name='shore-and-lakebed';mesh.receiveShadow=true;return mesh;
 }
 
-export async function riverProps({scope,assets,manifest}){
- const root=new THREE.Group(),batches=new Map(),random=rng(7812),station=MAP.spawn.position;
- const source=await assets.model(manifest,'island_tree_01',0);let bark;source.scene.traverse(o=>{if(o.isMesh&&o.material.map&&!o.material.alphaTest&&!bark)bark=o.material;});if(!bark)source.scene.traverse(o=>{if(o.isMesh&&!bark)bark=o.material;});
- bark=scope.own(bark.clone());bark.color.set('#9a987c');bark.roughness=.94;bark.side=THREE.DoubleSide;
- const canvas=document.createElement('canvas');canvas.width=256;canvas.height=512;const ctx=canvas.getContext('2d');ctx.fillStyle='#786346';ctx.fillRect(0,0,256,512);for(let i=0;i<1600;i++){const x=random()*256,y=random()*512;ctx.strokeStyle=i%2?'rgba(34,24,10,.25)':'rgba(220,194,137,.18)';ctx.lineWidth=.5+random()*1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(x+3,y+8,x-2,y+20,x+1,y+40+random()*80);ctx.stroke();}const woodMap=scope.own(new THREE.CanvasTexture(canvas));woodMap.colorSpace=THREE.SRGBColorSpace;woodMap.wrapS=woodMap.wrapT=THREE.RepeatWrapping;woodMap.repeat.set(3,1);
- const wood=scope.own(new THREE.MeshStandardMaterial({color:'#b7a782',map:woodMap,roughness:.92})),metal=scope.own(new THREE.MeshStandardMaterial({color:'#333b33',roughness:.65,metalness:.4})),fabric=scope.own(new THREE.MeshStandardMaterial({color:'#53583a',roughness:1}));
- const add=(geo,mat,name,under=false)=>{if(!batches.has(mat))batches.set(mat,[]);batches.get(mat).push({geo,name,under});};
- const beam=(a,b,r0,r1,mat=bark)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),g=new THREE.CylinderGeometry(r1,r0,d.length(),8,2);g.applyMatrix4(new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(.5),new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()),new THREE.Vector3(1,1,1)));add(g,mat,'wood');};
- const curve=(pts,r,mat=bark)=>add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p))),16,r,6,false),mat,'roots');
- const box=(p,s,mat)=>add(new THREE.BoxGeometry(...s).translate(...p),mat,'platform');
- const p=MAP.water.platform,cx=(p.minX+p.maxX)/2,cz=(p.minZ+p.maxZ)/2;
- for(let z=p.minZ;z<p.maxZ;z+=.35)box([cx,.38,z],[p.maxX-p.minX,.16,.325],wood);
- for(const x of [p.minX+.2,p.maxX-.2])for(const z of [p.minZ+.3,p.maxZ-.3]){beam([x,-1,z],[x,1.02,z],.10,.09,wood);}
- beam([p.minX,1.02,p.minZ+.3],[p.maxX,1.02,p.minZ+.3],.055,.055,wood);
- box([station[0]-2.3,.82,29.9],[1.8,.12,.7],wood);for(const x of [-3,-1.6])box([station[0]+x,.45,29.9],[.08,.8,.08],wood);
- box([station[0]-1.2,.69,30.7],[.85,.5,.65],metal);box([station[0]-1.2,.98,30.7],[.9,.13,.7],fabric);
- // Buttress roots attach to trunks and to the sampled bank, never suspended above water.
- const heroes=[[-1,11],[-1,37],[1,3],[1,27]];
- for(const [side,z]of heroes){const x=riverBank(z,side,MAP.water)+side*1.5,y=elevation(x,z);beam([x,y,z],[x+side*.8,15,z-1],.8,.4);beam([x+side*.8,14,z-1],[x-side*6,16,z-4],.35,.10);for(let i=0;i<7;i++){const a=i*6.283/7,ex=x+Math.cos(a)*(2.5+random()*2),ez=z+Math.sin(a)*3.5,ey=elevation(ex,ez);curve([[x,y+3,z],[x+Math.cos(a),y+.9,z+Math.sin(a)],[ex,Math.max(ey,-.15),ez]],.13+random()*.12);}
- for(let i=0;i<4;i++){const bx=x-side*(1+i*1.1),bz=z-3-i*.3;curve([[bx,15,bz],[bx+.3,9,bz+.3],[bx-.4,3+random()*2,bz]],.025);}}
- for(let i=0;i<8;i++){const z=-35+i*12,side=i%2?1:-1,x=riverBank(z,side,MAP.water)+side*.1;beam([x,-.05,z],[x-side*3,-.1,z-5],.16,.12);}
- for(const [mat,parts]of batches){const g=scope.own(mergeGeometries(parts.map(p=>p.geo)));parts.forEach(p=>p.geo.dispose());const m=new THREE.Mesh(g,mat);m.name='river-props';m.castShadow=m.receiveShadow=true;m.layers.enable(1);root.add(m);}
- const padGeo=scope.own(new THREE.CircleGeometry(1,10)),padMat=scope.own(new THREE.MeshStandardMaterial({color:'#788b36',roughness:.65,side:THREE.DoubleSide})),pads=scope.own(new THREE.InstancedMesh(padGeo,padMat,220)),dummy=new THREE.Object3D();
- for(let i=0;i<220;i++){const z=-90+random()*130,side=i%2?1:-1,x=riverBank(z,side,MAP.water)-side*(.1+random()*1.6),s=.13+random()*.15;dummy.position.set(x,.025,z);dummy.rotation.set(-Math.PI/2,0,random()*6.28);dummy.scale.set(s,s*.78,1);dummy.updateMatrix();pads.setMatrixAt(i,dummy.matrix);}pads.name='surface-floating-leaves';pads.computeBoundingSphere();root.add(pads);
+export async function riverProps({scope,assets,profile},map){
+ const root=new T.Group(),random=rng(7812),[sx,,sz]=map.spawn.position,high=profile.shadow===2048;
+ const [bark,atlas]=await Promise.all(['summer-pond/bark','amazon-confluence/canopy'].map(s=>assets.texture('map-assets/'+s+'.ktx2')));
+ const material=values=>scope.own(new T.MeshStandardMaterial(values));
+ const iron=material({color:'#544f44',roughness:.37,metalness:.82});
+ const canvas=material({color:'#86794d',roughness:.91,side:T.DoubleSide});
+ const enamel=material({color:'#434b34',roughness:.52,metalness:.23});
+ const grain=map.decorations?bark:await assets.texture('map-assets/amazon-confluence/timber.ktx2');
+ if(!map.decorations){
+   grain.wrapS=grain.wrapT=T.MirroredRepeatWrapping;grain.anisotropy=4;grain.colorSpace=T.SRGBColorSpace;
+ }
+ const timber=material({map:grain,bumpMap:grain,bumpScale:.012,roughness:.78,color:'#dfd6c9'});
+ const batches=new Map(),wood=surface(),green=surface(),cuts=surface();
+ function add(mat,geo){
+   if(!batches.has(mat))batches.set(mat,[]);
+   batches.get(mat).push(geo.index?geo.toNonIndexed():geo);
+ }
+ function beam(a,b,r,mat=iron,r2=r){
+   const p=new T.Vector3(...a),q=new T.Vector3(...b),d=q.clone().sub(p);
+   const g=new T.CylinderGeometry(r2,r,d.length(),high?14:9);
+   g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));
+   add(mat,g.translate(...p.lerp(q,.5).toArray()));
+ }
+ function box(mat,x,y,z,w,h,d){
+   const bevel=Math.min(.012,h*.18,d*.15,w*.12);
+   const shape=new T.Shape();
+   shape.moveTo(bevel,bevel);shape.lineTo(w-bevel,bevel);shape.lineTo(w-bevel,h-bevel);
+   shape.lineTo(bevel,h-bevel);shape.closePath();
+   const g=new T.ExtrudeGeometry(shape,{depth:d-bevel*2,bevelSize:bevel,bevelThickness:bevel,bevelSegments:high?2:1});
+   g.translate(-w/2,-h/2,-d/2+bevel);
+   if(mat===timber){
+     const {position:p,uv}=g.attributes,off=random()*9;
+     for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i)*.49+off,p.getZ(i)*.65+p.getY(i)*.71+off);
+   }
+   add(mat,g.translate(x,y,z));
+ }
+ // Irregular, tapered, weathered wood, with sawn or broken ends.
+ function log(points,r,endRadius,leaves=false){
+   const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
+   const path=curve.getPoints(high?17:10);
+   const radii=path.map((v,i)=>{
+     const t=i/(path.length-1);
+     v.y+=Math.sin(Math.PI*t)*r*(.15+.21*Math.sin(8*t));
+     return T.MathUtils.lerp(r,endRadius,t)*(1+.046*Math.sin(i*1.18));
+   });
+   limb(wood,path,radii,high?16:10);
+   for(const [i,j] of [[0,1],[path.length-1,path.length-2]]){
+     const dir=path[i].clone().sub(path[j]).normalize();
+     limb(cuts,[path[i],path[i].clone().addScaledVector(dir,r*.09)],[radii[i],.0001],14);
+   }
+   if(!leaves)return;
+   for(let i=1;i<path.length-1;i++){
+     const a=i*2.399,origin=path[i].clone();origin.y+=radii[i]*.73;
+     foliage(green,origin,a,r*1.46,r*.78,3,.66,2,.1,[.024,.03]);
+     if(i%5===1){
+       const side=Math.sin(a);
+       const fork=origin.clone().add(new T.Vector3(side*r,r,-r));
+       limb(wood,[path[i],fork,fork.clone().add(new T.Vector3(side*r,r*.4,-r*.74))],[r*.35,r*.2,.012],7);
+       foliage(green,fork,a,r*1.78,r*1.45,0,.9,2,.13,[.024,.03]);
+     }
+   }
+ }
+ const d=map.decorations;
+ if(!d){
+   const p=map.water.platform,cx=(p.minX+p.maxX)/2,w=p.maxX-p.minX,step=(p.maxZ-p.minZ)/29;
+   for(let i=0;i<29;i++){
+     const z=p.minZ+(i+.5)*step,joint=cx+((i%3)-1)*2.4;
+     for(const [left,right] of [[p.minX,joint],[joint,p.maxX]])
+       box(timber,(left+right)/2,.38+random()*.004,z,right-left-.007,.16,step-.009);
+     for(const x of [p.minX+.17,joint-.064,joint+.064,p.maxX-.17])
+       beam([x,.456,z],[x,.466,z],.012);
+   }
+   for(const x of [p.minX+.2,p.maxX-.2])for(const z of [p.minZ+.3,p.maxZ-.3]){
+     beam([x,-1.8,z],[x,1.08,z],.125,timber,.092);
+     beam([x,.93,z],[x,.99,z],.103);
+   }
+   beam([p.minX,1.02,p.minZ+.3],[p.maxX,1.02,p.minZ+.3],.055,timber);
+   box(timber,sx-2.3,.82,29.9,1.8,.12,.7);
+   for(const x of [-3,-1.6])box(timber,sx+x,.64,29.9,.08,.36,.46);
+   for(let i=0;i<8;i++){
+     const z=-35+i*12,side=i%2?1:-1,x=riverBank(z,side,map.water)+side*.1;
+     log([[x,-.05,z],[x-side*3,-.1,z-5]],.16,.095);
+   }
+ }else{
+   const [a,b]=d.fallenTree;
+   const bridge=[[-17,-.42,-3],a,[-7,6.35,-7],b,[10,-1.6,-15]];
+   log(bridge,.95,.24,true);
+   const axis=new T.CatmullRomCurve3(bridge.map(p=>new T.Vector3(...p)));
+   for(let i=0;i<27;i++){
+     const start=axis.getPoint(.26+random()*.47),length=1+random()*3.6;
+     const nodes=Array.from({length:10},(_,j)=>start.clone().add(new T.Vector3(.091*Math.sin(j+i),-j*length/9,.14*Math.cos(j*.8))));
+     limb(wood,nodes,nodes.map((_,j)=>.036-.002*j),5);
+     for(let j=1;j<9;j+=2)foliage(green,nodes[j],i+j,.47,.48,2,.68,2,.12,[.024,.03]);
+     foliage(green,start.clone().add(new T.Vector3(0,.41,0)),i,1.62,1.45,3,.94,3,.07,[.024,.03]);
+   }
+   log([[-7,6.35,-7],[-4,8.2,-8],[2,9.3,-9]],.33,.07,true);
+   for(const [points,r] of [[d.submergedLog,.29],[d.floatingLog,.43],[[[sx+6,-.04,19],[sx+12,.31,22]],.38],[[[sx+9,-.06,20.5],[sx+13,.27,15]],.21]])
+     log(points,r,r*.63,points!==d.submergedLog);
+   for(const {from,to,radius:r} of d.backwaterLogs)log([from,to],r,r*.68,true);
+   // Canvas chair, clipped tackle case, net and a lantern on a bank post.
+   const cx=sx-2.35,y=elevation(cx,sz-3.6,map)+.47;
+   for(const x of [cx-.5,cx+.5]){
+     beam([x,-.1,25],[x,y,23.8],.025);beam([x,-.1,23.8],[x,y,25],.025);
+     beam([x,y-.05,25],[x,y+.61,25.12],.023);
+   }
+   box(canvas,cx,y,24.4,1.04,.045,1.2);
+   for(const sign of [-1,1]){
+     beam([cx+sign*.51,y,23.77],[cx+sign*.51,y,25.03],.025);
+     beam([cx+sign*.51,y+.59,25.09],[cx+sign*.51,y+.59,25.15],.029);
+   }
+   box(canvas,cx,y+.36,25.07,1.04,.52,.047);
+   const pole=sx-3.2;
+   beam([pole,.1,24],[pole,2.58,24],.052,timber);
+   beam([pole,2.5,24],[pole+.67,2.5,24],.028);
+   const light=material({color:'#ffbd70',emissive:'#ff9d32',emissiveIntensity:2.2});
+   const lx=pole+.56;
+   beam([lx,2.06,24],[lx,2.4,24],.098,light);
+   for(const level of [2.06,2.4])beam([lx,level,24],[lx,level+.048,24],.132,iron);
+   beam([lx,2.42,24],[lx,2.5,24],.012);
+   for(const side of [-1,1])beam([lx+side*.102,2.08,24],[lx+side*.102,2.4,24],.009);
+   const nx=sx-3.53;
+   beam([nx,.04,26.5],[nx,1.14,26.5],.019);
+   add(iron,new T.TorusGeometry(.44,.015,6,40).translate(nx,1.57,26.5));
+   for(let i=-7;i<=7;i++){
+     const x=i*.058,h=Math.sqrt(.44**2-x*x);
+     beam([nx+x,1.57-h,26.5],[nx+x,1.57+h,26.5],.002);
+     beam([nx-h,1.57+x,26.5],[nx+h,1.57+x,26.5],.002);
+   }
+ }
+ const x=sx-(d?2.58:1.25),z=d?26.56:30.7,y=d?elevation(x,z,map):.46;
+ box(enamel,x,y+.25,z,.95,.5,.62);box(canvas,x,y+.54,z,.985,.11,.66);
+ box(iron,x,y+.47,z,.965,.023,.635);
+ for(const side of [-1,1]){
+   box(iron,x+side*.474,y+.26,z,.03,.21,.22);
+   for(const k of [-1,1])box(iron,x+side*.441,y+.046,z+k*.28,.082,.084,.078);
+   for(let i=-2;i<=2;i++)box(enamel,x+i*.146,y+.235,z+side*.31,.046,.32,.016);
+ }
+ for(const side of [-1,1])box(iron,x+side*.29,y+.47,z,.055,.18,.691);
+ for(const side of [-1,1])beam([x+side*.16,y+.59,z],[x+side*.16,y+.67,z],.018);
+ beam([x-.16,y+.67,z],[x+.16,y+.67,z],.022);
+ for(const [mat,parts] of batches){
+   const mesh=new T.Mesh(scope.own(mergeGeometries(parts)),mat);
+   mesh.castShadow=mesh.receiveShadow=true;mesh.name='river-furniture';
+   if(mat===timber){mesh.userData.wet=true;mesh.layers.enable(1);}
+   root.add(mesh);parts.forEach(g=>g.dispose());
+ }
+ for(const [src,values,name] of [[wood,{map:bark,bumpMap:bark,bumpScale:.084,color:'#99816a'},'driftwood'],
+   [cuts,{map:bark,color:'#eacc95'},'heartwood'],[green,{map:atlas,alphaTest:.35},'epiphyte']]){
+   if(src===green&&!d)continue;
+   const mesh=new T.Mesh(src.geometry(scope),material({...values,roughness:.89,vertexColors:true,side:T.DoubleSide}));
+   mesh.name=name;mesh.userData.wet=src!==green;mesh.userData.leaf=src===green;
+   mesh.receiveShadow=mesh.castShadow=true;mesh.layers.enable(1);root.add(mesh);
+ }
  return root;
 }

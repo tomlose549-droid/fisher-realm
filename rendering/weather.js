@@ -66,6 +66,10 @@ export function createMapWeather({scene,renderer,context,roots,weather,seed,qual
   if(renderer.isWebGLRenderer){const generator=new THREE.PMREMGenerator(renderer);try{env=generator.fromEquirectangular(sky);scene.environment=env.texture;scene.environmentRotation.set(0,0,0);}finally{generator.dispose();}}
   scene.environmentIntensity=(previous.environmentIntensity??1)*style.environment;
   const near=cave?38:weather.id==='rain'?45:75,far=cave?145:weather.id==='rain'?180:250;scene.fog=new THREE.Fog(style.horizon,near,far);
+  if(context.id.startsWith('amazon-')&&quality!=='low'){
+    scene.fog.far=weather.id==='rain'?215:335;
+    scene.fog.color.multiplyScalar(weather.id==='dusk'?.55:.8);
+  }
   const patched=new Set();
   for(const owner of roots)owner.traverse(o=>{
    if(o.userData.weatherSky||o.userData.weatherCloud){const was=o.visible;o.visible=false;undo.push(()=>o.visible=was);}

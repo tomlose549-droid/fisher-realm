@@ -1,5 +1,5 @@
 const {mapProgress,withMapAccess}=require('./progression-fixture.cjs');
-const {chromium}=require('playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const root=path.resolve(__dirname,'../..'),out=path.join(root,'.qa/forest-backwater');
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.wav':'audio/wav'};
@@ -21,7 +21,7 @@ const server=http.createServer((req,res)=>{try{const f=path.resolve(root,decodeU
  await p.screenshot({path:path.join(out,'front.png')});
  await p.mouse.move(300,500);await p.mouse.down({button:'right'});await p.mouse.move(300+(s.targetYaw+2.2)/.003,500,{steps:10});await p.mouse.up({button:'right'});await p.waitForFunction(()=>Math.abs(window.lakeside.getState().yaw+2.2)<.002);await p.screenshot({path:path.join(out,'backwater.png')});
  assert.equal(await p.evaluate(async()=>{const {getMapContext}=await import('./map-registry.js');const c=getMapContext('amazon-flooded-forest');return c.isWater(30,70)&&c.isWater(90,110)&&!c.isWater(130,110);}),true);
- for(const [tier,size] of [['low',[448,280]],['medium',[768,480]],['high',[768,480]],['low',[448,280]]]){
+ for(const [tier,size] of [['low',[448,280]],['medium',[640,360]],['high',[960,540]],['low',[448,280]]]){
   if(await p.locator('#settings-panel').isHidden())await p.locator('#settings-toggle').click();
   await p.locator('#quality').click();
   await p.waitForFunction(tier=>!window.lakeside.getState().renderBusy&&window.lakeside.getState().quality===tier,tier);

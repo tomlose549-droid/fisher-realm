@@ -54,7 +54,7 @@ export function woodlandLayout(){
  return trees;
 }
 
-function surface(){
+export function surface(){
  const p=[],uv=[],colors=[],indices=[];
  return {
    vertex(v,u,w,c){
@@ -72,7 +72,7 @@ function surface(){
 }
 
 // Curved tapered limbs. Each fork originates on the centre line of its parent.
-function limb(dst,nodes,radii,sides){
+export function limb(dst,nodes,radii,sides){
  let axis=point(1,0,0);
  for(let i=0;i<nodes.length;i++){
    const dir=nodes[Math.min(i+1,nodes.length-1)].clone().sub(nodes[Math.max(i-1,0)]).normalize();
@@ -90,8 +90,8 @@ function limb(dst,nodes,radii,sides){
 
 // The boughs bend away from the branch and fold down at the tips. Their bases
 // match the four atlas stem positions in UV space. No camera tracking.
-function foliage(dst,start,a,width,height,tile,tone,segments,tilt){
- const rootU=[.185,.19,.14,.13][tile],rootV=[.045,.028,.065,.065][tile];
+export function foliage(dst,start,a,width,height,tile,tone,segments,tilt,anchor){
+ const rootU=anchor?.[0]??[.185,.19,.14,.13][tile],rootV=anchor?.[1]??[.045,.028,.065,.065][tile];
  const base=new T.Color(.73,.88,1.01).multiplyScalar(tone);
  for(let j=0;j<=segments;j++)for(let i=0;i<=segments;i++){
    const u=i/segments,v=j/segments,x=u-rootU,y=v-rootV;
@@ -185,7 +185,7 @@ function sedges(scope,high){
 
 // Stagger individual roots across a patch. The low mat mixes broad creeping
 // leaves and fresh shoots, whilst the taller grass arches and twists.
-function grassTuft(scope,high,tall,close=false){
+export function grassTuft(scope,high,tall,close=false){
  const random=rng(tall?29867:close?13447:5389),pos=[],colors=[],normals=[],uv=[],index=[];
  const count=tall?(high?15:10):close?(high?13:10):(high?11:8);
  for(let i=0;i<count;i++){
@@ -221,7 +221,7 @@ function grassTuft(scope,high,tall,close=false){
  g.setIndex(index);return g;
 }
 
-function wind(material,time,amount,type='tree'){
+export function wind(material,time,amount,type='tree'){
  material.customProgramCacheKey=()=> 'lake-wind-'+amount+type;
  material.onBeforeCompile=shader=>{
    shader.uniforms.gustTime=time;

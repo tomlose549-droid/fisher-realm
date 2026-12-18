@@ -14,9 +14,9 @@ const server=http.createServer((req,res)=>{try{const f=path.resolve(root,decodeU
   body:fs.readFileSync(path.join(root,'weather-rules.js'),'utf8').replace(/export function weatherUnit\(\)\{[^}]+\}/,'export function weatherUnit(){return .2;}')}));
  await page.goto('http://127.0.0.1:'+server.address().port+'/');await page.waitForFunction(()=>window.worldMap?.getState().ready);
 
- await enter();let s=await state();assert.equal(s.targetFps,25);assert.equal(s.map.basin.width,203);assert.equal(s.map.waterMeshCount,1);assert.equal(s.map.reflectionTargetCount,1);assert.deepEqual(s.map.reflectionSize,[896,504]);assert.ok(Math.abs(s.yaw+.6844)<.002);assert.ok(Math.abs(s.pitch-.0447)<.002);assert.equal(s.storage.coins,72);await page.screenshot({path:path.join(shots,'front.png')});
+ await enter();let s=await state();assert.equal(s.targetFps,25);assert.equal(s.map.basin.width,203);assert.equal(s.map.waterMeshCount,1);assert.equal(s.map.reflectionTargetCount,1);assert.deepEqual(s.map.reflectionSize,[960,540]);assert.ok(Math.abs(s.yaw+.6844)<.002);assert.ok(Math.abs(s.pitch-.0447)<.002);assert.equal(s.storage.coins,72);await page.screenshot({path:path.join(shots,'front.png')});
  await page.mouse.move(300,540);await page.mouse.down({button:'right'});await page.mouse.move(300+(s.targetYaw+2.8)/.003,540,{steps:12});await page.mouse.up({button:'right'});await page.waitForFunction(()=>Math.abs(window.lakeside.getState().yaw+2.8)<.002);await page.screenshot({path:path.join(shots,'right.png')});
- for(const [tier,size] of [['low',[448,280]],['medium',[640,360]],['high',[896,504]],['low',[448,280]]]){
+ for(const [tier,size] of [['low',[448,280]],['medium',[640,360]],['high',[960,540]],['low',[448,280]]]){
   if(await page.locator('#settings-panel').isHidden())await page.locator('#settings-toggle').click();
   await page.locator('#quality').click();
   await page.waitForFunction(tier=>!window.lakeside.getState().renderBusy&&window.lakeside.getState().quality===tier,tier);

@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.97.3",
+  "version": "0.98.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -125,6 +125,8 @@
       "rendering/amazon/river-terrain.js",
       "rendering/amazon/water.js",
       "rendering/amazon/scene.js",
+      "rendering/amazon/forest.js",
+      "rendering/amazon/river-life.js",
       "rendering/cenote/config.js",
       "rendering/cenote/geology.js",
       "rendering/cenote/water.js",

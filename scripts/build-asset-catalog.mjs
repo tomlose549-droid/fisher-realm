@@ -15,7 +15,7 @@ for(const dir of ['vendor','audio','map-images','profile-images','map-assets']){
   }
 }
 // Use the renderer's deterministic placement and LOD choices at build time only.
-for(const [id,dir] of Object.entries({'summer-pond':'','amazon-confluence':'amazon/','bynoe-harbour':'bynoe/','sac-actun':'cenote/'})){
+for(const [id,dir] of Object.entries({'summer-pond':'','amazon-confluence':'amazon/','amazon-flooded-forest':'amazon/','bynoe-harbour':'bynoe/','sac-actun':'cenote/'})){
   const manifest='map-assets/'+id+'/manifest.json';
   const {environment,textures,models}=JSON.parse(readFileSync(manifest));
   const {PROFILES}=await import('../rendering/'+dir+'config.js');
@@ -23,17 +23,20 @@ for(const [id,dir] of Object.entries({'summer-pond':'','amazon-confluence':'amaz
   plans[id]={};
   for(const tier of ['medium','high']){
     const list=new Set([manifest,environment]);
-    if(id==='summer-pond'){
+    if(id==='amazon-confluence')list.add('map-assets/amazon-confluence/timber.ktx2');
+    if(id==='summer-pond'||dir==='amazon/'){
+      if(id==='summer-pond')
       for(const name of ['diff_2k','nor_gl_1k','arm_1k'])list.add('map-assets/summer-pond/textures/sparse_grass_'+name+'.ktx2');
-      for(const name of ['boughs','bark','sedge'])list.add('map-assets/summer-pond/'+name+'.ktx2');
+      if(dir==='amazon/')list.add('map-assets/amazon-confluence/canopy.ktx2');
+      else list.add('map-assets/summer-pond/boughs.ktx2');
+      for(const name of ['bark','sedge'])list.add('map-assets/summer-pond/'+name+'.ktx2');
       list.add('map-assets/summer-pond/tackle-'+tier+'.glb');
       for(const f of ['draco_wasm_wrapper.js','draco_decoder.wasm'])list.add('vendor/addons/libs/draco/gltf/'+f);
     }
-    const surfaces=cave?['gravelly_sand','rock_06']:[id==='bynoe-harbour'?'brown_mud_02':'gravelly_sand'];
+    const surfaces=cave?['gravelly_sand','rock_06']:[id==='bynoe-harbour'||dir==='amazon/'?'brown_mud_02':'gravelly_sand'];
     for(const surface of surfaces)for(const {file} of Object.values(textures[surface]))list.add(file);
     const keys=cave?[...scanGroups().groups.keys(),'island_tree_01:0','dead_tree_trunk:1','rock_moss_set_01:1','fern_02:1']:
       (await import('../rendering/'+dir+'vegetation.js')).vegetationGroups(PROFILES[tier]).keys;
-    if(dir==='amazon/')keys.unshift('island_tree_01:0');
     for(const key of keys){
       const [model,lod]=key.split(':');
       const item=models.find(m=>m.id===model).lods[lod];

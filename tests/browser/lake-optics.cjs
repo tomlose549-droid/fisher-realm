@@ -42,6 +42,12 @@ function traceStorage(){
    if([0x83f0,0x83f1,0x8c4c,0x8c4d,0x8dbb].includes(fmt))return .5;
    formats.add(fmt.toString(16));return 4;
  }
+ watch('texImage2D',(target,level,fmt,w,h)=>{
+   if(level!==0||typeof w!=='number'||typeof h!=='number')return;
+   const cube=target>=gl.TEXTURE_CUBE_MAP_POSITIVE_X&&target<=gl.TEXTURE_CUBE_MAP_NEGATIVE_Z;
+   const binding=cube?gl.TEXTURE_CUBE_MAP:target;
+   estimate(cube?'cube':'images',textures.get(unit+':'+binding),w*h*pixelBytes(fmt)*(cube?6:1));
+ });
  watch('texStorage2D',(target,levels,fmt,w,h)=>{
    const cube=target===gl.TEXTURE_CUBE_MAP,bpp=pixelBytes(fmt);
    let size=0;
@@ -145,6 +151,7 @@ async function film(p,out){
   await p.route('**/main.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'main.js'),'utf8').replace('frame++;sampleFrames++;','frame++;sampleFrames++;window.probe.samples?.push(now);').replace('window.lakeside={',`window.rendererCodes=()=>renderer.info.programs.map(p=>[p.name,p.usedTimes,p.cacheKey.slice(0,110)]);window.probe={
     view(a,b){yaw=targetYaw=a;pitch=targetPitch=b;},
     async weather(id){await map.setWeather(id);showWeather();dismissWelcome();},
+    pass(){return renderMetrics.last;},
     gpu(){return {...window.counts,...renderer.info.memory,programs:renderer.info.programs.length,roots:scene.children.length,rigs:scene.getObjectsByProperty('name','lake-tackle').length};},
     device(){const gl=renderer.getContext();return [gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),gl.drawingBufferWidth,gl.drawingBufferHeight];}
   };window.lakeside={`)}));
@@ -169,8 +176,20 @@ async function film(p,out){
    await p.route('**/game-time.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game-time.js'),'utf8').replace('performance.now()/1000','performance.now()/1000+window.skip').replace('now(raw=this.raw()){','now(raw=this.raw()){raw=this.raw();')}));
   }
   if(process.env.LAKE_WEATHER)await p.route('**/weather-rules.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'weather-rules.js'),'utf8').replace(/export function weatherUnit\(\)\{[^}]+\}/,'export function weatherUnit(){return '+Number(process.env.LAKE_WEATHER)+';}')}));
+  const mapId=process.env.REALISTIC_MAP_ID,amazon=mapId?.startsWith('amazon-');
+  if(amazon)await p.addInitScript(progress=>localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify({
+    version:1,items:[],storage:{version:1,coins:3000,quests:{version:1,mainCompleted:0,counts:[0,0],side1Done:false,shop:progress}}
+  })),require('./progression-fixture.cjs').mapProgress);
   await p.goto('http://127.0.0.1:'+server.address().port+'/');
-  const enter=()=>require('./enter-lake.cjs')(p);
+  const enter=async(id=mapId)=>{
+    if(!amazon)return require('./enter-lake.cjs')(p);
+    await p.waitForFunction(()=>window.worldMap?.getState().ready);
+    const marker=p.locator('[data-map-id="'+id+'"]');
+    if(await p.evaluate(id=>worldMap.getState().selectedMap!==id,id))await marker.click();
+    await marker.click();
+    await require('./finish-workbench.cjs')(p);
+    await p.waitForFunction(id=>window.lakeside?.getState().scene===id&&lakeside.getState().screen==='lake',id);
+  };
   await enter();
   const state=()=>p.evaluate(()=>lakeside.getState());
   const gpu=()=>p.evaluate(()=>probe.gpu());
@@ -193,7 +212,8 @@ async function film(p,out){
     }
   }else if(mode==='budget'){
    for(const tier of ['high','medium']){
-     await p.evaluate(()=>resetPeak());await quality(tier);
+     await quality(tier);
+     if(tier==='medium')await p.evaluate(()=>resetPeak());
      for(const id of ['day','night','rain','dusk']){
        await weather(id);await p.waitForTimeout(500);
        const row=await p.evaluate(()=>glBudget());
@@ -264,13 +284,23 @@ async function film(p,out){
      const views=[['horizon',0,-.065],['shallows',0,-.285],['bank',-.64,-.19],['inlet',1.26,-.06],['grove',2.72,.13]];
      if(mode==='survey'||mode==='grass')views.push(['foot',0,-.94],['right',-1.34,-.29],
        ['left',.88,-.44],['west',1.98,-.4],['rear',3.14,-.32],['east',-2.16,-.38]);
+     if(amazon){
+       const forest=mapId==='amazon-flooded-forest';
+       views.splice(0,views.length,['horizon',forest?-.30:-.6844,forest?-.14:.0447],
+         ['shallows',-1.18,-.43],['bank',-.065,-.24],['inlet',-2.49,-.04],['grove',.94,.15],
+         ['foot',-1.03,-1.16],['right',-1.67,-.09],['left',.49,-.47],['west',1.66,-.51],
+         ['rear',3.14,-.32],['east',-2.05,-.49]);
+     }
      for(const [label,a,b] of views){
        await p.evaluate(([a,b])=>probe.view(a,b),[a,b]);
-       await p.waitForTimeout(650);
+       await p.waitForTimeout(amazon?300:650);
+       if(amazon&&tier==='high'&&id==='day'&&label==='horizon'){
+         await p.screenshot({path:path.join(out,'world-preview.png'),style:'body *:not(#scene){visibility:hidden!important} #scene{visibility:visible!important}'});
+       }
        const name=tier+'-'+id+'-'+label;
        await p.screenshot({path:path.join(out,name+'.png'),timeout:20000});
        assert.equal(await p.evaluate(()=>document.querySelector('#scene').getContext('webgl2').getError()),0,name);
-       const s=await state();report.rows.push({name,metrics:s.renderMetrics,gpu:await gpu()});save();
+       const s=await state();report.rows.push({name,passes:await p.evaluate(()=>probe.pass()),triangles:s.triangles,calls:s.drawCalls,metrics:s.renderMetrics,gpu:await gpu()});save();
        console.log(name,s.measuredFps,s.triangles,s.drawCalls);
      }
     }

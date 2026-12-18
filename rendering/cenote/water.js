@@ -14,7 +14,7 @@ export function createWater(scope,profile){
  return opticalWater(scope,profile,g,level,`
    vec2 offset=(p-vec2(6.,-20.))/vec2(14.,17.);
    float pool=exp(-dot(offset,offset)*1.45);
-   vec3 scatter=(vec3( .006,.086,.128)+vec3( .005,.44,.37)*pool)*(.34+.66*daylight);
+   vec3 scatter=(vec3(.006,.073,.108)+vec3(.008,.32,.28)*pool)*(.42+.58*daylight);
    vec3 transmission=exp(-vec3(.39,.135,.098)*path);
    vec3 body=mix(scatter,texture2D(sceneColor,uv).rgb,transmission);
  `,'pool');

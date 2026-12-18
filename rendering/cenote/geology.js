@@ -10,9 +10,53 @@ function mesh(scope,root,g,mat,name,{shadow=true,under=false}={}){const m=new TH
 
 export function createBed(scope,ground){const root=new THREE.Group(),p=[],uv=[],idx=[],rings=[...Array.from({length:31},(_,i)=>i/31),.98,.99,1],N=288;
  for(let j=0;j<rings.length;j++)for(let i=0;i<=N;i++){const [x,,z]=cenoteShorePoint(i/N*Math.PI*2,rings[j]);p.push(x,habitatBed(x,z),z);uv.push(x/3,z/3);if(j&&i){const n=j*(N+1)+i;idx.push(n,n-1,n-N-1,n-1,n-N-2,n-N-1);}}
+ // Nest fine gravel in patches around the shoal, on the triangulated bed.
+ const groundGeo=geometry(scope,p,uv,idx);
+ const random=rng(10249),d=new THREE.Object3D(),ray=new THREE.Ray();
+ const A=new THREE.Vector3(),B=A.clone(),C=A.clone(),hit=A.clone();
+ // A sample belongs to exactly one angular sector. Only test its two
+ // triangles per annulus, working inwards from the bank.
+ function groundPoint(x,z){
+   const {center,radii}=MAP.water;
+   const angle=Math.atan2((z-center[1])/radii[1],(x-center[0])/radii[0]);
+   const sector=Math.floor((1+angle/(2*Math.PI))%1*N);
+   ray.origin.set(x,1,z);ray.direction.set(0,-1,0);
+   for(let ring=rings.length-2;ring>=0;ring--){
+     const start=6*(ring*N+sector);
+     for(let l=start;l<start+6;l+=3){
+       A.fromArray(p,3*idx[l]);B.fromArray(p,3*idx[l+1]);C.fromArray(p,3*idx[l+2]);
+       if(ray.intersectTriangle(A,B,C,false,hit))return hit;
+     }
+   }
+ }
+ const grit=scope.own(ground.clone());grit.roughness=.93;
+ const chips=scope.own(new THREE.InstancedMesh(scope.own(new THREE.IcosahedronGeometry(1,0)),grit,390));
+ let k=0;
+ for(let i=0;i<26;i++){
+   const x=-22+random()*6,z=15+random()*6;
+   for(let j=0;j<15;j++){
+     const s=.014+random()**3*.094;
+     const pt=groundPoint(x+random()-.5,z+random()-.5);
+     if(!pt||pt.y>-.26)continue;
+     d.position.copy(pt);d.rotation.set(.26,random()*6.28,.14);
+     d.scale.set(s,.44*s,s*.73);d.updateMatrix();chips.setMatrixAt(k,d.matrix);
+     chips.setColorAt(k++,new THREE.Color().setScalar(.31+random()*.97));
+   }
+ }
+ chips.count=k;chips.name='submerged-gravel';chips.layers.set(1);chips.receiveShadow=true;root.add(chips);
  // The wall's first ring joins the bed at scale 1. Extending sand beyond
  // that seam clips the sloped rock behind the station.
- const mat=scope.own(ground.clone());mat.color.set('#dfd1ab');mesh(scope,root,geometry(scope,p,uv,idx),mat,'shore-and-lakebed',{shadow:false,under:true});
+ const mat=scope.own(ground.clone());mat.color.set('#dfd1ab');
+ mat.onBeforeCompile=s=>{
+   s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
+     #include <map_fragment>
+     vec2 grain=lakePos.xz;
+     float pocket=1.-smoothstep(2.,8.,length(grain-vec2(-19.,17.)));
+     float ripple=sin(4.*grain.x+sin(3.*grain.y)+sin(1.7*grain.x+grain.y));
+     diffuseColor.rgb*=mix(vec3(1.),vec3(1.13,1.08,.92)*(.91+.16*ripple),pocket);
+   `);
+ };
+ mesh(scope,root,groundGeo,mat,'shore-and-lakebed',{shadow:false,under:true});
  return root;}
 
 function calciteSurface(material){
@@ -184,10 +228,9 @@ export async function createGeology({scope,assets,manifest,profile,time}){const 
  const scanned=await scanBatches({scope,assets,manifest,root,profile});
  // Root curtains remain attached to the shaft rim above the restored central tree.
  const bark=scope.own(new THREE.MeshStandardMaterial({color:'#66533c',roughness:.95})),rootGeos=[];for(let i=0;i<9;i++){const a=random()*6.28,[x,z]=aperture(a,1.30),[mx,mz]=aperture(a,1.13),[bx,bz]=aperture(a,1.01),top=ceilingHeight(x,z)+SKYLIGHT.shaftHeight*.30/SKYLIGHT.flare,points=[[x,top,z],[mx,ceilingHeight(mx,mz)+SKYLIGHT.shaftHeight*.13/SKYLIGHT.flare,mz],[bx,ceilingHeight(bx,bz)-.5-random()*2,bz]].map(p=>new THREE.Vector3(...p));rootGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),12,.025+random()*.025,6,false));}const rg=scope.own(mergeGeometries(rootGeos));rootGeos.forEach(g=>g.dispose());mesh(scope,root,rg,bark,'opening-root-curtain');
- await addWood({scope,assets,manifest,root});
  const life=await createLife({scope,assets,manifest,profile,time});root.add(life);
  addCamp(scope,root,mat,profile.detail);
- const bounce=new THREE.PointLight('#d5efcd',425,45,2);bounce.position.set(.2,7,-18);root.add(bounce);const skylight=createSkylight(scope);root.add(skylight);
+ const bounce=new THREE.PointLight('#cde4e8',132,38,2);bounce.position.set(-1,4.5,-17);root.add(bounce);const skylight=createSkylight(scope);root.add(skylight);
  // Keep opaque casters off the renderer's shared depth material. Its cached
  // map uniform could re-upload the old branch texture after the view closed.
  const depth=scope.own(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}));
@@ -198,5 +241,3 @@ export async function createGeology({scope,assets,manifest,profile,time}){const 
  root.userData.caveDiagnostics={scannedRockInstances:scanned,flowstoneCount:clusters.length,stalagmiteCount:stalagmites.length,solidRoofThickness:3.1,giantTree:true,paperCards:0,decorationColliders:0,...life.userData.lifeDiagnostics,skylightBeams:3,skylightRadius:SKYLIGHT.radii};
  return root;
 }
-
-async function addWood({scope,assets,manifest,root}){const source=await assets.model(manifest,'dead_tree_trunk',1),box=new THREE.Box3().setFromObject(source.scene),s=box.getSize(new THREE.Vector3()),axis=s.x>s.y&&s.x>s.z?new THREE.Vector3(1,0,0):s.z>s.y?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0),rot=new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(axis,new THREE.Vector3(0,1,0))),parts=[],bounds=new THREE.Box3(),dummy=new THREE.Object3D();source.scene.traverse(o=>{if(o.isMesh){const g=scope.own(o.geometry.clone().applyMatrix4(o.matrixWorld).applyMatrix4(rot));g.computeBoundingBox();bounds.union(g.boundingBox);parts.push({g,m:o.material});}});const c=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3()),width=Math.max(size.x,size.z)/size.y;for(const {g,m}of parts){g.translate(-c.x,-bounds.min.y,-c.z).scale(1/size.y,1/size.y,1/size.y);const inst=scope.own(new THREE.InstancedMesh(g,m,MAP.landmarks.submergedLogs.length));MAP.landmarks.submergedLogs.forEach((log,i)=>{const A=new THREE.Vector3(...log.from),d=new THREE.Vector3(...log.to).sub(A),cross=log.radius*2/width;dummy.position.copy(A);dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.clone().normalize());dummy.scale.set(cross,d.length(),cross);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix);});inst.name='submerged-scanned-wood';inst.layers.enable(1);inst.castShadow=inst.receiveShadow=true;inst.computeBoundingSphere();root.add(inst);}}

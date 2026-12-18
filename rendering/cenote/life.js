@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import {mergeGeometries} from '../../vendor/addons/utils/BufferGeometryUtils.js';
-import {MAP,SWAMP_TREE,SKYLIGHT,rng,aperture,ceilingHeight} from './config.js';
+import {MAP,BANYAN,SKYLIGHT,rng,aperture,ceilingHeight} from './config.js';
+import {limb,surface,foliage} from '../lake-woodland.js';
 import {habitatLayout,habitatBed} from './habitat.js';
 
 export function organicBranch(points,radii,detail=1){const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),steps=detail?40:25,sides=detail?14:10,frames=curve.computeFrenetFrames(steps,false),pos=[],uv=[],idx=[];
@@ -9,19 +10,90 @@ export function organicBranch(points,radii,detail=1){const curve=new THREE.Catmu
 
 function addMesh(scope,root,g,m,name,under=true){scope.own(g);const o=new THREE.Mesh(g,m);o.name=name;o.castShadow=o.receiveShadow=true;if(under)o.layers.enable(1);root.add(o);return o;}
 export const trunkFlare=y=>1+.5*Math.max(0,1-Math.max(0,y)/7)**2;
-async function canopy({scope,assets,manifest,root,time,profile}){
- const source=await assets.model(manifest,'island_tree_01',0),box=new THREE.Box3().setFromObject(source.scene),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),scale=SWAMP_TREE.height/size.y,tree=new THREE.Group(),anchors=[];
- source.scene.traverse(o=>{if(!o.isMesh)return;const g=scope.own(o.geometry.clone().applyMatrix4(o.matrixWorld));g.translate(-center.x,-box.min.y,-center.z);g.scale(scale*SWAMP_TREE.spread,scale,scale*SWAMP_TREE.spread);const p=g.attributes.position;for(let i=0;i<p.count;i++){const f=trunkFlare(p.getY(i));p.setX(i,p.getX(i)*f);p.setZ(i,p.getZ(i)*f);}g.computeVertexNormals();g.computeBoundingSphere();
- const m=scope.own(o.material.clone()),leaf=m.name.includes('leaves');m.transparent=false;m.alphaTest=leaf ? .18 : 0;m.side=THREE.DoubleSide;m.roughness=Math.max(.78,m.roughness);m.envMapIntensity=.65;if(m.normalScale)m.normalScale.setScalar(.45);
- if(leaf){m.color.set('#afc78b');m.emissive.set('#182b0c');m.emissiveIntensity=.1;const inst=scope.own(new THREE.InstancedMesh(g,m,SWAMP_TREE.leafLayers)),d=new THREE.Object3D();for(let j=0;j<SWAMP_TREE.leafLayers;j++){d.position.set(0,(j%3)*.25,0);d.rotation.set(0,(j-2)*.075,0);d.updateMatrix();inst.setMatrixAt(j,d.matrix);}inst.userData.leaf=true;inst.name='dense-swamp-tree-leaves';inst.castShadow=true;inst.receiveShadow=false;inst.computeBoundingSphere();tree.add(inst);
- }else{const mesh=new THREE.Mesh(g,m);mesh.name='scanned-opening-tree-'+m.name;mesh.castShadow=mesh.receiveShadow=true;tree.add(mesh);if(m.name.includes('branches'))for(let i=0;i<p.count;i+=17){const y=p.getY(i),r=Math.hypot(p.getX(i),p.getZ(i));if(y>7&&y<14&&r>2.5&&r<11)anchors.push(new THREE.Vector3().fromBufferAttribute(p,i));}}
- });
- tree.position.set(MAP.landmarks.tree[0],-.35,MAP.landmarks.tree[2]);tree.rotation.y=.65;tree.name='opening-tree-crown';root.add(tree);tree.updateMatrixWorld(true);
- root.userData.branches=anchors.map(v=>v.applyMatrix4(tree.matrixWorld));
- const paths=[],moss=[],random=rng(7833),wood=scope.own(source.scene.getObjectsByProperty('isMesh',true)[0].material.clone());wood.roughness=.92;let count=0;
- for(let i=0;i<SWAMP_TREE.aerialRoots&&anchors.length;i++){const top=anchors[(i*37)%anchors.length].clone(),end=top.clone().add(new THREE.Vector3((random()-.5)*1.3,0,(random()-.5)*1.3));end.y=i%3===0?1+random()*2:habitatBed(end.x,end.z)+.08;const bend=(i%2?1:-1)*(.35+random()*.4);paths.push(organicBranch([top.toArray(),[top.x+bend,top.y*.72,top.z+.3],[end.x-bend*.3,Math.max(end.y+.3,top.y*.28),end.z-.25],end.toArray()],[.09,.065,.035,.012],0));count++;
- if(i%2===0)for(let j=0;j<3;j++)moss.push(organicBranch([[top.x+j*.09,top.y,top.z],[top.x+.14+j*.1,top.y-.7,top.z+.18],[top.x+.08+j*.08,top.y-1.4-random(),top.z+.3]],[.045,.035,.005],0));}
- if(paths.length){addMesh(scope,root,mergeGeometries(paths),wood,'swamp-tree-aerial-roots');paths.forEach(g=>g.dispose());}if(moss.length){const material=scope.own(new THREE.MeshStandardMaterial({color:'#687b49',roughness:.95}));addMesh(scope,root,mergeGeometries(moss),material,'hanging-swamp-moss',false);moss.forEach(g=>g.dispose());}return count;
+// Build the fig around the opening in world space. Low lateral forks support
+// the downward-growing prop roots. The centre leader continues above the rim.
+export function banyanGeometry(scope,detail){
+ const [tx,,tz]=MAP.landmarks.tree,wood=surface(),leaves=surface(),anchors=[],props=[];
+ const random=rng(24804),spray=rng(278),twigs=rng(168);
+ const at=(a,r,y)=>new THREE.Vector3(tx+Math.cos(a)*r,y,tz+Math.sin(a)*r);
+ const offset=(p,a,r,h)=>p.clone().add(new THREE.Vector3(Math.cos(a)*r,h,Math.sin(a)*r));
+ function curve(nodes,radii,thick=false){
+   const spline=new THREE.CatmullRomCurve3(nodes),points=[],widths=[];
+   const steps=thick?(detail?6:4):(detail?3:2);
+   for(let i=0;i<=(nodes.length-1)*steps;i++){
+     const t=i/steps,k=Math.min(nodes.length-2,Math.floor(t));
+     points.push(spline.getPoint(t/(nodes.length-1)));
+     widths.push(THREE.MathUtils.lerp(radii[k],radii[k+1],t-k));
+   }
+   limb(wood,points,widths,thick?(detail?16:11):(detail?7:5));
+   return spline;
+ }
+ const leader=[at(0,0,-.5),at(-.8,.37,2),at(.2,.24,5),at(.9,.69,9),at(-.3,.9,14),at(.4,1.6,23),at(1,.4,BANYAN.height-1)];
+ curve(leader,[.86*trunkFlare(0),.93,.84,.64,.5,.29,.09],true);
+ // Fused stems twist into the main bole and broaden into buttresses.
+ for(let i=0;i<11;i++){
+   const a=i*2.399,r=1.8+random()*1.45;
+   const foot=at(a,r,0);foot.y=habitatBed(foot.x,foot.z)-.35;
+   curve([foot,at(a+.1,r*.68,.68),at(a-.24,1.04,2.7),at(a+.27,.88,4.4),leader[3]],
+     [.55,.5,.31,.29,.19],true);
+ }
+ for(let layer=0;layer<BANYAN.leafLayers;layer++){
+   const count=[7,5,6,6,5][layer],height=[6.25,8.9,13,23,30][layer];
+   for(let j=0;j<count;j++){
+     const a=.52+j*6.283185/count+layer*1.7+random()*.31;
+     const r=BANYAN.spread*(layer===4?4.1:(layer===0?8.1:5.6)+random()*2.6);
+     const start=leader[[1,2,3,4,5][layer]],h=height+random()*1.7;
+     const elbow=at(a-.17,r*.4,h-1.4),fork=at(a+.06,r*.73,h-.65),tip=at(a,r,h+.5);
+     const branch=curve([start,at(a+.12,r*.22,(h+start.y)*.5),elbow,fork,tip],[.58,.46,.34,.21,.05],layer<2);
+     if(layer<2){
+       anchors.push(elbow,fork);
+       const top=j%2?elbow:fork,foot=offset(top,a+.5+(j%3)*1.44,.29+random()*1.32,0);
+       foot.y=habitatBed(foot.x,foot.z)-.24;
+       const mid=offset(top,a-j*.73,.19+.32*random(),-top.y*(.35+.21*random()));
+       props.push({top,foot});
+       curve([top,mid,offset(foot,a+.35,.25,.94-foot.y),foot],[.24,.12+.09*random(),.18,.41],true);
+       for(let k=0;k<(detail?10:6);k++){
+         const base=branch.getPoint((j%2?.5:.75)+twigs()*.16);
+         const length=(.15+.69*twigs())*base.y;
+         curve([base,offset(base,a+.8,.21,-length*.41),offset(base,a-.6,.15,-length)],
+           [.044+.045*twigs(),.027,.007]);
+       }
+     }
+     for(let k=0;k<8;k++){
+       const origin=k<3?elbow:k<6?fork:tip;
+       const bearing=a+(k%2?-1:1)*(.44+1.2*random()),span=1.15+random()*1.97;
+       const end=offset(origin,bearing,span,random()*1.6-.21);
+       curve([origin,offset(origin,bearing-.22,span*.53,.41),end],[.132,.068,.014]);
+       for(let b=0;b<(detail?6:4);b++){
+         const angle=bearing+(b-2.4)*1.01;
+         const w=(1.65+spray()*1.86)*(layer<2?1:1.15);
+         foliage(leaves,end,angle,w,w*(.37+.21*spray()),0,.78+.62*spray(),detail?4:2,.54*spray()-.16,[.024,.03]);
+       }
+     }
+   }
+ }
+ return {wood:wood.geometry(scope),leaves:leaves.geometry(scope),anchors,props};
+}
+
+async function canopy({scope,assets,root,time,profile,bark}){
+ const atlas=await assets.texture('map-assets/amazon-confluence/canopy.ktx2');
+ atlas.colorSpace=THREE.SRGBColorSpace;atlas.anisotropy=4;
+ const crown=banyanGeometry(scope,profile.detail);
+ const branches=scope.own(bark.clone());branches.vertexColors=true;
+ addMesh(scope,root,crown.wood,branches,'banyan-fused-trunks-and-prop-roots');
+ const leaf=scope.own(new THREE.MeshStandardMaterial({map:atlas,vertexColors:true,alphaTest:.36,
+   side:THREE.DoubleSide,roughness:.68,color:'#d6bd99',emissive:'#18290c',emissiveIntensity:.38}));
+ leaf.onBeforeCompile=s=>{
+   s.uniforms.figTime=time;
+   s.vertexShader='uniform float figTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     transformed.x+=.047*uv.y*sin(figTime*1.1+position.x*.8+position.z*.62);
+   `);
+ };
+ const foliageMesh=addMesh(scope,root,crown.leaves,leaf,'banyan-leaf-sprays',false);
+ foliageMesh.userData.leaf=true;
+ root.userData.branches=crown.anchors;
+ return crown.props.length;
 }
 async function stones({scope,assets,manifest,root,layout,time}){const gltf=await assets.model(manifest,'rock_moss_set_01',1),parts=[];gltf.scene.traverse(o=>{if(!o.isMesh)return;const g=scope.own(o.geometry.clone().applyMatrix4(o.matrixWorld));g.computeBoundingBox();const b=g.boundingBox,s=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3()),scale=1/Math.max(s.x,s.y,s.z);g.translate(-c.x,-b.min.y,-c.z);g.scale(scale,scale,scale);parts.push(g);});const base=gltf.scene.getObjectsByProperty('isMesh',true)[0].material,m=scope.own(base.clone());m.color.set('#bab6a2');m.roughness=.84;const dummy=new THREE.Object3D();
  for(let i=0;i<parts.length;i++){const entries=layout.stones.filter(r=>r.variant%parts.length===i),inst=scope.own(new THREE.InstancedMesh(parts[i],m,entries.length));entries.forEach((r,k)=>{dummy.position.set(r.x,r.y,r.z);dummy.rotation.set(0,r.yaw,0);dummy.scale.set(r.scale,r.scale*.7,r.scale);dummy.updateMatrix();inst.setMatrixAt(k,dummy.matrix);});inst.name='submerged-scanned-boulders';inst.layers.enable(1);inst.castShadow=false;inst.receiveShadow=true;inst.computeBoundingSphere();root.add(inst);}}
@@ -66,8 +138,12 @@ async function bankFerns({scope,assets,manifest,root,profile,time}){
  inst.name='rooted-bank-ferns';inst.castShadow=inst.receiveShadow=true;root.add(inst);
  return clumps.length;
 }
-export async function createLife({scope,assets,manifest,profile,time}){const root=new THREE.Group();root.name='cenote-tree-and-submerged-habitat';const layout=habitatLayout(),[tx,,tz]=layout.tree,source=await assets.model(manifest,'island_tree_01',0),bark=scope.own(source.scene.getObjectsByProperty('isMesh',true)[0].material.clone());bark.color.multiplyScalar(.96);bark.roughness=.9;bark.normalScale.setScalar(.65);
+export async function createLife({scope,assets,manifest,profile,time}){const root=new THREE.Group();root.name='cenote-tree-and-submerged-habitat';const layout=habitatLayout();
+ const grain=await assets.texture('map-assets/summer-pond/bark.ktx2');
+ grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.colorSpace=THREE.SRGBColorSpace;grain.anisotropy=4;
+ grain.repeat.set(1,.52);
+ const bark=scope.own(new THREE.MeshStandardMaterial({map:grain,bumpMap:grain,bumpScale:.06,color:'#a69377',roughness:.83,side:THREE.DoubleSide}));
  const geos=[];for(const r of layout.roots)geos.push(organicBranch(r.points,r.radii,profile.detail));const random=rng(5733);for(let i=0;i<10;i++){const a=i*2.399,[x,z]=aperture(a,1.2),[mx,mz]=aperture(a,1.1),[ex,ez]=aperture(a,.94);geos.push(organicBranch([[x,ceilingHeight(x,z)+SKYLIGHT.shaftHeight*.2/SKYLIGHT.flare,z],[mx,ceilingHeight(mx,mz)+SKYLIGHT.shaftHeight*.1/SKYLIGHT.flare,mz],[ex,2+random()*4,ez]],[.045,.03,.009],0));}addMesh(scope,root,mergeGeometries(geos),bark,'ancient-tree-trunk-buttress-and-roots');geos.forEach(g=>g.dispose());
- const aerialRoots=await canopy({scope,assets,manifest,root,time,profile});await stones({scope,assets,manifest,root,layout,time});const grass=aquaticPlants({scope,root,layout,time,detail:profile.detail});const ferns=await bankFerns({scope,assets,manifest,root,profile,time});
- const bounce=new THREE.PointLight('#91eadc',31,16,2);bounce.position.set(-18.6,2.2,15.5);bounce.layers.set(1);root.add(bounce);
- root.userData.lifeDiagnostics={centralTree:true,swampTree:true,treeHeight:SWAMP_TREE.height,treeSpread:SWAMP_TREE.spread,leafLayers:SWAMP_TREE.leafLayers,aerialRoots,treePosition:layout.tree,rootCount:layout.roots.length,hangingRoots:10,submergedBoulders:layout.stones.length,submergedGrassClumps:grass,submergedGrassTop:Math.max(...layout.grass.map(r=>r.y+r.height)),bankFerns:ferns,decorationColliders:0};return root;}
+ const aerialRoots=await canopy({scope,assets,root,time,profile,bark});await stones({scope,assets,manifest,root,layout,time});const grass=aquaticPlants({scope,root,layout,time,detail:profile.detail});const ferns=await bankFerns({scope,assets,manifest,root,profile,time});
+ const bounce=new THREE.PointLight('#a3e9da',23,15,2);bounce.position.set(-20,2.8,17.6);bounce.layers.set(1);root.add(bounce);
+ root.userData.lifeDiagnostics={centralTree:true,treeForm:'banyan',treeHeight:BANYAN.height,treeSpread:BANYAN.spread,leafLayers:BANYAN.leafLayers,aerialRoots,treePosition:layout.tree,rootCount:layout.roots.length,hangingRoots:10,submergedBoulders:layout.stones.length,submergedGrassClumps:grass,submergedGrassTop:Math.max(...layout.grass.map(r=>r.y+r.height)),bankFerns:ferns,decorationColliders:0};return root;}

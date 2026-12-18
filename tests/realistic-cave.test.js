@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {createHash} from 'node:crypto';
-import {MAP,PROFILES,SKYLIGHT,SWAMP_TREE,cenoteShorePoint,isSacActunWater,bedHeight,ceilingHeight,wallPoint,aperture,isAperture,waterSurface} from '../rendering/cenote/config.js';
+import {MAP,PROFILES,SKYLIGHT,BANYAN,cenoteShorePoint,isSacActunWater,bedHeight,ceilingHeight,wallPoint,aperture,isAperture,waterSurface} from '../rendering/cenote/config.js';
 import {ResourceScope} from '../rendering/resources.js';import {createWater} from '../rendering/cenote/water.js';import {flowstoneGeometry,scanGroups} from '../rendering/cenote/geology.js';import {SAC_ACTUN} from '../maps/sac-actun.js';
 test('cave renderer retains original frozen station, water and rock ledge decisions',()=>{assert.equal(MAP,SAC_ACTUN);assert.ok(Object.isFrozen(MAP.water));assert.equal(isSacActunWater(-25,22),false);for(let i=0;i<360;i++){const a=i/360*Math.PI*2,[x,,z]=cenoteShorePoint(a);assert.ok(Math.abs(bedHeight(x,z))<1e-8);const inner=cenoteShorePoint(a,.999);assert.ok(bedHeight(inner[0],inner[2])<0);}});
 test('wall joins original shore and extends through the irregular solid ceiling',()=>{for(let i=0;i<360;i++){const a=i/360*Math.PI*2,p=wallPoint(a,0),q=cenoteShorePoint(a);assert.deepEqual(p,q);const t=wallPoint(a,1);assert.ok(t.every(Number.isFinite));assert.ok(t[1]>ceilingHeight(t[0],t[2]));const [x,z]=aperture(a);assert.ok(Math.abs(Math.hypot((x-6)/SKYLIGHT.radii[0],(z+20)/SKYLIGHT.radii[1])-(1+.08*Math.sin(a*3)+.045*Math.sin(a*7+.3)))<1e-8);}for(let j=0;j<=48;j++){const a=wallPoint(0,j/48),b=wallPoint(Math.PI*2,j/48);a.forEach((v,k)=>assert.ok(Math.abs(v-b[k])<1e-9,'rock seam must close'));}assert.equal(isAperture(6,-20),true);});
@@ -16,7 +16,7 @@ test('organic roots use finite closed radial profiles with smooth normals and fe
 
 import {createSkylight,LIGHT_SHAFTS} from '../rendering/cenote/skylight.js';
 import {trunkFlare} from '../rendering/cenote/life.js';
-test('swamp tree has a wider basal flare and more crown coverage, independent of fishing context',()=>{assert.equal(SWAMP_TREE.height,34);assert.equal(SWAMP_TREE.leafLayers,5);assert.ok(SWAMP_TREE.spread>1);assert.equal(trunkFlare(0),1.5);assert.equal(trunkFlare(7),1);assert.equal(trunkFlare(34),1);assert.ok(trunkFlare(3)>1);assert.equal(SWAMP_TREE.aerialRoots,12);});
+test('banyan has a wider basal flare and more crown coverage, independent of fishing context',()=>{assert.equal(BANYAN.height,34);assert.equal(BANYAN.leafLayers,5);assert.ok(BANYAN.spread>1);assert.equal(trunkFlare(0),1.5);assert.equal(trunkFlare(7),1);assert.equal(trunkFlare(34),1);assert.ok(trunkFlare(3)>1);assert.equal(BANYAN.aerialRoots,12);});
 test('opening sunbeams are bounded 3D volumes from inside the skylight, owned by the map scope',()=>{const scope=new ResourceScope(),mesh=createSkylight(scope);assert.equal(LIGHT_SHAFTS.length,3);for(const shaft of LIGHT_SHAFTS){assert.equal(isAperture(...shaft.top),true);assert.ok(isSacActunWater(shaft.bottom[0],shaft.bottom[2]));}assert.equal(mesh.geometry.type,'BufferGeometry');assert.equal(mesh.material.depthWrite,false);assert.equal(mesh.material.transparent,true);assert.ok(mesh.geometry.index.count<1000);mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox;assert.ok(b.min.y>=.19);assert.ok(b.max.y<25);let disposed=0;mesh.geometry.addEventListener('dispose',()=>disposed++);scope.dispose();scope.dispose();assert.equal(disposed,1);});
 
 test('cave refraction depth follows the visible bed and releases both attachments once',()=>{
@@ -48,4 +48,48 @@ test('both tiers share rock anchors, leave room around the station and use tier-
  }
  assert.ok(habitatBed(-19,16)>bedHeight(-19,16));
  assert.ok(isSacActunWater(-19,16));
+});
+
+import {Object3D} from '../vendor/three.module.js';
+import {banyanGeometry} from '../rendering/cenote/life.js';
+import {caveMinnows,swimPose} from '../rendering/cenote/minnows.js';
+import {FILES,PLANS} from '../rendering/asset-catalog.js';
+test('banyan has grounded support roots on both tiers and no floating timber downloads',()=>{
+ const scope=new ResourceScope();
+ try{
+   const medium=banyanGeometry(scope,0),high=banyanGeometry(scope,1);
+   assert.deepEqual(medium.props,high.props);
+   assert.equal(high.props.length,BANYAN.aerialRoots);
+   for(const {top,foot} of high.props){
+     assert.ok(top.y>3&&foot.y<habitatBed(foot.x,foot.z));
+   }
+   for(const part of ['leaves','wood']){
+     assert.ok(medium[part].index.count<high[part].index.count);
+     assert.ok(high[part].attributes.position.array.every(Number.isFinite));
+   }
+   for(const tier of ['medium','high']){
+     const paths=PLANS['sac-actun'][tier].map(i=>Object.keys(FILES)[i]);
+     assert.ok(!paths.some(path=>/dead_tree_trunk|island_tree_01/.test(path)));
+     assert.ok(paths.some(path=>path.endsWith('/canopy.ktx2')));
+     assert.ok(paths.some(path=>path.endsWith('/bark.ktx2')));
+   }
+ }finally{scope.dispose();}
+});
+test('ambient minnows stay in the refraction pass with clearance above the bed and scanned rocks',()=>{
+ const dummy=new Object3D(),{stones}=habitatLayout();
+ for(const high of [true,false]){
+   const fish=caveMinnows(high,{value:0},{value:1});
+   assert.equal(fish.count,high?12:6);
+   assert.equal(fish.layers.mask,2);
+   for(let i=0;i<fish.count;i++)for(let frame=0;frame<480;frame++){
+     swimPose(i,frame/8,dummy);
+     const {x,y,z}=dummy.position;
+     assert.ok(isSacActunWater(x,z)&&y<-.1&&y>habitatBed(x,z)+.1);
+     for(const rock of stones){
+       if(Math.hypot(rock.x-x,rock.z-z)<rock.scale*.5+.16)
+         assert.ok(y>rock.y+rock.scale*.7+.06);
+     }
+   }
+   fish.dispose();fish.geometry.dispose();fish.material.dispose();
+ }
 });

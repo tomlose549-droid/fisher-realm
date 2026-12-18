@@ -81,6 +81,10 @@ export function createMapWeather({scene,renderer,context,roots,weather,seed,qual
     const local=o.isPointLight&&o.distance<15;
     if(!local){o.intensity*=o.isDirectionalLight?style.direct:style.fill;o.color.set(o.isDirectionalLight?style.sun:style.ambient);if(o.groundColor)o.groundColor.set(weather.id==='night'?'#263646':weather.id==='dusk'?'#946b57':'#56685f');
      if(o.isDirectionalLight){const direction=new THREE.Vector3(...style.direction);o.position.copy(o.target.position).add(direction);if(weather.id==='rain')o.castShadow=false;o.shadow.needsUpdate=true;}}
+    if(sheltered&&!local&&weather.id==='dusk'&&!o.isDirectionalLight){
+      o.color.set(o.isPointLight?'#ffce96':'#c4c4cf');
+      if(o.groundColor)o.groundColor.set('#5a5753');
+    }
     undo.push(()=>{o.intensity=intensity;o.color.copy(color);if(ground)o.groundColor.copy(ground);o.position.copy(position);o.castShadow=cast;});
    }
    for(const m of [].concat(o.material??[])){

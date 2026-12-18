@@ -2,7 +2,7 @@ import {SAC_ACTUN,cenoteShorePoint,isSacActunWater} from '../../maps/sac-actun.j
 export const MAP=SAC_ACTUN;
 export {cenoteShorePoint,isSacActunWater};
 export const PROFILES={medium:{dpr:1,reflection:[640,360],reflectionInterval:.16,refractionScale:.6,shadow:1024,detail:0},high:{dpr:1.05,reflection:[960,540],reflectionInterval:.12,refractionScale:.8,shadow:2048,detail:1}};
-export const SWAMP_TREE=Object.freeze({height:34,spread:1.18,leafLayers:5,aerialRoots:12});
+export const BANYAN=Object.freeze({height:34,spread:1.18,leafLayers:5,aerialRoots:12});
 export const SKYLIGHT=Object.freeze({radii:Object.freeze([14,17]),shaftHeight:6,flare:.48});
 export function rng(seed=81239){return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 const hash=(x,z)=>{let a=Math.imul(x+317,374761393)^Math.imul(z+719,668265263);a=Math.imul(a^(a>>>13),1274126177);return ((a^(a>>>16))>>>0)/4294967295;};

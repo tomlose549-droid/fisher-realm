@@ -133,6 +133,7 @@
       "rendering/cenote/scene.js",
       "rendering/cenote/habitat.js",
       "rendering/cenote/life.js",
+      "rendering/cenote/minnows.js",
       "rendering/cenote/skylight.js",
       "cloud-config.js",
       "cloud-api.js",

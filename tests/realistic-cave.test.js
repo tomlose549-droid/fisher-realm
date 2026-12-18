@@ -16,7 +16,7 @@ test('organic roots use finite closed radial profiles with smooth normals and fe
 
 import {createSkylight,LIGHT_SHAFTS} from '../rendering/cenote/skylight.js';
 import {trunkFlare} from '../rendering/cenote/life.js';
-test('banyan has a wider basal flare and more crown coverage, independent of fishing context',()=>{assert.equal(BANYAN.height,34);assert.equal(BANYAN.leafLayers,5);assert.ok(BANYAN.spread>1);assert.equal(trunkFlare(0),1.5);assert.equal(trunkFlare(7),1);assert.equal(trunkFlare(34),1);assert.ok(trunkFlare(3)>1);assert.equal(BANYAN.aerialRoots,12);});
+test('banyan has a wider basal flare and more crown coverage, independent of fishing context',()=>{assert.equal(BANYAN.height,42);assert.equal(BANYAN.leafLayers,5);assert.ok(BANYAN.spread>1);assert.equal(trunkFlare(0),1.5);assert.equal(trunkFlare(7),1);assert.equal(trunkFlare(42),1);assert.ok(trunkFlare(3)>1);assert.equal(BANYAN.aerialRoots,12);});
 test('opening sunbeams are bounded 3D volumes from inside the skylight, owned by the map scope',()=>{const scope=new ResourceScope(),mesh=createSkylight(scope);assert.equal(LIGHT_SHAFTS.length,3);for(const shaft of LIGHT_SHAFTS){assert.equal(isAperture(...shaft.top),true);assert.ok(isSacActunWater(shaft.bottom[0],shaft.bottom[2]));}assert.equal(mesh.geometry.type,'BufferGeometry');assert.equal(mesh.material.depthWrite,false);assert.equal(mesh.material.transparent,true);assert.ok(mesh.geometry.index.count<1000);mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox;assert.ok(b.min.y>=.19);assert.ok(b.max.y<25);let disposed=0;mesh.geometry.addEventListener('dispose',()=>disposed++);scope.dispose();scope.dispose();assert.equal(disposed,1);});
 
 test('cave refraction depth follows the visible bed and releases both attachments once',()=>{
@@ -58,6 +58,23 @@ test('banyan has grounded support roots on both tiers and no floating timber dow
  const scope=new ResourceScope();
  try{
    const medium=banyanGeometry(scope,0),high=banyanGeometry(scope,1);
+   // Measure the actual vertex buffers as well as the nominal height. The
+   // low crown must leave enough trunk visible from the original station.
+   for(const tree of [medium,high]){
+     tree.wood.computeBoundingBox();tree.leaves.computeBoundingBox();
+     assert.ok(Math.abs(tree.wood.boundingBox.max.y-BANYAN.height)<.1);
+     assert.ok(tree.leaves.boundingBox.min.y>10&&tree.leaves.boundingBox.min.y<14);
+     assert.ok(tree.leaves.boundingBox.max.y>=BANYAN.height);
+     for(const geometry of [tree.wood,tree.leaves]){
+       const p=geometry.attributes.position;
+       for(let i=0;i<p.count;i++){
+         const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+         if(y<10||y>30||isAperture(x,z))continue;
+         const h=ceilingHeight(x,z);
+         assert.ok(y<h||y>h+SKYLIGHT.shaftHeight,'fig intersects limestone rim');
+       }
+     }
+   }
    assert.deepEqual(medium.props,high.props);
    assert.equal(high.props.length,BANYAN.aerialRoots);
    for(const {top,foot} of high.props){

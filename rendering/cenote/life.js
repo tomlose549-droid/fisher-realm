@@ -1,7 +1,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import {mergeGeometries} from '../../vendor/addons/utils/BufferGeometryUtils.js';
 import {MAP,BANYAN,SKYLIGHT,rng,aperture,ceilingHeight} from './config.js';
-import {limb,surface,foliage} from '../lake-woodland.js';
+import {surface,foliage} from '../lake-woodland.js';
 import {habitatLayout,habitatBed} from './habitat.js';
 
 export function organicBranch(points,radii,detail=1){const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),steps=detail?40:25,sides=detail?14:10,frames=curve.computeFrenetFrames(steps,false),pos=[],uv=[],idx=[];
@@ -10,69 +10,168 @@ export function organicBranch(points,radii,detail=1){const curve=new THREE.Catmu
 
 function addMesh(scope,root,g,m,name,under=true){scope.own(g);const o=new THREE.Mesh(g,m);o.name=name;o.castShadow=o.receiveShadow=true;if(under)o.layers.enable(1);root.add(o);return o;}
 export const trunkFlare=y=>1+.5*Math.max(0,1-Math.max(0,y)/7)**2;
-// Build the fig around the opening in world space. Low lateral forks support
-// the downward-growing prop roots. The centre leader continues above the rim.
+// Local X follows the long arm of the crown, Z faces the near bank.
 export function banyanGeometry(scope,detail){
  const [tx,,tz]=MAP.landmarks.tree,wood=surface(),leaves=surface(),anchors=[],props=[];
- const random=rng(24804),spray=rng(278),twigs=rng(168);
- const at=(a,r,y)=>new THREE.Vector3(tx+Math.cos(a)*r,y,tz+Math.sin(a)*r);
- const offset=(p,a,r,h)=>p.clone().add(new THREE.Vector3(Math.cos(a)*r,h,Math.sin(a)*r));
- function curve(nodes,radii,thick=false){
-   const spline=new THREE.CatmullRomCurve3(nodes),points=[],widths=[];
-   const steps=thick?(detail?6:4):(detail?3:2);
-   for(let i=0;i<=(nodes.length-1)*steps;i++){
-     const t=i/steps,k=Math.min(nodes.length-2,Math.floor(t));
-     points.push(spline.getPoint(t/(nodes.length-1)));
-     widths.push(THREE.MathUtils.lerp(radii[k],radii[k+1],t-k));
+ const random=rng(9211),spray=rng(413),tendril=rng(279),cord=rng(937);
+ const v=(x,y,z)=>{
+   const span=x*BANYAN.spread;
+   return new THREE.Vector3(tx+.863*span-.505*z,y,tz+.505*span+.863*z);
+ };
+ const out=(p,a,r,h)=>p.clone().add(new THREE.Vector3(Math.cos(a)*r,h,Math.sin(a)*r));
+
+ // Transport the cross section along the whole branch. Deep soft ribs at the
+ // foot continue into the trunk while the young wood has a smoother surface.
+ function bough(path,widths,size=1){
+   const spline=new THREE.CatmullRomCurve3(path);
+   const steps=(path.length-1)*[detail?3:2,detail?6:4,detail?9:6][size];
+   const sides=[detail?6:4,detail?14:9,detail?56:34][size];
+   const frames=spline.computeFrenetFrames(steps,false);
+   const length=spline.getLength(),phase=path[0].x+path[0].z;
+   const tint=new THREE.Color();
+   for(let i=0;i<=steps;i++){
+     const t=i/steps,center=spline.getPointAt(t),u=spline.getUtoTmapping(t),f=u*(path.length-1);
+     const k=Math.min(path.length-2,Math.floor(f)),r=THREE.MathUtils.lerp(widths[k],widths[k+1],f-k);
+     for(let j=0;j<=sides;j++){
+       const a=2*Math.PI*j/sides;
+       const q=a+phase+.28*Math.sin(t*4)+.1*Math.sin(a*3+t*5);
+       const flute=.65*Math.cos(7*q)+.3*Math.sin(13*q+t*6)+.17*Math.cos(18*q);
+       const R=r*(1+flute*(size===2?.17:.065));
+       const p=center.clone().addScaledVector(frames.normals[i],Math.cos(a)*R)
+         .addScaledVector(frames.binormals[i],Math.sin(a)*R);
+       const light=(.89+.23*flute)*(.65+.35*THREE.MathUtils.smoothstep(p.y,0,3));
+       tint.setRGB(light*1.06,light*.96,light*.84);
+       const index=wood.vertex(p,j/sides*(size===2?4:1),t*length*.42,tint);
+       if(i&&j)wood.join(index,sides+1);
+     }
    }
-   limb(wood,points,widths,thick?(detail?16:11):(detail?7:5));
    return spline;
  }
- const leader=[at(0,0,-.5),at(-.8,.37,2),at(.2,.24,5),at(.9,.69,9),at(-.3,.9,14),at(.4,1.6,23),at(1,.4,BANYAN.height-1)];
- curve(leader,[.86*trunkFlare(0),.93,.84,.64,.5,.29,.09],true);
- // Fused stems twist into the main bole and broaden into buttresses.
- for(let i=0;i<11;i++){
-   const a=i*2.399,r=1.8+random()*1.45;
-   const foot=at(a,r,0);foot.y=habitatBed(foot.x,foot.z)-.35;
-   curve([foot,at(a+.1,r*.68,.68),at(a-.24,1.04,2.7),at(a+.27,.88,4.4),leader[3]],
-     [.55,.5,.31,.29,.19],true);
+
+ const spine=[v(0,-.65,0),v(-.08,1.3,0),v(-.65,4.8,.15),v(-1.24,8.7,.48),
+   v(-.42,12,.12),v(1.15,16,-.45),v(1.54,21,.16),v(.18,27,.5),v(.73,34,0),v(-.22,BANYAN.height,1)];
+ bough(spine,[1.93*trunkFlare(0),1.98,1.43,1.2,.96,.78,.62,.46,.32,.046],2);
+ // Long asymmetric buttresses fuse at different heights along the bole.
+ for(let i=0;i<13;i++){
+   const a=i*2.399,r=2.9+2.75*random();
+   const foot=out(spine[0],a,r,0);foot.y=habitatBed(foot.x,foot.z)-.27;
+   const upper=out(spine[3],a+.37,.93,random()*1.3);
+   bough([foot,out(spine[1],a-.12,r*.65,-.67),out(spine[1],a+.09,1.93,1.04),
+     out(spine[2],a+.23,1.32,.56),upper,spine[4]],[.29,.58,.55,.36,.22,.1]);
  }
- for(let layer=0;layer<BANYAN.leafLayers;layer++){
-   const count=[7,5,6,6,5][layer],height=[6.25,8.9,13,23,30][layer];
-   for(let j=0;j<count;j++){
-     const a=.52+j*6.283185/count+layer*1.7+random()*.31;
-     const r=BANYAN.spread*(layer===4?4.1:(layer===0?8.1:5.6)+random()*2.6);
-     const start=leader[[1,2,3,4,5][layer]],h=height+random()*1.7;
-     const elbow=at(a-.17,r*.4,h-1.4),fork=at(a+.06,r*.73,h-.65),tip=at(a,r,h+.5);
-     const branch=curve([start,at(a+.12,r*.22,(h+start.y)*.5),elbow,fork,tip],[.58,.46,.34,.21,.05],layer<2);
-     if(layer<2){
-       anchors.push(elbow,fork);
-       const top=j%2?elbow:fork,foot=offset(top,a+.5+(j%3)*1.44,.29+random()*1.32,0);
-       foot.y=habitatBed(foot.x,foot.z)-.24;
-       const mid=offset(top,a-j*.73,.19+.32*random(),-top.y*(.35+.21*random()));
-       props.push({top,foot});
-       curve([top,mid,offset(foot,a+.35,.25,.94-foot.y),foot],[.24,.12+.09*random(),.18,.41],true);
-       for(let k=0;k<(detail?10:6);k++){
-         const base=branch.getPoint((j%2?.5:.75)+twigs()*.16);
-         const length=(.15+.69*twigs())*base.y;
-         curve([base,offset(base,a+.8,.21,-length*.41),offset(base,a-.6,.15,-length)],
-           [.044+.045*twigs(),.027,.007]);
-       }
-     }
-     for(let k=0;k<8;k++){
-       const origin=k<3?elbow:k<6?fork:tip;
-       const bearing=a+(k%2?-1:1)*(.44+1.2*random()),span=1.15+random()*1.97;
-       const end=offset(origin,bearing,span,random()*1.6-.21);
-       curve([origin,offset(origin,bearing-.22,span*.53,.41),end],[.132,.068,.014]);
-       for(let b=0;b<(detail?6:4);b++){
-         const angle=bearing+(b-2.4)*1.01;
-         const w=(1.65+spray()*1.86)*(layer<2?1:1.15);
-         foliage(leaves,end,angle,w,w*(.37+.21*spray()),0,.78+.62*spray(),detail?4:2,.54*spray()-.16,[.024,.03]);
-       }
+
+ // Off-centre scaffolds leave windows of sky between the major forks.
+ // Each row gives the trunk attachment, crook, fork and distal growing tip.
+ const arms=[
+   [3,[-4.4,11,1],[-6.7,12.3,3.1],[-9.8,15.2,4.5]],
+   [3,[2.65,11.9,1.9],[7.9,13.7,2.7],[12.1,14.6,3.4]],
+   [3,[-2.5,12.1,4.5],[-1.5,14.4,7.3],[-3.4,16.1,9.1]],
+   [4,[1.6,13.6,-3.3],[4.6,15.5,-6.1],[8.2,17.4,-6.9]],
+   [4,[-4.1,14,-2.4],[-7.3,15.8,-3.5],[-9.6,18.9,-1.6]],
+   [4,[3.5,15.2,3],[4.7,17.9,6.3],[7.4,18.8,8.3]],
+   [5,[-1.7,18.6,1.5],[-5.8,20.4,4.2],[-9.5,20.6,6.6]],
+   [5,[4.6,17.7,-.5],[7,20.2,-2],[10.2,22.9,-1.4]],
+   [5,[1.1,19,-4.2],[-1.7,22.1,-5.3],[-4.1,23,-6.5]],
+   [6,[-1.2,23.5,3.6],[-4.2,25.5,5.1],[-6.5,28,5.6]],
+   [6,[4.7,23.7,2.9],[5.8,26.7,5.1],[9.1,27,6.3]],
+   [6,[2.4,24.3,-4],[3.7,27,-6],[6.8,28,-7]]
+ ];
+ const foliageAt=(p,a,w)=>{
+   const count=detail?7:5;
+   for(let i=0;i<count;i++){
+     const dir=a+(i-2.6)*.83+spray()*.48,scale=w*(.64+.61*spray());
+     foliage(leaves,p,dir,scale,scale*(.39+.26*spray()),0,.82+.53*spray(),
+       detail?4:2,spray()*.67-.26,[.024,.03]);
+   }
+ };
+ function branchlets(arm,n){
+   for(let j=0;j<n;j++){
+     const base=arm.getPoint(.44+.55*j/(n-1));
+     const a=Math.atan2(base.z-tz,base.x-tx)+(j%2?-1:1)*(.25+random()*1.54);
+     const reach=1+random()*2.35,rise=.37+random()*1.74;
+     const mid=out(base,a-.33,reach*.56,rise*.66),tip=out(base,a,reach,rise);
+     bough([base,mid,tip],[.18,.09,.012],0);
+     foliageAt(tip,a,2.12+spray()*1.38);
+     if(j%2===0){
+       const fork=out(mid,a+1.6,1.48,.28+random());
+       bough([mid,fork],[.075,.009],0);foliageAt(fork,a+1.6,2.54);
      }
    }
  }
- return {wood:wood.geometry(scope),leaves:leaves.geometry(scope),anchors,props};
+ arms.forEach(([index,c,f,e],i)=>{
+   const crook=v(...c),fork=v(...f),tip=v(...e),start=spine[index];
+   const knee=start.clone().lerp(crook,.47);knee.y+=.69;
+   const arm=bough([start,knee,crook,fork,tip],[.81,.66,.47,.3,.055]);
+   anchors.push(crook,fork);
+   branchlets(arm,11);
+   if(i>=6)return;
+   // Young growth on the shaded crooks breaks up the hard edge of the crown.
+   for(let j=0;j<4;j++){
+     const base=arm.getPoint(.38+j*.085),a=i*2.13+j*.76;
+     const tip=out(base,a,1.05+.39*Math.sin(a),.44*Math.cos(a));
+     bough([base,out(base,a+.36,.57,.24),tip],[.085,.052,.008],0);
+     for(let n=0;n<4;n++){
+       const width=.92+.4*Math.cos(n*1.4);
+       foliage(leaves,tip,a+n*1.7,width,width*.57,0,.96+.18*Math.sin(n),detail?3:2,-.14,[.024,.03]);
+     }
+   }
+   // Old grounded columns and finer descending roots share a branch anchor.
+   for(const u of [.47+.1*random(),.72+.15*random()]){
+     const top=arm.getPoint(u),a=i*2.4+u*5;
+     const foot=out(top,a,.45+random()*1.3,0).lerp(spine[0],u>.7?.28:.53);
+     foot.y=habitatBed(foot.x,foot.z)-.22;props.push({top,foot});
+     const bend=top.clone().lerp(foot,.48),kink=out(bend,a+.76,.39,.53);
+     const s=(u>.7?.63:1.2)+random()*.55;
+     const leg=bough([top,out(top.clone().lerp(foot,.19),a-.2,.19,0),kink,out(foot,a-.93,.59,2.24-foot.y),
+       out(foot,a+.34,.2,.62-foot.y),foot],[.38*s,.23*s,.146*s,.23*s,.33*s,.5*s]);
+     // Younger roots wrap the prop and split away near the waterline.
+     for(let j=0;j<3;j++){
+       const dir=j*2.094+a,root=out(foot,dir,.67+cord()*.81,0);
+       root.y=habitatBed(root.x,root.z)-.22;
+       bough([leg.getPoint(.12),out(leg.getPoint(.33),dir+.65,.18*s,0),
+         out(leg.getPoint(.56),dir-.35,.25*s,0),out(leg.getPoint(.67),dir,.29*s,0),root],
+         [.088*s,.082*s,.102*s,.134*s,.16*s],0);
+     }
+     for(let j=0;j<(detail?9:6);j++){
+       const p=arm.getPoint(u+tendril()*.098),len=.85+tendril()**1.7*6.2;
+       bough([p,out(p,a+.2,.17,-len*.32),out(p,a-.51,.22,-len*.75),out(p,a,.26,-len)],
+         [.038+.042*tendril(),.035,.023,.005],0);
+     }
+   }
+ });
+ // A finer upper crown emerges into the daylight above the limestone shaft.
+ for(let i=0;i<13;i++){
+   const a=i*2.399,start=spine[i<7?7:8],r=i<7?9:6;
+   const fork=out(start,a+.31,r*.51,2.7),tip=out(start,a,r,4+random()*1.55);
+   const arm=bough([start,fork,tip],[.43,.22,.02]);
+   branchlets(arm,7);
+ }
+ foliageAt(spine.at(-1),1.9,2.7);
+ // Train exposed tips into the flared shaft. Apply the same continuous
+ // bend to leaves, bark and epiphyte anchors so that their joints stay put.
+ function fit(point){
+   if(point.y<7)return point;
+   const lean=THREE.MathUtils.smoothstep(point.y,7,20);
+   const x=point.x-6+.82*lean,z=point.z+20+1.77*lean;
+   const a=Math.atan2(z/SKYLIGHT.radii[1],x/SKYLIGHT.radii[0]),[sx,sz]=aperture(a);
+   const radius=Math.hypot(x,z)/Math.hypot(sx-6,sz+20);
+   if(radius<=.69)return point.set(6+x,point.y,z-20);
+   const amount=THREE.MathUtils.smoothstep(point.y,8,11)*
+     (1-THREE.MathUtils.smoothstep(point.y,21,31));
+   const scale=1-amount*(1-(.69+.25*Math.tanh((radius-.69)*4))/radius);
+   return point.set(6+x*scale,point.y,-20+z*scale);
+ }
+ function finish(batch){
+   const g=batch.geometry(scope),p=g.attributes.position,tmp=new THREE.Vector3();
+   for(let i=0;i<p.count;i++){
+     fit(tmp.fromBufferAttribute(p,i));p.setXYZ(i,tmp.x,tmp.y,tmp.z);
+   }
+   g.computeVertexNormals();
+   return g;
+ }
+ anchors.forEach(fit);
+ for(const prop of props)fit(prop.top);
+ return {wood:finish(wood),leaves:finish(leaves),anchors,props};
 }
 
 async function canopy({scope,assets,root,time,profile,bark}){
@@ -142,7 +241,7 @@ export async function createLife({scope,assets,manifest,profile,time}){const roo
  const grain=await assets.texture('map-assets/summer-pond/bark.ktx2');
  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.colorSpace=THREE.SRGBColorSpace;grain.anisotropy=4;
  grain.repeat.set(1,.52);
- const bark=scope.own(new THREE.MeshStandardMaterial({map:grain,bumpMap:grain,bumpScale:.06,color:'#a69377',roughness:.83,side:THREE.DoubleSide}));
+ const bark=scope.own(new THREE.MeshStandardMaterial({map:grain,bumpMap:grain,bumpScale:.06,color:'#cbbea6',roughness:.83,side:THREE.DoubleSide}));
  const geos=[];for(const r of layout.roots)geos.push(organicBranch(r.points,r.radii,profile.detail));const random=rng(5733);for(let i=0;i<10;i++){const a=i*2.399,[x,z]=aperture(a,1.2),[mx,mz]=aperture(a,1.1),[ex,ez]=aperture(a,.94);geos.push(organicBranch([[x,ceilingHeight(x,z)+SKYLIGHT.shaftHeight*.2/SKYLIGHT.flare,z],[mx,ceilingHeight(mx,mz)+SKYLIGHT.shaftHeight*.1/SKYLIGHT.flare,mz],[ex,2+random()*4,ez]],[.045,.03,.009],0));}addMesh(scope,root,mergeGeometries(geos),bark,'ancient-tree-trunk-buttress-and-roots');geos.forEach(g=>g.dispose());
  const aerialRoots=await canopy({scope,assets,root,time,profile,bark});await stones({scope,assets,manifest,root,layout,time});const grass=aquaticPlants({scope,root,layout,time,detail:profile.detail});const ferns=await bankFerns({scope,assets,manifest,root,profile,time});
  const bounce=new THREE.PointLight('#a3e9da',23,15,2);bounce.position.set(-20,2.8,17.6);bounce.layers.set(1);root.add(bounce);

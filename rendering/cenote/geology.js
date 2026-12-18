@@ -230,7 +230,7 @@ export async function createGeology({scope,assets,manifest,profile,time}){const 
  const bark=scope.own(new THREE.MeshStandardMaterial({color:'#66533c',roughness:.95})),rootGeos=[];for(let i=0;i<9;i++){const a=random()*6.28,[x,z]=aperture(a,1.30),[mx,mz]=aperture(a,1.13),[bx,bz]=aperture(a,1.01),top=ceilingHeight(x,z)+SKYLIGHT.shaftHeight*.30/SKYLIGHT.flare,points=[[x,top,z],[mx,ceilingHeight(mx,mz)+SKYLIGHT.shaftHeight*.13/SKYLIGHT.flare,mz],[bx,ceilingHeight(bx,bz)-.5-random()*2,bz]].map(p=>new THREE.Vector3(...p));rootGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),12,.025+random()*.025,6,false));}const rg=scope.own(mergeGeometries(rootGeos));rootGeos.forEach(g=>g.dispose());mesh(scope,root,rg,bark,'opening-root-curtain');
  const life=await createLife({scope,assets,manifest,profile,time});root.add(life);
  addCamp(scope,root,mat,profile.detail);
- const bounce=new THREE.PointLight('#cde4e8',132,38,2);bounce.position.set(-1,4.5,-17);root.add(bounce);const skylight=createSkylight(scope);root.add(skylight);
+ const bounce=new THREE.PointLight('#e8efdf',172,42,2);bounce.position.set(3.1,10.8,-13.2);root.add(bounce);const skylight=createSkylight(scope);root.add(skylight);
  // Keep opaque casters off the renderer's shared depth material. Its cached
  // map uniform could re-upload the old branch texture after the view closed.
  const depth=scope.own(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}));

@@ -2,13 +2,17 @@ import {SAC_ACTUN,cenoteShorePoint,isSacActunWater} from '../../maps/sac-actun.j
 export const MAP=SAC_ACTUN;
 export {cenoteShorePoint,isSacActunWater};
 export const PROFILES={medium:{dpr:1,reflection:[640,360],reflectionInterval:.16,refractionScale:.6,shadow:1024,detail:0},high:{dpr:1.05,reflection:[960,540],reflectionInterval:.12,refractionScale:.8,shadow:2048,detail:1}};
-export const BANYAN=Object.freeze({height:34,spread:1.18,leafLayers:5,aerialRoots:12});
+export const BANYAN=Object.freeze({height:42,spread:1.18,leafLayers:5,aerialRoots:12});
 export const SKYLIGHT=Object.freeze({radii:Object.freeze([14,17]),shaftHeight:6,flare:.48});
 export function rng(seed=81239){return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 const hash=(x,z)=>{let a=Math.imul(x+317,374761393)^Math.imul(z+719,668265263);a=Math.imul(a^(a>>>13),1274126177);return ((a^(a>>>16))>>>0)/4294967295;};
 export function noise(x,z){const ix=Math.floor(x),iz=Math.floor(z),u=x-ix,v=z-iz,s=u*u*(3-2*u),t=v*v*(3-2*v),a=hash(ix,iz)*(1-s)+hash(ix+1,iz)*s,b=hash(ix,iz+1)*(1-s)+hash(ix+1,iz+1)*s;return (a*(1-t)+b*t)*2-1;}
 export function relief(x,z){return noise(x*.12,z*.12)*.9+noise(x*.37+18,z*.37)*.32+noise(x*1.2,z*1.2+9)*.11;}
-export function ceilingHeight(x,z){return 13.5+relief(x,z)*1.5+Math.sin(x*.035-z*.05)*1.8;}
+export function ceilingHeight(x,z){
+ // Lift the lip facing the fishing station while keeping the shaft footprint.
+ const dx=(x+6)/16,dz=(z+8)/12;
+ return 13.5+relief(x,z)*1.5+Math.sin(x*.035-z*.05)*1.8+6.45*Math.exp(-dx*dx-dz*dz);
+}
 export function aperture(a,scale=1){const r=1+.08*Math.sin(a*3)+.045*Math.sin(a*7+.3);return [6+Math.cos(a)*SKYLIGHT.radii[0]*r*scale,-20+Math.sin(a)*SKYLIGHT.radii[1]*r*scale];}
 export function isAperture(x,z){const nx=(x-6)/SKYLIGHT.radii[0],nz=(z+20)/SKYLIGHT.radii[1],a=Math.atan2(nz,nx),r=1+.08*Math.sin(a*3)+.045*Math.sin(a*7+.3);return Math.hypot(nx,nz)<r;}
 export function wallPoint(a,t){

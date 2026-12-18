@@ -1,5 +1,15 @@
 # 素材与授权记录
 
+## 0.97.3 湖岸草地
+
+采用 Amal Kumar 的 [Sparse Grass](https://polyhaven.com/a/sparse_grass)，由 Poly Haven 按 CC0-1.0 发布。使用 2 米见方的原始比例，按地形和草丛分布与砂砾材质混合。按 [文件清单](https://api.polyhaven.com/files/sparse_grass) 核对源 JPG 的 MD5 后，使用 Basis Universal 1.16.3 生成带完整 mip 链的 KTX2。只有本湖中高档请求以下文件。
+
+| textures/ 文件 | 原文件 MD5 | 编码 |
+| --- | --- | --- |
+| sparse_grass_diff_2k.ktx2 | b181e9c61bae87c1bb9b14eecd767d65 | sRGB，ETC1S，质量 220 |
+| sparse_grass_nor_gl_1k.ktx2 | 3307e6ce47413c6b4e85885d4b8ae932 | 线性，UASTC 2，RDO 1.6 |
+| sparse_grass_arm_1k.ktx2 | e14c82e03d13fb472315d74a28196c89 | 线性，ETC1S，质量 220，使用遮蔽与粗糙度通道 |
+
 ## 0.97.0 林岸重制
 
 以下三张纹理由内置 imagegen 创建。它们是美术素材，不属于下方的 Poly Haven 扫描资产。Basis Universal 1.16.3 以 KTX2 UASTC level 2 和完整 mip 链压缩。游戏只读取压缩版。本图现在使用立体树干、分叉与多方向的弯曲枝叶，旧 Island Tree 和 Anthurium 仅保留给共用素材库，未列入该湖两档下载清单。

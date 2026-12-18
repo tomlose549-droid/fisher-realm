@@ -1,10 +1,10 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {createHash} from 'node:crypto';
-import {MAP,SKYLIGHT,SWAMP_TREE,cenoteShorePoint,isSacActunWater,bedHeight,ceilingHeight,wallPoint,aperture,isAperture,waterSurface} from '../rendering/cenote/config.js';
-import {ResourceScope} from '../rendering/resources.js';import {flowstoneGeometry} from '../rendering/cenote/geology.js';import {SAC_ACTUN} from '../maps/sac-actun.js';
+import {MAP,PROFILES,SKYLIGHT,SWAMP_TREE,cenoteShorePoint,isSacActunWater,bedHeight,ceilingHeight,wallPoint,aperture,isAperture,waterSurface} from '../rendering/cenote/config.js';
+import {ResourceScope} from '../rendering/resources.js';import {createWater} from '../rendering/cenote/water.js';import {flowstoneGeometry,scanGroups} from '../rendering/cenote/geology.js';import {SAC_ACTUN} from '../maps/sac-actun.js';
 test('cave renderer retains original frozen station, water and rock ledge decisions',()=>{assert.equal(MAP,SAC_ACTUN);assert.ok(Object.isFrozen(MAP.water));assert.equal(isSacActunWater(-25,22),false);for(let i=0;i<360;i++){const a=i/360*Math.PI*2,[x,,z]=cenoteShorePoint(a);assert.ok(Math.abs(bedHeight(x,z))<1e-8);const inner=cenoteShorePoint(a,.999);assert.ok(bedHeight(inner[0],inner[2])<0);}});
 test('wall joins original shore and extends through the irregular solid ceiling',()=>{for(let i=0;i<360;i++){const a=i/360*Math.PI*2,p=wallPoint(a,0),q=cenoteShorePoint(a);assert.deepEqual(p,q);const t=wallPoint(a,1);assert.ok(t.every(Number.isFinite));assert.ok(t[1]>ceilingHeight(t[0],t[2]));const [x,z]=aperture(a);assert.ok(Math.abs(Math.hypot((x-6)/SKYLIGHT.radii[0],(z+20)/SKYLIGHT.radii[1])-(1+.08*Math.sin(a*3)+.045*Math.sin(a*7+.3)))<1e-8);}for(let j=0;j<=48;j++){const a=wallPoint(0,j/48),b=wallPoint(Math.PI*2,j/48);a.forEach((v,k)=>assert.ok(Math.abs(v-b[k])<1e-9,'rock seam must close'));}assert.equal(isAperture(6,-20),true);});
 test('calcite meshes have a fluted, curved rounded profile rather than linear cones or cards',()=>{for(const detail of [0,1]){const scope=new ResourceScope(),g=flowstoneGeometry(scope,2,detail),p=g.attributes.position;assert.ok(g.index.count>500);assert.ok(p.count>100);let min=Infinity,max=-Infinity;for(let i=0;i<p.count;i++){assert.ok(Number.isFinite(p.getX(i)));min=Math.min(min,p.getY(i));max=Math.max(max,p.getY(i));}assert.equal(min,-1);assert.ok(Math.abs(max)<1e-9);const middle=[];for(let i=0;i<p.count;i++)if(Math.abs(p.getY(i)+.5)<.05)middle.push(Math.hypot(p.getX(i),p.getZ(i)));assert.ok(Math.max(...middle)-Math.min(...middle)>.005);scope.dispose();}});
-test('the sole water mesh covers the original pool with finite upward triangles',()=>{const {p,idx}=waterSurface();assert.equal(p.length/3,194);for(let j=0;j<idx.length;j+=3){const [a,b,c]=idx.slice(j,j+3).map(i=>p.slice(i*3,i*3+3));assert.ok((b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2])>=0);}});
+test('the sole water mesh covers the original pool with finite upward triangles',()=>{const {p,idx}=waterSurface();assert.equal(p.length/3,1+192*15);for(let j=0;j<idx.length;j+=3){const [a,b,c]=idx.slice(j,j+3).map(i=>p.slice(i*3,i*3+3));assert.ok((b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2])>0);}});
 test('new local compressed scans retain hashes, all four PBR channels and declared licensing',async()=>{const m=JSON.parse(await readFile(new URL('../map-assets/sac-actun/manifest.json',import.meta.url)));assert.equal(new Set(m.models.map(v=>v.id)).size,m.models.length);for(const model of m.models){assert.equal(model.license,'CC0-1.0');for(const lod of model.lods){for(const r of [lod,...lod.resources]){const b=await readFile(new URL('../'+r.file,import.meta.url));assert.equal(createHash('sha256').update(b).digest('hex'),r.sha256);}}}assert.deepEqual(Object.keys(m.textures.rock_06).sort(),['aoMap','map','normalMap','roughnessMap']);});
 
 
@@ -18,3 +18,34 @@ import {createSkylight,LIGHT_SHAFTS} from '../rendering/cenote/skylight.js';
 import {trunkFlare} from '../rendering/cenote/life.js';
 test('swamp tree has a wider basal flare and more crown coverage, independent of fishing context',()=>{assert.equal(SWAMP_TREE.height,34);assert.equal(SWAMP_TREE.leafLayers,5);assert.ok(SWAMP_TREE.spread>1);assert.equal(trunkFlare(0),1.5);assert.equal(trunkFlare(7),1);assert.equal(trunkFlare(34),1);assert.ok(trunkFlare(3)>1);assert.equal(SWAMP_TREE.aerialRoots,12);});
 test('opening sunbeams are bounded 3D volumes from inside the skylight, owned by the map scope',()=>{const scope=new ResourceScope(),mesh=createSkylight(scope);assert.equal(LIGHT_SHAFTS.length,3);for(const shaft of LIGHT_SHAFTS){assert.equal(isAperture(...shaft.top),true);assert.ok(isSacActunWater(shaft.bottom[0],shaft.bottom[2]));}assert.equal(mesh.geometry.type,'BufferGeometry');assert.equal(mesh.material.depthWrite,false);assert.equal(mesh.material.transparent,true);assert.ok(mesh.geometry.index.count<1000);mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox;assert.ok(b.min.y>=.19);assert.ok(b.max.y<25);let disposed=0;mesh.geometry.addEventListener('dispose',()=>disposed++);scope.dispose();scope.dispose();assert.equal(disposed,1);});
+
+test('cave refraction depth follows the visible bed and releases both attachments once',()=>{
+ for(const [tier,width,height] of [['medium',1152,648],['high',1536,864]]){
+   const scope=new ResourceScope(),water=scope.own(createWater(scope,PROFILES[tier]));
+   water.resize(1920,1080);
+   const target=water.refraction,{position,bed}=water.mesh.geometry.attributes;
+   assert.equal(target.width,width);assert.equal(target.height,height);
+   assert.equal(water.uniforms.sceneColor.value,target.texture);
+   assert.equal(water.uniforms.sceneDepth.value,target.depthTexture);
+   assert.equal(bed.count,position.count);
+   for(let i=0;i<bed.count;i++){
+     const y=habitatBed(position.getX(i),position.getZ(i));
+     assert.ok(Math.abs(bed.getX(i)-Math.max(0,MAP.water.level-y))<.0001);
+   }
+   let released=0,depth=0;
+   target.addEventListener('dispose',()=>released++);
+   target.depthTexture.addEventListener('dispose',()=>depth++);
+   scope.dispose();scope.dispose();
+   assert.equal(released,1);assert.equal(depth,1);
+ }
+});
+test('both tiers share rock anchors, leave room around the station and use tier-specific LOD',()=>{
+ const high=scanGroups(1).records,medium=scanGroups(0).records;
+ assert.deepEqual(high.map(r=>r.p),medium.map(r=>r.p));
+ assert.ok(medium.some((r,i)=>r.lod>high[i].lod));
+ for(const {p:[x,y,z],s:[w]} of high){
+   if(y<12&&w>4)assert.ok(Math.hypot(x+25,z-20)>=11);
+ }
+ assert.ok(habitatBed(-19,16)>bedHeight(-19,16));
+ assert.ok(isSacActunWater(-19,16));
+});

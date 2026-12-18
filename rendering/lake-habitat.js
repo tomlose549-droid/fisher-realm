@@ -4,7 +4,7 @@ import {ownTree} from './resources.js';
 import {WEATHER_STYLE} from '../weather-rules.js';
 
 // Height, near-water vapour and material response share one weather state.
-export function lakeLight(root,water,film,time,scope,daySun){
+export function lakeLight(root,water,film,time,scope,daySun,cavern=false){
  const mist={value:new T.Color()},density={value:0},sun=water.uniforms.sunDirection;
  // Warm solar aureole remains behind the treeline and is visible to the mirror.
  const halo=new T.Mesh(new T.SphereGeometry(285,32,16),new T.ShaderMaterial({
@@ -76,19 +76,23 @@ export function lakeLight(root,water,film,time,scope,daySun){
    // in rain makes the same leaves catch the changing sky more strongly.
    for(const [material,original] of foliageMaterials)
      material.roughness=id==='rain'?Math.min(original,.42):original;
-   halo.visible=id==='dusk';
+   halo.visible=!cavern&&id==='dusk';
    const style=WEATHER_STYLE[id],u=water.uniforms;
    sun.value.set(...(style?.direction??daySun??[-38,62,33])).normalize();
    density.value=({day:.0018,rain:.006,night:.0028,dusk:.0034})[id];
    mist.value.set(id==='dusk'?'#f6c3a3':style?.horizon??'#cadfed');
    u.daylight.value=({day:1,rain:.08,dusk:.65,night:0})[id];
    u.sunTint.value.set(...({day:[1,.93,.79],rain:[0,0,0],dusk:[1.9,1.03,.43],night:[.1,.16,.24]})[id]);
-   film.warm.value=id==='dusk'?1:0;
+   if(cavern){
+     mist.value.set(({day:'#659599',rain:'#73969c',dusk:'#775d4e',night:'#274263'})[id]);
+     density.value*=.85;
+   }
+   film.warm.value=id==='dusk'?(cavern?.32:1):0;
    water.resetReflection();
  };
 }
 
-export function shoal(high,time,river=false){
+export function shoal(high,time,river=false,cave=false){
  const p=[],c=[],indices=[],n=high?12:8;
  function vertex(x,y,z,color){p.push(x,y,z);c.push(...new T.Color(color).toArray());}
  // Small olive-silver freshwater baitfish, with a forked tail and a dark lateral stripe.
@@ -96,12 +100,13 @@ export function shoal(high,time,river=false){
  rings.forEach(([x,r],i)=>{
    for(let j=0;j<n;j++){
      const a=j*2*Math.PI/n,y=Math.sin(a);
-     if(river)vertex(x,y*r*1.32,Math.cos(a)*r*.52,y>.4?0x374839:y<-.38?0xdbc490:x>.22?0x983920:Math.abs(y)<.1?0x283129:0xc3ad64);
+     if(cave)vertex(x,y*r*.88,Math.cos(a)*r*.5,y>.4?0x536d72:y<-.38?0xe5e3d6:Math.abs(y)<.1?0x8b9395:0xb9cdca);
+     else if(river)vertex(x,y*r*1.32,Math.cos(a)*r*.52,y>.4?0x374839:y<-.38?0xdbc490:x>.22?0x983920:Math.abs(y)<.1?0x283129:0xc3ad64);
      else vertex(x,y*r,Math.cos(a)*r*.57,y>.4?0x576443:y<-.38?0xd5ceab:Math.abs(y)<.1?0x394b39:0x9caa83);
      if(i){const k=i*n+j,l=i*n+(j+1)%n;indices.push(k-n,k,l,l,l-n,k-n);}
    }
  });
- function fin(...pts){for(const [x,y,z=0] of pts){indices.push(p.length/3);vertex(x,y,z,0x756f38);}}
+ function fin(...pts){for(const [x,y,z=0] of pts){indices.push(p.length/3);vertex(x,y,z,cave?0x95a8a1:0x756f38);}}
  for(const sign of [-1,1]){
    fin([.29,.02*sign],[.51,.143*sign],[.43,0]);
    fin([.29,.02*sign],[.43,0],[.29,-.02*sign]);

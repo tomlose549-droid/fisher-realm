@@ -10,8 +10,8 @@ export async function loadWeatherSky(weather,signal){
  catch(error){if(signal?.aborted)throw signal.reason??error;console.warn('晚霞贴图暂不可用，保留程序天空');return null;}
 }
 
-function skyTexture(kind,quality,random,skyImage,lake){
- const canvas=document.createElement('canvas');canvas.width=lake&&kind==='night'?2048:skyImage&&quality==='high'?2048:quality==='low'?512:1024;canvas.height=canvas.width/2;
+function skyTexture(kind,quality,random,skyImage,lake,cavern){
+ const canvas=document.createElement('canvas');canvas.width=lake&&kind==='night'?2048:skyImage&&quality==='high'&&!cavern?2048:quality==='low'?512:1024;canvas.height=canvas.width/2;
  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,s=WEATHER_STYLE[kind],g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,s.top);g.addColorStop(.5,s.horizon);g.addColorStop(1,s.ground);c.fillStyle=g;c.fillRect(0,0,w,h);
  if(skyImage){c.drawImage(skyImage,0,0,w,h);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.mapping=THREE.EquirectangularReflectionMapping;return texture;}
  // Soft layered cloud bands, never billboard geometry or additional per-frame passes.
@@ -62,7 +62,7 @@ export function createMapWeather({scene,renderer,context,roots,weather,seed,qual
  const previous={background:scene.background,environment:scene.environment,fog:scene.fog,environmentIntensity:scene.environmentIntensity,backgroundIntensity:scene.backgroundIntensity,backgroundBlurriness:scene.backgroundBlurriness},rotation=scene.backgroundRotation.clone(),envRotation=scene.environmentRotation.clone();
  function dispose(){if(closed)return;closed=true;root.removeFromParent();rain?.dispose();for(const fn of undo.reverse())fn();Object.assign(scene,previous);scene.backgroundRotation.copy(rotation);scene.environmentRotation.copy(envRotation);env?.dispose();sky?.dispose();root.clear();}
  try{
-  sky=skyTexture(weather.id,quality,random,skyImage,context.id==='summer-pond'&&quality!=='low');scene.background=sky;scene.backgroundRotation.set(0,0,0);scene.backgroundIntensity=1;scene.backgroundBlurriness=0;
+  sky=skyTexture(weather.id,quality,random,skyImage,context.id==='summer-pond'&&quality!=='low',cave);scene.background=sky;scene.backgroundRotation.set(0,0,0);scene.backgroundIntensity=1;scene.backgroundBlurriness=0;
   if(renderer.isWebGLRenderer){const generator=new THREE.PMREMGenerator(renderer);try{env=generator.fromEquirectangular(sky);scene.environment=env.texture;scene.environmentRotation.set(0,0,0);}finally{generator.dispose();}}
   scene.environmentIntensity=(previous.environmentIntensity??1)*style.environment;
   const near=cave?38:weather.id==='rain'?45:75,far=cave?145:weather.id==='rain'?180:250;scene.fog=new THREE.Fog(style.horizon,near,far);
@@ -70,6 +70,8 @@ export function createMapWeather({scene,renderer,context,roots,weather,seed,qual
     scene.fog.far=weather.id==='rain'?215:335;
     scene.fog.color.multiplyScalar(weather.id==='dusk'?.55:.8);
   }
+  const sheltered=cave&&quality!=='low';
+  if(sheltered)scene.fog=new THREE.Fog(({dusk:'#57473e',night:'#15253b',rain:'#385158'})[weather.id],22,weather.id==='rain'?96:126);
   const patched=new Set();
   for(const owner of roots)owner.traverse(o=>{
    if(o.userData.weatherSky||o.userData.weatherCloud){const was=o.visible;o.visible=false;undo.push(()=>o.visible=was);}
@@ -87,8 +89,8 @@ export function createMapWeather({scene,renderer,context,roots,weather,seed,qual
      patched.add(m);const oldHook=m.onBeforeCompile,oldKey=m.customProgramCacheKey;
      // A gentle albedo-based fill preserves actual texture/color detail in deep shadow.
      // Reuse the already sampled diffuseColor: no duplicate texture or extra texture lookup.
-     m.onBeforeCompile=function(shader,...args){oldHook.call(this,shader,...args);shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=max(diffuseColor.rgb,vec3(.05,.06,.075))*vec3(.20,.25,.32);');};
-     m.customProgramCacheKey=()=>oldKey.call(m)+':night-albedo-fill-v2';m.needsUpdate=true;
+     m.onBeforeCompile=function(shader,...args){oldHook.call(this,shader,...args);shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=max(diffuseColor.rgb,vec3(.05,.06,.075))*'+(sheltered?'vec3(.036,.061,.09);':'vec3(.20,.25,.32);'));};
+     m.customProgramCacheKey=()=>oldKey.call(m)+':night-albedo-fill-v2'+sheltered;m.needsUpdate=true;
      undo.push(()=>{m.onBeforeCompile=oldHook;m.customProgramCacheKey=oldKey;m.needsUpdate=true;});continue;
     }
     if(!m.isShaderMaterial||o.userData.lakeOptics)continue;

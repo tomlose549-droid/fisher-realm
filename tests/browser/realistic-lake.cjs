@@ -5,7 +5,7 @@ const server=http.createServer((q,r)=>{try{const f=path.resolve(root,decodeURICo
  await p.addInitScript(progress=>{window.rodTime=100;window.rodUnit=null;const random=Math.random;window.renderUuidRandom=random;Math.random=()=>window.rodUnit===null?random():window.rodUnit;if(!localStorage.getItem('fisher-realm-save-slots-v1'))localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify({version:1,items:[{id:'1',name:'2号亮片',quantity:10,x:0,y:0}],storage:{version:1,coins:1000,quests:{version:1,mainCompleted:0,counts:[0,0],side1Done:false,shop:progress},equipment:{line:{id:'2',name:'1号鱼线',lineWear:20},reel:null}}}));},require('./progression-fixture.cjs').mapProgress);
  await require('./render-rng-fixture.cjs')(p);
  // Keep the renderer's shared sky and shadow caches consistent across runs.
- if(['sac-actun','indian-island'].includes(process.env.REALISTIC_MAP_ID)){
+ if(['sac-actun','indian-island','bynoe-harbour'].includes(process.env.REALISTIC_MAP_ID)){
    await p.route('**/weather-rules.js*',r=>r.fulfill({contentType:'text/javascript',
      body:fs.readFileSync(path.join(root,'weather-rules.js'),'utf8').replace(/export function weatherUnit\(\)\{[^}]+\}/,'export function weatherUnit(){return .2;}')}));
  }
@@ -44,20 +44,20 @@ const server=http.createServer((q,r)=>{try{const f=path.resolve(root,decodeURICo
   }
   // The held rod now belongs to the film view. Upload the shared classic
   // rod in an idle frame before comparing repeated low -> high cycles.
-  if(['sac-actun','indian-island'].includes(process.env.REALISTIC_MAP_ID)){
+  if(['sac-actun','indian-island','bynoe-harbour'].includes(process.env.REALISTIC_MAP_ID)){
     await p.evaluate(()=>lakeside.setQuality('low'));
     const frames=(await state()).frames;
     await p.waitForFunction(f=>lakeside.getState().frames>=f+2,frames);
   }
   const warm=await warmHigh();for(let i=0;i<2;i++){await p.evaluate(()=>lakeside.setQuality('low'));assert.deepEqual(await warmHigh(),warm);assert.equal(JSON.stringify(await disk()),saved);}await p.locator('#warehouse-toggle').click();await p.locator('#warehouse-dialog').waitFor();const released=await state();assert.equal(released.mapSession.liveMaps,0);assert.equal(released.mapSession.liveFishing,0);
    // The renderer can still own the idle rod depending on its last visible frame.
-   if(process.env.REALISTIC_MAP_ID==='indian-island'){
-     // Compare the island against itself after another visit. The classic rod
+   if(['indian-island','bynoe-harbour'].includes(process.env.REALISTIC_MAP_ID)){
+     // Compare the same map against itself after another visit. The classic rod
      // remains uploaded on the world screen when it was visible before exit.
      assert.ok(released.gpu.geometries<=25,JSON.stringify(released.gpu));
      await p.locator('#warehouse-close').click();
-     const marker=p.locator('#world-indian-island-point');
-     if(await p.evaluate(()=>worldMap.getState().selectedMap!=='indian-island'))await marker.click();
+     const marker=p.locator('[data-map-id="'+process.env.REALISTIC_MAP_ID+'"]');
+     if(await p.evaluate(id=>worldMap.getState().selectedMap!==id,process.env.REALISTIC_MAP_ID))await marker.click();
      await marker.click();await require('./finish-workbench.cjs')(p);
      await p.waitForFunction(()=>lakeside.getState().screen==='lake');
      await warmHigh();

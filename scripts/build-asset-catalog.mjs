@@ -26,6 +26,10 @@ for(const [id,dir] of Object.entries({'summer-pond':'','amazon-confluence':'amaz
     if(dir==='island/'){
       for(const name of ['bark','boughs'])list.add('map-assets/summer-pond/'+name+'.ktx2');
     }
+    if(dir==='bynoe/'){
+      list.add('map-assets/summer-pond/bark.ktx2');
+      for(const name of ['sprays','relief','tissue'])list.add('map-assets/bynoe-harbour/'+name+'.ktx2');
+    }
     if(cave){
       list.add('map-assets/summer-pond/bark.ktx2');
       list.add('map-assets/amazon-confluence/canopy.ktx2');
@@ -38,7 +42,7 @@ for(const [id,dir] of Object.entries({'summer-pond':'','amazon-confluence':'amaz
       else list.add('map-assets/summer-pond/boughs.ktx2');
       for(const name of ['bark','sedge'])list.add('map-assets/summer-pond/'+name+'.ktx2');
     }
-    if(id==='summer-pond'||dir==='amazon/'||cave||dir==='island/'){
+    if(id==='summer-pond'||dir==='amazon/'||cave||dir==='bynoe/'||dir==='island/'){
       list.add('map-assets/summer-pond/tackle-'+tier+'.glb');
       for(const f of ['draco_wasm_wrapper.js','draco_decoder.wasm'])list.add('vendor/addons/libs/draco/gltf/'+f);
     }

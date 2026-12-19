@@ -15,11 +15,11 @@ export function grove(){
 export function terrain(scope,ground,low=false){
  const root=new T.Group(),r=rng(83);
  ground.vertexColors=true;
- if(!low){ground.normalScale.setScalar(.9);ground.roughness=.86;}
+ if(!low){ground.normalScale.setScalar(.65);ground.roughness=.88;}
  const stops=[-105,-32,6,16,32,50,90],step=low?[2,1,.48,.48,1,2]:[1,.48,.21,.11,.42,1];
  for(let k=0;k<step.length;k++)for(let s of [-1,1]){
   const g=scope.own(new T.BufferGeometry()),p=[],uv=[],idx=[],colors=[];
-  const n=Math.ceil((stops[k+1]-stops[k])/step[k]),m=low?6:k===3?25:11,N=m*2+1;
+  const n=Math.ceil((stops[k+1]-stops[k])/step[k]),m=low?6:23,N=m*2+1;
   for(let i=0;i<=n;i++){
    const z=T.MathUtils.lerp(stops[k],stops[k+1],i/n),edge=riverBank(z,s),center=riverCenter(z);
    for(let j=-m;j<=m;j++){
@@ -32,54 +32,44 @@ export function terrain(scope,ground,low=false){
   }
   const attr=(name,values,width)=>g.setAttribute(name,new T.Float32BufferAttribute(values,width));
   attr('position',p,3);attr('color',colors,3);attr('uv',uv,2);g.setIndex(idx);g.computeVertexNormals();
-  const mesh=new T.Mesh(g,ground);mesh.receiveShadow=true;mesh.layers.enable(1);root.add(mesh);
+  const mesh=new T.Mesh(g,ground);mesh.receiveShadow=true;mesh.layers.enable(1);if(!low)mesh.userData.wet=true;root.add(mesh);
  }
  return root;
 }
-// Tapered branching roots, grounded in the same sampled bank as the mud.
-export function roots(scope,low=false,base=null){
- const random=rng(329),P=[],C=[],I=[],uv=[],sides=low?4:6;
- function limb(start,bend,end,rad,tone){
-  const curve=new T.QuadraticBezierCurve3(start,bend,end),steps=low?3:5;
-  const axes=curve.computeFrenetFrames(steps,false);
-  for(let i=0;i<=steps;i++){
-   const u=i/steps,center=curve.getPointAt(u);
-   for(let j=0;j<sides;j++){
-    const a=j*2*Math.PI/sides,d=rad*(1-u*.82)*(.84+random()*.27);
-    const pt=center.clone().addScaledVector(axes.normals[i],d*Math.sin(a)).addScaledVector(axes.binormals[i],d*Math.cos(a));
-    uv.push(j/sides, u*2.4);const v=P.length/3,b=tone*(.7+random()*.44)*T.MathUtils.clamp(pt.y+.58,.47,1);
-    P.push(...pt.toArray());C.push(b*4.8,b*4.5,b*4.3);
-    if(i){const w=j===sides-1?v-j:v+1;I.push(v-sides,w-sides,v,w-sides,w,v);}
+// Prop roots fan out from the trunk and split again at mud level.
+export async function props({scope,assets,profile}){
+ const {surface,limb}=await import('../lake-woodland.js');
+ const {stands}=await import('./mangroves.js');
+ const bark=await assets.texture('map-assets/summer-pond/bark.ktx2');
+ bark.colorSpace=T.SRGBColorSpace;bark.wrapS=bark.wrapT=T.RepeatWrapping;
+ const wood=surface(),rand=rng(6456),V=(...x)=>new T.Vector3(...x);
+ function arc(pts,r,n,sides){
+   const line=new T.CatmullRomCurve3(pts);
+   limb(wood,line.getPoints(n),Array.from({length:n+1},(_,i)=>r*(1-.73*i/n+.26*Math.exp(-i))),sides);
+ }
+ for(const {x,z,h,angle,width,shrub} of stands(profile)){
+   const dist=Math.hypot(x-9.35,z-25);
+   if(shrub||dist>37||Math.abs(x-riverCenter(z))>12.5)continue;
+   const near=dist<15,base=elevation(x,z)-.07;
+   const count=near?(profile.high?11:8):5;
+   for(let i=0;i<count;i++){
+     const a=angle+i*2.4+.37*rand(),r=(.76+rand()*1.76)*Math.min(h/9,1.28);
+     const lift=(.52+1.21*rand())*h/10,thick=(.066+.058*rand())*width*h/10;
+     const point=(d,y,turn=0)=>V(x+Math.cos(a+turn)*d,base+y,z+Math.sin(a+turn)*d);
+     const end=point(r,0);end.y=elevation(end.x,end.z)-.13;
+     const knee=point(.72*r,lift*(.43+.32*rand()),rand()*.31-.155);
+     const toe=end.clone().lerp(knee,.45);toe.x+=.122*Math.sin(a);toe.z-=.125*Math.cos(a);
+     arc([point(0,lift),point(.34*r,lift*.79,.21),knee,toe,end],thick,near?9:5,near?7:4);
+     if(near){
+       const tip=point(r+.19+rand()*.55,0,rand()-.5);tip.y=elevation(tip.x,tip.z)-.12;
+       const fork=knee.clone().lerp(tip,.4);fork.y+=.16;
+       arc([knee,fork,tip],thick*.43,5,4);
+     }
    }
-  }
-  return curve;
  }
- const V=T.Vector3;
- for(const [x,z,h] of grove()){
-  const dist=Math.hypot(x-9.35,z-25);
-  if(dist>31||Math.abs(x-riverCenter(z))>12)continue;
-  const y=elevation(x,z),count=low?5:dist<12?16:8;
-  limb(new V(x,y-.28,z),new V(x,y+2,z),new V(x-.55,y+h*.68,z),.23,.09);
-  for(let i=0;i<count;i++){
-   const a=random()*6.28,dx=Math.sin(a),dz=Math.cos(a),l=.65+random()*2.6,ex=x+dx*l,ez=z+dz*l;
-   const start=new V(x-.07,y+.39+random()*h*.16,z),end=new V(ex,elevation(ex,ez)-.15,ez);
-   const bend=new V(x+dx*l*.77,y+.46+random()*.51,z+dz*l*.72);
-   const tone=.043+random()*.067;
-   const curve=limb(start,bend,end,.026+random()*.053,tone);
-   if(!low)for(let j=0;j<(dist<13?2:1);j++){
-    const top=curve.getPoint(.25+random()*.48),tx=top.x+random()*1.9-.95,tz=top.z+random()*1.9-.95;
-    limb(top,new V(tx,top.y*.8,tz),new V(tx,elevation(tx,tz)-.12,tz),.02+random()*.044,tone);
-   }
-  }
- }
- if(!low)for(let i=0;i<265;i++){
-  const z=19+random()*7,x=riverBank(z,1)+random()*3.5,y=elevation(x,z);
-  const ex=x+random()*.88-.44,ez=z+random()*.88-.44;
-  limb(new V(x,y-.013,z),new V(x,y+.046,z),new V(ex,elevation(ex,ez),ez),random()*.009+.002,.024+random()*.048);
- }
- const g=scope.own(new T.BufferGeometry());
- g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.setIndex(I);g.computeVertexNormals();
- const mesh=new T.Mesh(g,scope.own(new T.MeshStandardMaterial({map:base?.map??null,normalMap:base?.normalMap??null,vertexColors:true,side:T.DoubleSide,roughness:.97})));
- mesh.castShadow=true;mesh.receiveShadow=true;mesh.layers.enable(1);return mesh;
+ const mat=scope.own(new T.MeshStandardMaterial({map:bark,color:0xb79e89,roughness:.86,vertexColors:true,side:T.DoubleSide}));
+ const mesh=new T.Mesh(wood.geometry(scope),mat);
+ mesh.name='mangrove-prop-roots';mesh.castShadow=mesh.receiveShadow=mesh.userData.wet=true;
+ mesh.layers.enable(1);
+ return mesh;
 }
-export const props=({scope,ground})=>roots(scope,false,ground);

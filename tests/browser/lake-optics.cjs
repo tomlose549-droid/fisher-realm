@@ -182,7 +182,7 @@ async function film(p,out){
    await p.route('**/game-time.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game-time.js'),'utf8').replace('performance.now()/1000','performance.now()/1000+window.skip').replace('now(raw=this.raw()){','now(raw=this.raw()){raw=this.raw();')}));
   }
   if(process.env.LAKE_WEATHER)await p.route('**/weather-rules.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'weather-rules.js'),'utf8').replace(/export function weatherUnit\(\)\{[^}]+\}/,'export function weatherUnit(){return '+Number(process.env.LAKE_WEATHER)+';}')}));
-  const mapId=process.env.REALISTIC_MAP_ID,amazon=mapId?.startsWith('amazon-'),cave=mapId==='sac-actun',island=mapId==='indian-island',targeted=amazon||cave||island;
+  const mapId=process.env.REALISTIC_MAP_ID,amazon=mapId?.startsWith('amazon-'),cave=mapId==='sac-actun',island=mapId==='indian-island',port=mapId==='bynoe-harbour',targeted=amazon||cave||island||port;
   if(amazon||cave)await p.addInitScript(progress=>localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify({
     version:1,items:[],storage:{version:1,coins:3000,quests:{version:1,mainCompleted:0,counts:[0,0],side1Done:false,shop:progress}}
   })),require('./progression-fixture.cjs').mapProgress);
@@ -219,7 +219,7 @@ async function film(p,out){
   };
   await enter();
   const state=()=>p.evaluate(()=>lakeside.getState());
-  if(island)assert.equal((await state()).storage.coins,0);
+  if(island||port)assert.equal((await state()).storage.coins,0);
   const gpu=()=>p.evaluate(()=>probe.gpu());
   const weather=id=>p.evaluate(id=>probe.weather(id),id);
   const quality=q=>p.evaluate(q=>lakeside.setQuality(q),q);
@@ -286,7 +286,7 @@ async function film(p,out){
    }
    for(const row of report.rows.slice(1))assert.deepEqual(row,baseline);
   }else{
-   for(const tier of classic?['low']:quick?['high']:island&&!perf?['high','medium','low']:['high','medium']){
+   for(const tier of classic?['low']:quick?['high']:(island||port)&&!perf?['high','medium','low']:['high','medium']){
     await quality(tier);
     for(const id of mode==='classic-day'||mode==='survey'||mode==='shore'?['day']:quick?['day','dusk']:['day','dusk','night','rain']){
      await weather(id);
@@ -330,6 +330,7 @@ async function film(p,out){
          }
        }
      }
+     if(port)views.splice(0,views.length,['horizon',.68,-.18],['spawn',.68,-.38],['bend',.63,.012],['roots',.06,-.29],['crown',-.34,.46],['rear',-2.57,.09],['upstream',2.18,-.04],['shallows',1.17,-.61]);
      if(amazon){
        const forest=mapId==='amazon-flooded-forest';
        views.splice(0,views.length,['horizon',forest?-.30:-.6844,forest?-.14:.0447],

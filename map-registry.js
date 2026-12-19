@@ -27,7 +27,7 @@ const definitions=Object.freeze({[ROOM_ID]:SNACK_ROOM,[DEFAULT_MAP_ID]:Object.fr
   [BYNOE_HARBOUR.id]:Object.freeze({
     config:BYNOE_HARBOUR,isWater:isBynoeWater,encounters:SUMMER_POND_ENCOUNTERS,
     load:()=>import('./rendering/bynoe/classic.js'),loadRealistic:()=>import('./rendering/bynoe/scene.js'),
-    renderDpr:{low:1,medium:.62,high:.74}
+    renderDpr:{low:1,medium:1,high:1.35}
   }),
   [SAC_ACTUN.id]:Object.freeze({config:SAC_ACTUN,isWater:isSacActunWater,encounters:SAC_ACTUN_ENCOUNTERS,load:()=>import('./cenote-scene.js'),loadRealistic:()=>import('./rendering/cenote/scene.js'),renderDpr:{low:1.4,medium:1,high:1.05}})});
 export function getMapDefinition(id=DEFAULT_MAP_ID){

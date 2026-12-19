@@ -1,5 +1,6 @@
 import * as T from '../../vendor/three.module.js';
 import {surface,limb,foliage} from '../lake-woodland.js';
+import {shorelineTrees} from './shoreline-trees.js';
 import {height,rng} from './config.js';
 
 const V=(...p)=>new T.Vector3(...p),tau=2*Math.PI;
@@ -17,7 +18,39 @@ function leaves(mat,time){
    `);
  };
 }
-// Tapered, arching straps for the two shoreline pandanus and hanging branchlets.
+// One small local spray for the classic tier. Repeating twice matches the
+// four-tile UV layout of the detailed atlas, with no decoder or network work.
+function classicBough(scope){
+ const n=128,data=new Uint8Array(n*n*4),rand=rng(525);
+ function dab(x,y,r,tone){
+   for(let j=Math.floor(y-r);j<=y+r;j++)for(let i=Math.floor(x-r);i<=x+r;i++){
+     if(i<0||i>=n||j<0||j>=n||(i-x)**2+(j-y)**2>r*r)continue;
+     const k=4*((n-1-j)*n+i);
+     data[k]=163*tone;data[k+1]=187*tone;data[k+2]=99*tone;data[k+3]=255;
+   }
+ }
+ for(let b=0;b<19;b++){
+   const dx=rand()*97-7,dy=36+rand()*68,arch=22+rand()*24;
+   for(let i=0;i<=74;i++){
+     const t=i/74,x=18+dx*t,y=9+t*(dy+arch*(1-t));
+     dab(x,y,1.45-t*.66,.49);
+     if(t<.27||i%3)continue;
+     const a=rand()*tau,w=3+rand()*9,l=.71+rand()*.57;
+     for(let k=0;k<8;k++){
+       const u=k/7;
+       dab(x+Math.cos(a)*w*u,y+Math.sin(a)*w*u,1.1+2.3*Math.sin(u*Math.PI),l*(.85+.25*u));
+     }
+   }
+ }
+ const tex=scope.own(new T.DataTexture(data,n,n));
+ tex.colorSpace=T.SRGBColorSpace;
+ tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(2,2);
+ tex.generateMipmaps=true;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
+ tex.needsUpdate=true;
+ return tex;
+}
+
+// Low dune grass.
 function strap(batch,base,angle,span,rise,drop,width,n,color){
  for(let j=0;j<=n;j++){
    const u=j/n,run=span*u+width*.4*Math.sin(u*5);
@@ -34,8 +67,8 @@ function strap(batch,base,angle,span,rise,drop,width,n,color){
  }
 }
 
-function fringe(scope,root,detail,bark,leaf,green){
- const wood=surface(),sprays=surface(),tips=surface(),r=rng(4258);
+function mangroves(scope,root,detail,bark,leaf){
+ const wood=surface(),sprays=surface(),r=rng(4258);
  const sides=[5,7,10][detail];
  function tree(x,z,h,spread){
    const base=V(x,height(x,z)-.1,z);
@@ -61,45 +94,15 @@ function fringe(scope,root,detail,bark,leaf,green){
      limb(wood,[q,end],[.024,.007],5);
      for(let k=0;k<3;k++){
        const b=a+k*2.1;
-       if(detail)foliage(sprays,end,b,.57*spread,.64*spread,3,.74+.43*r(),detail+1,.15);
-       else for(let f=0;f<7;f++)strap(tips,end,b+.9*f,.48*spread,.34,.2,.144,2,new T.Color(0x618337));
+       foliage(sprays,end,b,.57*spread,.64*spread,3,.74+.43*r(),detail+1,.15);
      }
    }
  }
  for(const side of [-1,1]){
    tree(side*4.18,20.35,side===1?1.13:1.26,1.11);
    tree(side*5.09,19.74,1.4,1.13);
-   // Curving trunks and forked stems, with drooping sprays around the frame.
-   const base=V(side*4.58,height(side*4.58,21.7)-.16,21.7);
-   const fork=V(side*4.31,2.92,21.51),top=V(side*4.08,5.37,21.15);
-   limb(wood,[base,base.clone().add(V(-side*.24,1.43,.13)),fork,top],[.235,.151,.112,.041],sides);
-   for(let j=0;j<9;j++){
-     const start=fork.clone().lerp(top,j/9);
-     const end=V(side*(3.14+r()*.91),3.18+r()*1.58,20.25+r()*.65);
-     const knee=start.clone().lerp(end,.45).add(V(0,.19,.13));
-     limb(wood,[start,knee,end],[.045,.026,.006],sides);
-     for(let k=0;k<8;k++){
-       const p=knee.clone().lerp(end,k/8),a=tau*r(),tip=reach(p,a,.16+r()*.4,r()*.56-.31);
-       limb(wood,[p,tip],[.011,.002],4);
-       for(let i=0;i<[4,16,26][detail];i++){
-         const q=p.clone().lerp(tip,r()),size=.18+.62*r();
-         const c=new T.Color().setHSL(.17+.076*r(),.27+.33*r(),.10+.16*r());
-         strap(tips,q,r()*tau,r()*.36,.095,size,detail?.008:.014,detail+3,c);
-       }
-     }
-   }
-   const palm=V(side*4.74,height(side*4.74,20)-.16,20);
-   for(let j=0;j<3;j++){
-     const bud=V(side*(3.96+.51*j),1.87+.37*j+(side>0?.19:0),20.47-.24*j);
-     limb(wood,[palm,palm.clone().lerp(bud,.56).add(V(.15,.25,.17)),bud],[.091,.066,.042],sides);
-     for(let i=0;i<[18,48,74][detail];i++){
-       const a=i*2.4,u=r(),c=new T.Color().setHSL(.18+.052*r(),.42+.33*r(),.103+r()*.17);
-       strap(tips,bud,a,.22+.64*u,.84+.4*r(),.28+1.5*u,.014+.015*r(),4+detail*2,c);
-     }
-   }
  }
- for(const [batch,mat,name] of [[wood,bark,'shore-roots'],[tips,green,'coastal-needles'],[sprays,leaf,'mangrove-sprays']]){
-   if(!detail&&batch===sprays)continue;
+ for(const [batch,mat,name] of [[wood,bark,'shore-roots'],[sprays,leaf,'mangrove-sprays']]){
    const obj=new T.Mesh(batch.geometry(scope),mat);
    obj.name=name;obj.userData.leaf=mat!==bark;obj.castShadow=true;obj.receiveShadow=true;root.add(obj);
  }
@@ -141,15 +144,16 @@ function stands(){
 export function grove({scope,profile,time,atlas,grain}){
  const root=new T.Group(),detail=profile.detail,list=stands();
  const make=props=>scope.own(new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,...props}));
- const bark=make(grain?{map:grain,bumpMap:grain,bumpScale:.043,color:0xb1a690}:{color:0x635044});
- const green=make({}),leaf=make(atlas?{map:atlas,alphaTest:.34}:{});
+ const bark=make(grain?{map:grain,bumpMap:grain,bumpScale:.043,color:0xb1a690}:{color:0x8b7864});
+ const green=make({}),leaf=make({map:atlas??classicBough(scope),alphaTest:detail?.34:.29});
  leaves(leaf,time);leaves(green,time);
- fringe(scope,root,detail,bark,leaf,green);
+ mangroves(scope,root,detail,bark,leaf);
+ shorelineTrees(scope,root,detail,bark,leaf,green);
  const o=new T.Object3D(),color=new T.Color();
  for(const near of [true,false]){
    const items=list.filter(({x,z},i)=>near===(Math.hypot(x,z-25)<27)&&(detail||i%(near?3:4)===0));
    const wood=surface(),crowns=surface(),r=rng(943);
-   const n=near?[5,12,17][detail]:[3,7,9][detail];
+   const n=near?[8,12,17][detail]:[5,7,9][detail];
    const foot=V(0,-.045,0),fork=V(-.033,.39,0);
    if(!detail)limb(wood,[foot,fork],[.042,.019],4);
    else limb(wood,[foot,V(.014,.086,.012),fork,V(.04,.78,.01)],[.052,.028,.019,.008],near?7:4);
@@ -160,20 +164,9 @@ export function grove({scope,profile,time,atlas,grain}){
    for(let i=0;i<n;i++){
      const a=i*2.4,u=i/n;
      const end=reach(fork,a,.15+.23*Math.sin(u*3.2),u*.5+.01);
-     if(detail)limb(wood,[fork,end],[.015,.003],4);
-     if(detail){
-       foliage(crowns,end,a,.43,.43,i%2?3:0,.62+.65*r(),near?detail+1:1,.27);
-       foliage(crowns,end,a+1.76,.38,.29,3,.92,near?2:1,.21);
-     }else{
-       const c=new T.Color().setHSL(.22+r()*.07,.43,.17+r()*.1);
-       // Overlapping low-poly leaf clusters for the classic renderer.
-       const tip=reach(end,a,.08,.3),bottom=reach(end,a,-.09,-.19);
-       for(let j=0;j<5;j++){
-         const p=reach(end,j*tau/5,.39,.035),q=reach(end,(j+1)*tau/5,.39,.035);
-         for(const v of [p,tip,bottom])crowns.vertex(v,0,0,c);
-         crowns.join(crowns.vertex(q,0,0,c),2);
-       }
-     }
+     limb(wood,[fork,end],[.015,.003],detail?4:3);
+     foliage(crowns,end,a,.43,.43,i%2?3:0,.62+.65*r(),near?detail+1:1,.27);
+     foliage(crowns,end,a+1.76,.38,.29,3,.92,near&&detail?2:1,.21);
    }
    for(const [batch,mat] of [[wood,bark],[crowns,leaf]]){
      const trees=scope.own(new T.InstancedMesh(batch.geometry(scope),mat,items.length));
@@ -181,7 +174,8 @@ export function grove({scope,profile,time,atlas,grain}){
      trees.castShadow=near;trees.receiveShadow=near;
      items.forEach(({x,z,h,a,v},i)=>{
        o.position.set(x,height(x,z)-.035-h*(near&&h>2?.01:.245),z);
-       o.scale.set(h*(detail?1.32:1.91),h,h*(detail?1.21:1.72));o.rotation.set(.14*Math.cos(a),a,.13*Math.sin(a));o.updateMatrix();
+       const spread=detail?h:Math.min(1.22*h,.64*Math.hypot(x,z-25));
+       o.scale.set(spread*1.32,h,spread*1.21);o.rotation.set(.14*Math.cos(a),a,.13*Math.sin(a));o.updateMatrix();
        trees.setMatrixAt(i,o.matrix);trees.setColorAt(i,color.setRGB(v,v*.96,v*.81));
      });
      root.add(trees);
@@ -203,7 +197,7 @@ export function grove({scope,profile,time,atlas,grain}){
    grass.setMatrixAt(i,o.matrix);grass.setColorAt(i,color.setScalar(.5+.65*seed()));
  }
  root.add(grass);
- return {root,diagnostics:{treeCount:list.length+7,batches:root.children.length,lodLevels:3,collisionObjects:0}};
+ return {root,diagnostics:{treeCount:list.length+8,batches:root.children.length,lodLevels:3,collisionObjects:0}};
 }
 
 export async function vegetation(options){

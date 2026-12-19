@@ -2,8 +2,8 @@ import {BYNOE_HARBOUR as MAP,riverCenter,riverBank} from '../../maps/bynoe-harbo
 export {MAP,riverCenter,riverBank};
 export const PROFILES={
  low:{legacy:true},
- medium:{reflection:[512,288],reflectionInterval:.34,refractionScale:.42,shadow:768,near:5.5,mid:24,grass:420},
- high:{reflection:[704,396],reflectionInterval:.235,refractionScale:.6,shadow:896,near:8.5,mid:42,grass:900}
+ medium:{reflection:[640,360],reflectionInterval:.16,refractionScale:.6,shadow:1024,near:10,mid:55,grass:420,high:false},
+ high:{reflection:[960,540],reflectionInterval:.12,refractionScale:.8,shadow:2048,near:15,mid:55,grass:900,high:true}
 };
 export function rng(seed=937){return()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)}
 export const nearStation=(x,z)=>Math.hypot(x-9.35,z-25)<1.7;

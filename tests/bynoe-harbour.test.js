@@ -4,9 +4,14 @@ import {getMapContext,getMapDefinition} from '../map-registry.js';
 import {mapUnlocked} from '../shop-progression.js';
 import {WORLD_LOCATIONS} from '../world-map-data.js';
 import {riverBank,riverCenter,BYNOE_HARBOUR} from '../maps/bynoe-harbour.js';
-import {elevation} from '../rendering/bynoe/config.js';
+import {ResourceScope} from '../rendering/resources.js';
+import {assetPlan} from '../rendering/map-loading.js';
+import {FILES} from '../rendering/asset-catalog.js';
+import {stands,specimen} from '../rendering/bynoe/mangroves.js';
+import {createWater,habitat} from '../rendering/bynoe/water.js';
+import {elevation,PROFILES} from '../rendering/bynoe/config.js';
 import {readFile} from 'node:fs/promises';
-import {Scene,Color,Fog} from '../vendor/three.module.js';
+import {Scene,Color,Fog,Matrix4,Vector3} from '../vendor/three.module.js';
 
 const id='bynoe-harbour',context=getMapContext(id);
 test('Bynoe is immediately free and follows the entire original lake encounter distribution',()=>{
@@ -80,5 +85,65 @@ test('Bynoe uses existing compressed local models and all four PBR channels',asy
  for(const m of manifest.models)for(const {file} of m.lods){
   assert.match(file,/^map-assets\/(summer-pond|sac-actun)\/models\/.+\.gl(tf|b)$/);
   assert.ok((await readFile(new URL(file,root))).length>0);
+ }
+});
+
+test('Bynoe uses opaque branches, folded sprays and near leaves within the selected asset budget',()=>{
+ assert.deepEqual(assetPlan(id,'low'),[]);
+ for(const tier of ['medium','high']){
+   const profile=PROFILES[tier],plan=assetPlan(id,tier);
+   for(const key of ['sprays','relief','tissue'])assert.ok(plan.includes('map-assets/bynoe-harbour/'+key+'.ktx2'));
+   assert.ok(plan.includes('map-assets/summer-pond/tackle-'+tier+'.glb'));
+   assert.ok(!plan.some(path=>path.includes('island_tree_01')));
+   assert.ok(plan.reduce((n,file)=>n+FILES[file][0],0)<(profile.high?24:18)*1048576);
+   const sites=stands(profile),scope=new ResourceScope();
+   assert.deepEqual(stands(profile),sites);
+   for(const t of sites){
+     assert.ok(elevation(t.x,t.z)>0);
+     const d=Math.hypot(t.x-9.35,t.z-25);
+     assert.equal(t.lod,d<profile.near?0:d<55?1:2);
+   }
+   let last=Infinity;
+   for(const lod of [0,1,2]){
+     assert.ok(sites.some(t=>t.lod===lod));
+     const [wood,sprays,solid]=specimen(scope,lod,profile.high,false,lod);
+     assert.equal(Boolean(solid),lod===0);
+     assert.ok(sprays.index.count<last);last=sprays.index.count;
+     for(const g of [wood,sprays,solid].filter(Boolean)){
+       for(const attr of Object.values(g.attributes))assert.ok(attr.array.every(Number.isFinite));
+       if(g!==wood){
+         const n=g.attributes.normal,v=new Vector3();
+         for(let i=0;i<n.count;i++)assert.ok(Math.abs(v.fromBufferAttribute(n,i).length()-1)<1e-5);
+       }
+     }
+   }
+   scope.dispose();
+ }
+});
+
+test('Bynoe tidal optics follow the playable mud banks and the shoal stays below the surface',()=>{
+ for(const profile of [PROFILES.medium,PROFILES.high]){
+   const scope=new ResourceScope(),root=new Scene(),time={value:0};
+   const water=scope.own(createWater(scope,profile));
+   const {position:p,bed}=water.mesh.geometry.attributes;
+   for(let i=0;i<p.count;i+=17){
+     for(const [k,s] of [[i,-1],[i+16,1]]){
+       assert.ok(Math.abs(p.getX(k)-riverBank(p.getZ(k),s))<1e-4);
+       assert.ok(bed.getX(k)<1e-4);
+     }
+     assert.ok(bed.getX(i+8)>0);
+   }
+   const swim=habitat(root,scope,profile.high,time);
+   const fish=root.getObjectByName('ambient-shoal'),m=new Matrix4(),v=new Vector3();
+   assert.equal(fish.count,profile.high?12:6);
+   assert.equal(fish.layers.mask,2);
+   for(let t=0;t<34;t+=.25){
+     swim(t);
+     for(let i=0;i<fish.count;i++){
+       fish.getMatrixAt(i,m);v.setFromMatrixPosition(m);
+       assert.ok(v.y<-.06&&v.y>elevation(v.x,v.z)+.05);
+     }
+   }
+   scope.dispose();scope.dispose();
  }
 });

@@ -1,6 +1,7 @@
 import * as T from '../../vendor/three.module.js';
 import {Reflector} from '../../vendor/addons/objects/Reflector.js';
 import {opticalWater} from '../water.js';
+import {classicRipples} from '../classic-outdoors.js';
 import {grid} from './coast.js';
 
 // Turquoise channel, amber tidal flats and a narrow line of broken wavelets.
@@ -25,7 +26,7 @@ export function createWater(scope,profile){
  });
 }
 
-export function classicWater(scope,scene,camera,renderer){
+export function classicWater(scope,scene,camera,renderer,details){
  const mirror=scope.own(new Reflector(scope.own(new T.PlaneGeometry(1,1)),{
    textureWidth:416,textureHeight:234,multisample:0,clipBias:.002
  }));
@@ -44,27 +45,29 @@ export function classicWater(scope,scene,camera,renderer){
    varying vec3 pos;varying float depth;varying vec4 reflected;
    void main(){
      vec2 p=pos.xz;
-     vec3 eye=normalize(cameraPosition-pos),sunTint=vec3(1.,.96,.86);
-     float dist=length(cameraPosition-pos);
-     vec2 wave=vec2(dot(p,vec2(4.7,3.2)),dot(p,vec2(-2.6,12.1)));
-     vec2 d=.015*sin(wave+time+sin(p.yx*6.))+.009*cos(wave.yx*2.3-time*1.7+cos(p*4.));
-     ${lagoon}
-     vec3 sky=texture2D(reflection,clamp(reflected.xy/reflected.w+d*.44,.002,.998)).rgb;
-     vec3 body=mix(vec3(.34,.22,.127),vec3(.032,.13,.145),smoothstep(.0,1.3,depth));
-     float f=.09+.72*pow(1.-max(0.,eye.y),5.);
-     gl_FragColor=vec4(mix(body,sky,f)+foam+d.y*.44,1.);
+     vec3 vWorld=pos;
+     ${classicRipples}
+     vec2 uv=reflected.xy/reflected.w+vec2(swell*.0026+wave*.002+chop*.003,(norm*.006+chop*.004)*(.54+.46*fine));
+     vec3 sky=texture2D(reflection,clamp(uv,.002,.998)).rgb;
+     float angle=clamp((cameraPosition.y-pos.y)/distanceToEye,0.,1.);
+     vec3 tint=mix(vec3(.13,.22,.125),vec3(.006,.155,.193),smoothstep(0.,1.25,depth));
+     vec3 c=mix(tint,sky*vec3(.53,.84,.73),.19+.54*pow(1.-angle,2.));
+     float flash=smoothstep(1.38,2.2,norm+.41*chop+.34*sin(p.x*9.+p.y*51.-t));
+     c+=tint*.098*norm+vec3(.19,.26,.21)*flash*fine;
+     gl_FragColor=vec4(c,1.);
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
    }`
  }));
  const mesh=new T.Mesh(grid(scope,true),mat);
  mesh.name='island-tide';mesh.userData.weatherWater=true;
+ const hidden=[mesh,...details],saved=new Array(hidden.length);
  return {mesh,update(t){uniforms.time.value=t;},renderReflection({before,after}={}){
    if(!renderer||!camera)return;
-   before?.();mesh.visible=false;
+   before?.();hidden.forEach((o,i)=>{saved[i]=o.visible;o.visible=false;});
    try{
      camera.updateMatrixWorld();mirror.onBeforeRender(renderer,scene,camera);
      uniforms.project.value.copy(mirror.material.uniforms.textureMatrix.value).multiply(inverse);
-   }finally{mesh.visible=true;after?.();}
+   }finally{hidden.forEach((o,i)=>{o.visible=saved[i];});after?.();}
  }};
 }

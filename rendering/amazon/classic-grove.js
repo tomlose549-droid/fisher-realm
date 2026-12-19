@@ -16,7 +16,7 @@ function crownGeometry(){
 }
 
 // One folded, arching blade. Local +Z points out from the rosette.
-function bladeGeometry(){
+export function bladeGeometry(){
   const geo=new T.BufferGeometry(),pos=[],colors=[],faces=[];
   for(let j=0;j<=4;j++){
     const t=j/4,w=[.015,.73,1,.78,.005][j];

@@ -43,7 +43,11 @@ test('Both sandbars are dry and leave an open 23 m channel in front of the beach
 test('Classic island has one reflecting water, bounded geometry and reversible scene ownership',async()=>{
  const parent=new Scene(),sibling=new Scene();parent.add(sibling);
  const fog=parent.fog=new Fog('blue',1,10),sky=parent.background=new Color('blue');
- const scene=(await getMapDefinition(id).load()).createMap(parent);
+ const renderer={shadowMap:{autoUpdate:true,needsUpdate:false},toneMappingExposure:.94};
+ const previous=structuredClone(renderer);
+ const scene=(await getMapDefinition(id).load()).createMap(parent,undefined,renderer);
+ assert.equal(renderer.shadowMap.autoUpdate,false);
+ assert.equal(renderer.shadowMap.needsUpdate,true);
  let triangles=0,waters=0;
  parent.traverse(o=>{
    if(!o.isMesh)return;
@@ -54,9 +58,39 @@ test('Classic island has one reflecting water, bounded geometry and reversible s
  });
  assert.equal(waters,1);assert.ok(triangles<140000);
  assert.equal(scene.getDiagnostics().decorationColliders,0);
+ const meshes=['wood','canopy','understory','leaves','fans','grassPool'].map(key=>parent.getObjectByName('island-'+key));
+ let freed=0;
+ for(const mesh of meshes){
+   assert.ok(mesh.isInstancedMesh&&mesh.count>0);
+   assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
+   assert.equal(mesh.material.map,null);
+   assert.equal(mesh.material.alphaTest,0);
+   mesh.addEventListener('dispose',()=>freed++);
+ }
+ const [wood,canopy,shrubs,,fans]=meshes;
+ assert.equal(wood.geometry.parameters.radialSegments,6);
+ assert.equal(canopy.geometry.type,'DodecahedronGeometry');
+ assert.equal(canopy.material.flatShading,true);
+ assert.equal(shrubs.geometry.type,'OctahedronGeometry');
+ const depth=wood.customDepthMaterial;
+ assert.ok(depth.isMeshDepthMaterial);
+ assert.equal(depth.map,null);
+ for(const mesh of meshes)if(mesh.castShadow)assert.equal(mesh.customDepthMaterial,depth);
+ let depthDisposals=0;
+ depth.addEventListener('dispose',()=>depthDisposals++);
+ for(const sign of [-1,1]){
+   const tips=new Map();
+   for(let i=0;i<fans.count;i++){
+     const x=fans.instanceMatrix.array[i*16+12];
+     if(sign*x>0)tips.set(x,(tips.get(x)??0)+1);
+   }
+   assert.deepEqual([...tips.values()],[13,13,13]);
+ }
+ assert.equal(fans.count,78);
  scene.update(3);
  assert.equal(parent.getObjectByName('island-tide').material.uniforms.time.value,3);
- scene.dispose();scene.dispose();
+ scene.dispose();scene.dispose();assert.equal(freed,meshes.length);
+ assert.equal(depthDisposals,1);assert.deepEqual(renderer,previous);
  assert.deepEqual(parent.children,[sibling]);assert.equal(parent.fog,fog);assert.equal(parent.background,sky);
 });
 
@@ -70,15 +104,14 @@ test('Island only requests compressed material and tackle files on realistic tie
  }
 });
 
-test('Both shores have rooted, full-height crowns and folded rosettes on all quality tiers',()=>{
+test('Both shores have rooted, full-height crowns and folded rosettes on both realistic tiers',()=>{
  let previous=0;
- for(const profile of [PROFILES.low,PROFILES.medium,PROFILES.high]){
+ for(const profile of [PROFILES.medium,PROFILES.high]){
    const scope=new ResourceScope();
    const {root}=grove({scope,profile,time:{value:0}});
    const branches=root.getObjectByName('shore-branches');
    const blades=root.getObjectByName('shore-rosettes');
    const canopy=root.getObjectByName('sheoak-canopy');
-   if(!profile.detail)assert.equal(canopy.material.map.image.width,128);
    const meshes=new Set([branches,blades,canopy]);
    let faces=0,disposed=0;
    for(const mesh of meshes){

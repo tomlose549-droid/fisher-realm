@@ -141,13 +141,19 @@ async function film(p,out){
  try{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']});
-  const mode=process.argv[2]||'proof',sample=mode==='sample',perf=sample||mode==='perf',quick=mode==='preview'||mode==='survey'||mode==='shore';
-  const p=await browser.newPage({viewport:perf||mode==='budget'?{width:1920,height:1080}:mode==='release'?{width:960,height:540}:{width:1440,height:810}});
+  const mode=process.argv[2]||'proof';
+  const classic=['classic','classic-day','classic-sample','classic-release'].includes(mode);
+  const release=mode==='release'||mode==='classic-release';
+  const sample=mode==='sample'||mode==='classic-sample',perf=sample||mode==='perf';
+  const quick=mode==='preview'||mode==='survey'||mode==='shore';
+  const p=await browser.newPage({viewport:perf||mode==='budget'?{width:1920,height:1080}:release?{width:960,height:540}:{width:1440,height:810}});
   const errors=[];
   p.on('pageerror',e=>{if(errors.length<4)console.error(e);errors.push(e.message);});
   p.on('console',m=>{if(m.type()==='error'&&!m.text().includes('favicon')){if(errors.length<4)console.error(m.text());errors.push(m.text());}else if(m.type()==='warning'&&/Error|INVALID|WebGL:/.test(m.text())&&errors.length<3)console.log(m.text());});
   p.on('dialog',d=>d.accept());
-  await p.addInitScript(()=>localStorage.setItem('fisher-realm-render-settings-v1',JSON.stringify({version:1,quality:'high',maxFps:25,automatic:false})));
+  const heavy=[];
+  if(classic)p.on('request',r=>{if(/\.(?:glb|ktx2|hdr)(?:\?|$)/.test(r.url()))heavy.push(r.url());});
+  await p.addInitScript(quality=>localStorage.setItem('fisher-realm-render-settings-v1',JSON.stringify({version:1,quality,maxFps:25,automatic:false})),classic?'low':'high');
   await p.route('**/main.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'main.js'),'utf8').replace('frame++;sampleFrames++;','frame++;sampleFrames++;window.probe.samples?.push(now);').replace('window.lakeside={',`window.rendererCodes=()=>renderer.info.programs.map(p=>[p.name,p.usedTimes,p.cacheKey.slice(0,110)]);window.probe={
     view(a,b){yaw=targetYaw=a;pitch=targetPitch=b;},
     async weather(id){await map.setWeather(id);showWeather();dismissWelcome();},
@@ -156,7 +162,7 @@ async function film(p,out){
     device(){const gl=renderer.getContext();return [gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),gl.drawingBufferWidth,gl.drawingBufferHeight];}
   };window.lakeside={`)}));
   if(mode==='budget')await p.addInitScript(traceStorage);
-  if(mode==='release')await p.addInitScript(()=>{
+  if(release)await p.addInitScript(()=>{
    window.counts={};
    const proto=WebGL2RenderingContext.prototype;
    for(const kind of ['Texture','Framebuffer','Renderbuffer','Program','Buffer','VertexArray']){
@@ -219,7 +225,8 @@ async function film(p,out){
   const quality=q=>p.evaluate(q=>lakeside.setQuality(q),q);
   const device=await p.evaluate(()=>probe.device());
   console.log(browser.version(),device,(await state()).quality,await gpu());
-  assert.equal((await state()).map.lakeFilm,true);
+  if(classic)assert.equal((await state()).map.presentation.backend,'classic');
+  else assert.equal((await state()).map.lakeFilm,true);
   const report={device,chrome:browser.version(),rows:[]};
   const save=()=>fs.writeFileSync(path.join(out,mode+'.json'),JSON.stringify(report,null,2));
   if(mode==='switch'){
@@ -246,20 +253,26 @@ async function film(p,out){
    await p.locator('#warehouse-toggle').click();await p.locator('#warehouse-dialog').waitFor();
    report.shared=await p.evaluate(()=>glBudget());save();
   }else if(mode==='film')await film(p,out);
-  else if(mode==='release'){
-   // Warm all lighting and shadow permutations on both tiers before measuring.
-   for(const q of ['medium','high']){
+  else if(release){
+   // Weather can finish loading before the renderer has drawn the shared rod
+   // with that lighting. Include a reflection interval in the warm-up.
+   const drawWeather=async id=>{
+     await weather(id);
+     const start=(await state()).frames;
+     await p.waitForFunction(start=>lakeside.getState().frames>=start+8,start);
+   };
+   for(const q of classic?['low']:['medium','high']){
      await quality(q);
-     for(const id of ['day','night','rain','dusk'])await weather(id);
+     for(const id of ['day','night','rain','dusk'])await drawWeather(id);
    }
    const cdp=process.env.LAKE_GPU_COUNTER==='1'?await browser.newBrowserCDPSession():null;
    if(cdp)report.dedicatedMiB=[];
    let baseline;
    for(let i=0;i<11;i++){
      if(i)await enter();
-     await weather(['rain','night','day','dusk'][i%4]);
-     if(i%3===1)await quality('medium');
-     assert.equal((await gpu()).rigs,1);
+     await drawWeather(['rain','night','day','dusk'][i%4]);
+     if(!classic&&i%3===1)await quality('medium');
+     assert.equal((await gpu()).rigs,classic?0:1);
      await p.locator('#warehouse-toggle').click();await p.locator('#warehouse-dialog').waitFor();
      await p.locator('#warehouse-close').click();
      if(cdp){
@@ -273,9 +286,9 @@ async function film(p,out){
    }
    for(const row of report.rows.slice(1))assert.deepEqual(row,baseline);
   }else{
-   for(const tier of quick?['high']:island&&!perf?['high','medium','low']:['high','medium']){
+   for(const tier of classic?['low']:quick?['high']:island&&!perf?['high','medium','low']:['high','medium']){
     await quality(tier);
-    for(const id of mode==='survey'||mode==='shore'?['day']:quick?['day','dusk']:['day','dusk','night','rain']){
+    for(const id of mode==='classic-day'||mode==='survey'||mode==='shore'?['day']:quick?['day','dusk']:['day','dusk','night','rain']){
      await weather(id);
      assert.equal((await state()).map.weather.id,id);
      if(perf){
@@ -308,11 +321,12 @@ async function film(p,out){
        ['left',.88,-.44],['west',1.98,-.4],['rear',3.14,-.32],['east',-2.16,-.38]);
      if(island){
        views[0]=['horizon',0,-.002];
-       if(mode==='shore'||mode==='proof'){
+       if(classic)views.push(['rear',3.14,-.19]);
+       if(classic||mode==='shore'||mode==='proof'){
          for(const side of [-1,1]){
            const label=side===1?'left':'right';
            views.push([label+'-trees',side*.84,.29]);
-           if(mode==='shore')views.push([label+'-crown',side*1.02,.62],[label+'-roots',side*.96,-.17]);
+           if(classic||mode==='shore')views.push([label+'-crown',side*1.02,.62],[label+'-roots',side*.96,-.17]);
          }
        }
      }
@@ -348,6 +362,7 @@ async function film(p,out){
     }
    }
   }
+  if(classic)assert.deepEqual(heavy,[]);
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

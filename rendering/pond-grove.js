@@ -33,7 +33,7 @@ function crown(){
   return g;
 }
 
-export function plantGrove({pool,mat,range,coast,height,origin}){
+export function classicGrove({pool,mat,range,height,origin}){
   const wood=pool(new THREE.CylinderGeometry(.59,1,1,6,1,true),mat('#ffffff',{flatShading:true}));
   const leaves=pool(spray(),mat('#ffffff',{side:THREE.DoubleSide,vertexColors:true,flatShading:true}),false);
   const canopy=pool(crown(),mat('#ffffff',{vertexColors:true,flatShading:true}));
@@ -73,7 +73,7 @@ export function plantGrove({pool,mat,range,coast,height,origin}){
       branch(start,joint,h*.021);branch(joint,end,h*.012);
       bunch(end,h*range(.157,.225)*(frame?.71:1),near,i%3===0?shade:green);
     }
-    if(!frame)return;
+    if(!frame)return fork;
     // Low outer limbs frame the sky, leaving the 23 m casting corridor open.
     const side=Math.sign(x);
     for(let i=0;i<3;i++){
@@ -96,6 +96,12 @@ export function plantGrove({pool,mat,range,coast,height,origin}){
       }
     }
   }
+  return {tree,branch,bunch,green,shade,wood,canopy,leaves,understory,get count(){return count;}};
+}
+
+export function plantGrove({pool,mat,range,coast,height,origin}){
+  const grove=classicGrove({pool,mat,range,height,origin});
+  const {tree,bunch,leaves,understory,green,shade}=grove,turn=Math.PI*2;
   // Leave all three existing chair clearings open.
   for(let i=0;i<88;i++){
     const p=coast(2.18+(i+range(-.34,.34))*5.06/88,range(1.09,1.31));
@@ -128,5 +134,5 @@ export function plantGrove({pool,mat,range,coast,height,origin}){
     p.y+=.35;
     bunch(p,range(.62,1.28),true,green);
   }
-  return {count,leaves,understory};
+  return {count:grove.count,leaves,understory};
 }

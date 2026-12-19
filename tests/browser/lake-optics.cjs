@@ -145,7 +145,7 @@ async function film(p,out){
   const classic=['classic','classic-day','classic-sample','classic-release'].includes(mode);
   const release=mode==='release'||mode==='classic-release';
   const sample=mode==='sample'||mode==='classic-sample',perf=sample||mode==='perf';
-  const quick=mode==='preview'||mode==='survey'||mode==='shore';
+  const quick=mode==='preview'||mode==='survey'||mode==='shore'||mode==='crown-day';
   const p=await browser.newPage({viewport:perf||mode==='budget'?{width:1920,height:1080}:release?{width:960,height:540}:{width:1440,height:810}});
   const errors=[];
   p.on('pageerror',e=>{if(errors.length<4)console.error(e);errors.push(e.message);});
@@ -288,7 +288,7 @@ async function film(p,out){
   }else{
    for(const tier of classic?['low']:quick?['high']:(island||port)&&!perf?['high','medium','low']:['high','medium']){
     await quality(tier);
-    for(const id of mode==='classic-day'||mode==='survey'||mode==='shore'?['day']:quick?['day','dusk']:['day','dusk','night','rain']){
+    for(const id of mode==='classic-day'||mode==='survey'||mode==='shore'||mode==='crown-day'?['day']:quick?['day','dusk']:['day','dusk','night','rain']){
      await weather(id);
      assert.equal((await state()).map.weather.id,id);
      if(perf){
@@ -319,6 +319,10 @@ async function film(p,out){
      const views=[['horizon',0,-.065],['shallows',0,-.285],['bank',-.64,-.19],['inlet',1.26,-.06],['grove',2.72,.13]];
      if(mode==='survey'||mode==='grass')views.push(['foot',0,-.94],['right',-1.34,-.29],
        ['left',.88,-.44],['west',1.98,-.4],['rear',3.14,-.32],['east',-2.16,-.38]);
+     if(!targeted&&(mode==='crown-day'||mode==='crowns'))views.splice(0,views.length,
+       ['horizon',0,-.065],['inlet',1.26,-.06],['grove',2.72,.13],['oak',2.04,.47],
+       ['cypress',-2.15,.49],['willow',2.83,.61],['bush',-2.71,-.09],['east',-1.38,.035],
+       ['canopy',-2.39,.94],['bank',-.64,-.19]);
      if(island){
        views[0]=['horizon',0,-.002];
        if(classic)views.push(['rear',3.14,-.19]);

@@ -27,6 +27,8 @@ test('lake tree roots stay on land, clear of chairs, and are stable across quali
  assert.deepEqual(trees,woodlandLayout());
  assert.equal(new Set(trees.map(t=>t.lod)).size,3);
  for(const t of trees){
+   const distance=Math.hypot(t.x,t.z-32);
+   assert.equal(t.lod,distance<15?0:distance<55?1:2);
    assert.ok(!isSummerPondWater(t.x,t.z));
    assert.equal(t.y,elevation(t.x,t.z));
    assert.ok(!inChairViewCorridor(t.x,t.z));
@@ -141,4 +143,60 @@ test('both lake plans use the new texture set and 3D branches with lighter mediu
    }finally{scope.dispose();}
  }
  assert.ok(totals[0]<totals[1]);
+});
+
+test('the new PBR crown atlas belongs only to the two realistic lake plans',()=>{
+ const names=Object.keys(FILES);
+ for(const [map,plans] of Object.entries(PLANS)){
+   for(const [tier,files] of Object.entries(plans)){
+     const urls=files.map(i=>names[i]);
+     const lake=map==='summer-pond'&&['high','medium'].includes(tier);
+     for(const suffix of ['','-normal','-tissue'])
+       assert.equal(urls.includes('map-assets/summer-pond/crowns'+suffix+'.ktx2'),lake);
+     if(lake)assert.ok(!urls.includes('map-assets/summer-pond/boughs.ktx2'));
+   }
+ }
+});
+
+test('lit sprays on all species, individual leaves only nearby, shared resources released once',async()=>{
+ for(const quality of ['medium','high']){
+   const scope=new ResourceScope(),root=new T.Group(),watched=new Map(),levels=new Set();
+   const assets={async texture(){return scope.own(new T.Texture());}};
+   function watch(resource){
+     if(watched.has(resource))return;
+     watched.set(resource,0);
+     resource.addEventListener('dispose',()=>watched.set(resource,watched.get(resource)+1));
+   }
+   try{
+     await plantWoodland(root,assets,scope,PROFILES[quality],{value:0},[]);
+     for(const mesh of root.children){
+       const match=/^lake-leaves-(\d+)-\d+-(\d+)-/.exec(mesh.name);
+       if(!match)continue;
+       const [,kind,lod]=match;
+       levels.add(kind+lod);
+       const leaf=root.getObjectByName(mesh.name.replace('leaves','leaves-tip'));
+       assert.equal(Boolean(leaf),lod==='0');
+       if(leaf){
+         assert.equal(leaf.material.map,null);
+         assert.deepEqual(leaf.instanceMatrix.array,mesh.instanceMatrix.array);
+         watch(leaf.customDepthMaterial);
+       }
+       const m=mesh.material;
+       assert.ok(m.isMeshStandardMaterial&&m.normalMap&&m.roughnessMap&&m.map);
+       assert.equal(m.aoMap,m.roughnessMap);
+       assert.equal(mesh.customDepthMaterial.map,m.map);
+       for(const r of [m,m.map,m.normalMap,m.aoMap,mesh.geometry,mesh.customDepthMaterial])watch(r);
+       const {normal,tip}=mesh.geometry.attributes;
+       assert.equal(normal.count,tip.count);
+       const v=new T.Vector3();
+       for(let i=0;i<normal.count;i++)
+         assert.ok(Math.abs(v.fromBufferAttribute(normal,i).length()-1)<1e-5);
+       const vertices=lod==='2'?9:12;
+       assert.equal(normal.count%vertices,0);
+       assert.equal(mesh.geometry.index.count/3,(normal.count/vertices)*(lod==='2'?8:12));
+     }
+     assert.equal(levels.size,12);
+   }finally{scope.dispose();scope.dispose();}
+   for(const count of watched.values())assert.equal(count,1);
+ }
 });

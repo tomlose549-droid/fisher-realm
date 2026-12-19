@@ -11,6 +11,7 @@ const scenes={
   'amazon-confluence':['amazon-scene.js','rendering/amazon/scene.js'],
   'amazon-flooded-forest':['amazon-scene.js','rendering/amazon/forest.js'],
   'sac-actun':['cenote-scene.js','rendering/cenote/scene.js'],
+  'indian-island':['rendering/island/classic.js','rendering/island/scene.js'],
   'bynoe-harbour':['rendering/bynoe/classic.js','rendering/bynoe/scene.js']
 };
 export function assetPlan(id,tier){

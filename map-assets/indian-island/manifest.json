@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "environment": "map-assets/summer-pond/environment/sky-clouds-1k.hdr",
+  "textures": {
+    "gravelly_sand": {
+      "map": {
+        "file": "map-assets/summer-pond/textures/gravelly_sand-map.ktx2",
+        "bytes": 193739
+      },
+      "normalMap": {
+        "file": "map-assets/summer-pond/textures/gravelly_sand-normalMap.ktx2",
+        "bytes": 331442
+      },
+      "roughnessMap": {
+        "file": "map-assets/summer-pond/textures/gravelly_sand-roughnessMap.ktx2",
+        "bytes": 26012
+      },
+      "aoMap": {
+        "file": "map-assets/summer-pond/textures/gravelly_sand-aoMap.ktx2",
+        "bytes": 55203
+      }
+    }
+  },
+  "models": []
+}

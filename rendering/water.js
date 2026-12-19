@@ -17,7 +17,7 @@ export function createWater(scope,profile){
  return opticalWater(scope,profile,g,MAP.water.level);
 }
 
-export function opticalWater(scope,profile,g,level,riverColor,glare='1.'){
+export function opticalWater(scope,profile,g,level,riverColor,glare='1.',surface={}){
  const reflector=scope.own(new Reflector(scope.own(new THREE.PlaneGeometry(1,1)),{textureWidth:profile.reflection[0],textureHeight:profile.reflection[1],multisample:0,clipBias:.002}));reflector.rotation.x=-Math.PI/2;reflector.position.y=level;reflector.updateMatrixWorld(true);const reflect=reflector.onBeforeRender.bind(reflector);reflector.onBeforeRender=()=>{};
  const refraction=scope.own(new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true}));refraction.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
  const inversePlane=reflector.matrixWorld.clone().invert();const u={time:{value:0},reflection:{value:reflector.getRenderTarget().texture},mirrorMatrix:{value:new THREE.Matrix4()},sceneColor:{value:refraction.texture},sceneDepth:{value:refraction.depthTexture},resolution:{value:new THREE.Vector2(1,1)},vp:{value:new THREE.Matrix4()},invVP:{value:new THREE.Matrix4()},entry:{value:Array.from({length:4},()=>new THREE.Vector3(999,0,999))},daylight:{value:1},sunTint:{value:new THREE.Vector3(1,.9,.75)},high:{value:profile===undefined?0:profile.refractionScale>.7?1:0},sunDirection:{value:new THREE.Vector3(-.42,.82,.37)}};
@@ -52,6 +52,7 @@ export function opticalWater(scope,profile,g,level,riverColor,glare='1.'){
       vec2 r=p-entry[i].xz;float l=length(r);
       d+=r/max(.01,l)*sin(86.*l-time*6.)*.024*(1.-smoothstep(.02,.31,l));
    }
+   ${surface.slope??''}
    vec3 n=normalize(vec3(d.x,1.,d.y));
    vec3 bottom=pointAt(screen);
    vec3 ray=refract(-eye,n,1./1.333);
@@ -74,7 +75,8 @@ export function opticalWater(scope,profile,g,level,riverColor,glare='1.'){
    float gloss=max(dot(n,h),0.);
    vec3 sparkle=sunTint*(4.6*pow(gloss,2500.)+.19*pow(gloss,115.));
    float shore=smoothstep(0.,.09,depth);
-   vec3 water=mix(body,sky,F)+sparkle*(${glare});
+   ${surface.reflectedLight??''}
+   vec3 water=mix(body,sky,F)+sparkle*(${glare})${surface.extraLight??''};
    gl_FragColor=vec4(mix(texture2D(sceneColor,screen).rgb,water,shore),1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>

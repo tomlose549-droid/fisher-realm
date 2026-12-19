@@ -1,6 +1,10 @@
 # 地图接口与扩图约定
 
-当前有五张3D地图：`summer-pond`（美国奥基乔比湖）、`amazon-confluence`（亚马逊 · 河道交汇区）、`amazon-flooded-forest`（亚马逊 · 沉木水草区）、`sac-actun`（墨西哥·萨克阿克通水下洞穴系统）与 `bynoe-harbour`（澳大利亚·拜诺港）。世界地图支持独立选择，鱼种地图字段和勾选工具仍未开发。
+当前有六张3D地图：`summer-pond`（美国奥基乔比湖）、`amazon-confluence`（亚马逊 · 河道交汇区）、`amazon-flooded-forest`（亚马逊 · 沉木水草区）、`sac-actun`（墨西哥·萨克阿克通水下洞穴系统）、`bynoe-harbour`（澳大利亚·拜诺港）与 `indian-island`（澳大利亚·印第安岛近海区）。世界地图支持独立选择，鱼种地图字段和勾选工具仍未开发。
+
+## 印第安岛近海区（0.100.0）
+
+免费开放，临时鱼池沿用拜诺港。三档复用 maps/indian-island.js 的水位、潮滩和沙洲三角网，固定钓位朝向两道沙洲之间。两处澳洲光点的地理锚点相邻，界面在屏幕空间错开。详见 [场景与验收](../docs/indian-island.md)。
 
 ## 拜诺港（0.91.0）
 

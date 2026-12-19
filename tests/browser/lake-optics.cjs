@@ -70,7 +70,7 @@ async function driverSample(cdp){
  const {processInfo}=await cdp.send('SystemInfo.getProcessInfo');
  const pid=processInfo.find(row=>row.type==='GPU')?.id;
  assert.ok(Number.isInteger(pid));
- const query="(Get-Counter '\\GPU Process Memory(*)\\Dedicated Usage').CounterSamples | Where-Object InstanceName -Like 'pid_"+pid+"_*' | Select-Object -ExpandProperty CookedValue";
+ const query="(Get-Counter '\\GPU Process Memory(*)\\Dedicated Usage' -ErrorAction SilentlyContinue).CounterSamples | Where-Object { $_.InstanceName -like 'pid_"+pid+"_*' -and $_.Status -eq 0 } | Select-Object -ExpandProperty CookedValue";
  const result=require('node:child_process').execFileSync('powershell.exe',['-NoProfile','-Command',query],{encoding:'utf8',windowsHide:true}).trim();
  assert.ok(result,'Windows did not report dedicated usage');
  return result.split(/\s+/).reduce((sum,n)=>sum+Number(n),0)/1048576;
@@ -176,13 +176,34 @@ async function film(p,out){
    await p.route('**/game-time.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game-time.js'),'utf8').replace('performance.now()/1000','performance.now()/1000+window.skip').replace('now(raw=this.raw()){','now(raw=this.raw()){raw=this.raw();')}));
   }
   if(process.env.LAKE_WEATHER)await p.route('**/weather-rules.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'weather-rules.js'),'utf8').replace(/export function weatherUnit\(\)\{[^}]+\}/,'export function weatherUnit(){return '+Number(process.env.LAKE_WEATHER)+';}')}));
-  const mapId=process.env.REALISTIC_MAP_ID,amazon=mapId?.startsWith('amazon-'),cave=mapId==='sac-actun',paid=amazon||cave;
-  if(paid)await p.addInitScript(progress=>localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify({
+  const mapId=process.env.REALISTIC_MAP_ID,amazon=mapId?.startsWith('amazon-'),cave=mapId==='sac-actun',island=mapId==='indian-island',targeted=amazon||cave||island;
+  if(amazon||cave)await p.addInitScript(progress=>localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify({
     version:1,items:[],storage:{version:1,coins:3000,quests:{version:1,mainCompleted:0,counts:[0,0],side1Done:false,shop:progress}}
   })),require('./progression-fixture.cjs').mapProgress);
   await p.goto('http://127.0.0.1:'+server.address().port+'/');
+  if(island&&mode==='proof'){
+    await p.waitForFunction(()=>window.worldMap?.getState().ready);
+    const port=p.locator('#world-bynoe-point'),point=p.locator('#world-indian-island-point');
+    for(const width of [960,1440]){
+      await p.setViewportSize({width,height:width*9/16});
+      for(const button of ['#world-zoom-in','#world-zoom-out']){
+        await p.locator(button).click();
+        const a=await port.boundingBox(),b=await point.boundingBox();
+        assert.ok(b.x+b.width<=a.x||b.y+b.height<=a.y);
+        for(const marker of [port,point]){
+          await marker.click();
+          assert.equal(await p.evaluate(()=>worldMap.getState().selectedMap),await marker.getAttribute('data-map-id'));
+          assert.equal(await p.locator('#world-entry-fee').textContent(),'免费入场');
+          await p.waitForFunction(()=>document.querySelector('#world-preview-image').naturalWidth>0);
+          assert.equal(await p.evaluate(()=>worldMap.getState().gameLoaded),false);
+          if(width===1440&&marker===point)await p.screenshot({path:path.join(out,'map.png')});
+          await p.locator('#world-preview-close').click();
+        }
+      }
+    }
+  }
   const enter=async(id=mapId)=>{
-    if(!paid)return require('./enter-lake.cjs')(p);
+    if(!targeted)return require('./enter-lake.cjs')(p);
     await p.waitForFunction(()=>window.worldMap?.getState().ready);
     const marker=p.locator('[data-map-id="'+id+'"]');
     if(await p.evaluate(id=>worldMap.getState().selectedMap!==id,id))await marker.click();
@@ -192,6 +213,7 @@ async function film(p,out){
   };
   await enter();
   const state=()=>p.evaluate(()=>lakeside.getState());
+  if(island)assert.equal((await state()).storage.coins,0);
   const gpu=()=>p.evaluate(()=>probe.gpu());
   const weather=id=>p.evaluate(id=>probe.weather(id),id);
   const quality=q=>p.evaluate(q=>lakeside.setQuality(q),q);
@@ -251,7 +273,7 @@ async function film(p,out){
    }
    for(const row of report.rows.slice(1))assert.deepEqual(row,baseline);
   }else{
-   for(const tier of quick?['high']:['high','medium']){
+   for(const tier of quick?['high']:island&&!perf?['high','medium','low']:['high','medium']){
     await quality(tier);
     for(const id of mode==='survey'?['day']:quick?['day','dusk']:['day','dusk','night','rain']){
      await weather(id);
@@ -284,6 +306,7 @@ async function film(p,out){
      const views=[['horizon',0,-.065],['shallows',0,-.285],['bank',-.64,-.19],['inlet',1.26,-.06],['grove',2.72,.13]];
      if(mode==='survey'||mode==='grass')views.push(['foot',0,-.94],['right',-1.34,-.29],
        ['left',.88,-.44],['west',1.98,-.4],['rear',3.14,-.32],['east',-2.16,-.38]);
+     if(island)views[0]=['horizon',0,-.002];
      if(amazon){
        const forest=mapId==='amazon-flooded-forest';
        views.splice(0,views.length,['horizon',forest?-.30:-.6844,forest?-.14:.0447],
@@ -296,8 +319,15 @@ async function film(p,out){
        ['opening',-.64,.32],['vault',-.48,.99],['left',.19,.06],['right',-1.57,.03],['rear',2.78,.04]);
      for(const [label,a,b] of views){
        await p.evaluate(([a,b])=>probe.view(a,b),[a,b]);
-       await p.waitForTimeout(paid?300:650);
-       if(paid&&tier==='high'&&id==='day'&&label==='horizon'){
+       await p.waitForTimeout(targeted?300:650);
+       if(targeted&&tier==='high'&&id==='day'&&label==='horizon'){
+         if(island){
+           const hide=await p.addStyleTag({content:'body *:not(#scene){visibility:hidden!important} #scene{visibility:visible!important}'});
+           const session=await p.context().newCDPSession(p);
+           const capture=await session.send('Page.captureScreenshot',{format:'webp',quality:89});
+           fs.writeFileSync(path.join(out,'island.webp'),Buffer.from(capture.data,'base64'));
+           await session.detach();await hide.evaluate(e=>e.remove());
+         }
          await p.screenshot({path:path.join(out,'world-preview.png'),style:'body *:not(#scene){visibility:hidden!important} #scene{visibility:visible!important}'});
        }
        const name=tier+'-'+id+'-'+label;

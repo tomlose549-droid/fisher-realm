@@ -15,5 +15,12 @@ export const BYNOE_LOCATION=Object.freeze({
   latitude:-12.6821,longitude:130.5582,x:1407/1672,y:611/941,
   preview:'map-images/bynoe-preview.png',markerId:'world-bynoe-point'
 });
-export const WORLD_LOCATIONS=Object.freeze([WORLD_LOCATION,AMAZON_LOCATION,FLOODED_FOREST_LOCATION,SAC_ACTUN_LOCATION,BYNOE_LOCATION]);
+// NT marine turtle survey, section 2.11. Anchor immediately NW of Bynoe.
+// https://environment.nt.gov.au/media/docs/flora-and-fauna/flora-and-fauna-publications/before-2003/marine_turtle_nesting.pdf.pdf#page=59
+export const ISLAND_LOCATION=Object.freeze({
+  id:'indian-island',entryFee:mapEntryFee('indian-island'),name:'澳大利亚·印第安岛近海区',region:'澳大利亚 · 北领地',
+  latitude:-(12+34.6/60),longitude:130.5,x:1406/1672,y:609.5/941,
+  preview:'map-images/indian-island-preview.webp',markerId:'world-indian-island-point'
+});
+export const WORLD_LOCATIONS=Object.freeze([WORLD_LOCATION,AMAZON_LOCATION,FLOODED_FOREST_LOCATION,SAC_ACTUN_LOCATION,BYNOE_LOCATION,ISLAND_LOCATION]);
 export const WORLD_IMAGE='map-images/world.png';

@@ -80,8 +80,22 @@ function layout(){
   surface.style.width=w+'px';surface.style.height=h+'px';
   panX=Math.max(-(w*zoom+box.width)/2+45,Math.min((w*zoom+box.width)/2-45,panX));panY=Math.max(-(h*zoom+box.height)/2+45,Math.min((h*zoom+box.height)/2-45,panY));
   surface.style.transform=`translate(-50%,-50%) translate(${panX}px,${panY}px) scale(${zoom})`;
-  // Keep nearby Amazon markers separately clickable, including narrow windows.
-  for(const loc of WORLD_LOCATIONS){const gap=Math.min(...WORLD_LOCATIONS.filter(o=>o.id!==loc.id&&unlockedMaps.has(o.id)).map(o=>Math.hypot((loc.x-o.x)*w*zoom,(loc.y-o.y)*h*zoom))),size=Math.max(12,Math.min(44,gap*.65))/zoom,marker=markers.get(loc.id);marker.style.width=size+'px';marker.style.height=size+'px';}
+  // The two Bynoe coastal sites project less than two pixels apart.
+  // Keep their geographic anchors and separate the buttons in screen space.
+  const positions=WORLD_LOCATIONS.map(loc=>({loc,x:loc.x*w*zoom,y:loc.y*h*zoom}));
+  const port=positions.find(p=>p.loc.id==='bynoe-harbour');
+  const island=positions.find(p=>p.loc.id==='indian-island');
+  if(port&&island&&unlockedMaps.has(port.loc.id)&&unlockedMaps.has(island.loc.id)){
+    const dx=island.x-port.x,dy=island.y-port.y,d=Math.hypot(dx,dy);
+    const gap=Math.max(0,21-d);
+    island.x-=gap*.85;island.y-=gap*.527;
+  }
+  for(const {loc,x,y} of positions){
+    const gap=Math.min(...positions.filter(p=>p.loc!==loc&&unlockedMaps.has(p.loc.id)).map(p=>Math.hypot(p.x-x,p.y-y)));
+    const size=Math.max(12,Math.min(44,gap*.65))/zoom,marker=markers.get(loc.id);
+    if(loc.id==='indian-island'){marker.style.left=x/zoom+'px';marker.style.top=y/zoom+'px';}
+    marker.style.width=size+'px';marker.style.height=size+'px';
+  }
   positionPreview();
 
 }

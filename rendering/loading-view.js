@@ -10,6 +10,7 @@ const names={
   'amazon-confluence':'Meeting of the Waters',
   'amazon-flooded-forest':'Amazon Flooded Forest',
   'sac-actun':'Sistema Sac Actun',
+  'indian-island':'Indian Island',
   'bynoe-harbour':'Bynoe Harbour'
 };
 const root=document.querySelector('#render-loading');

@@ -1,5 +1,19 @@
 # 素材与授权记录
 
+## 0.102.0 初始湖树冠
+
+四组枝叶为项目自制。Blender 5.3.1 运行 `scripts/build-lake-leaves.py`，生成阔叶、落羽杉、柳树和灌木的枝条与叶片，合计 642,992 个三角形。源网格与中间图集位于本机 `.qa/lake/crown107/`。离线投影步骤与拜诺港共用 `scripts/foliage_bake.py`，运行时各自使用独立图集。旧的 boughs.ktx2 仍供印第安岛使用。
+
+从仓库根目录运行 `blender --background --factory-startup --python-exit-code 1 --python scripts/build-lake-leaves.py`。对三张 2048 × 2048 PNG 使用 Basis Universal 1.16.3 的 `-ktx2 -uastc -uastc_level 2 -mipmap -y_flip`，压缩到本目录后运行 `node scripts/build-asset-catalog.mjs`。
+
+| 文件 | 色彩空间 | 用途 |
+| --- | --- | --- |
+| crowns.ktx2 | sRGB | 叶色与透明遮罩 |
+| crowns-normal.ktx2 | 线性 | 叶脉、卷曲和枝条的切线空间法线 |
+| crowns-tissue.ktx2 | 线性 | 红通道为局部遮蔽，绿通道为粗糙度，蓝通道为透光系数 |
+
+局部遮蔽由高模投影深度近似计算，透光系数依据叶肉、主脉和叠叶层数估计。运行时树冠内部的明暗另由顶点色控制。
+
 ## 0.97.3 湖岸草地
 
 采用 Amal Kumar 的 [Sparse Grass](https://polyhaven.com/a/sparse_grass)，由 Poly Haven 按 CC0-1.0 发布。使用 2 米见方的原始比例，按地形和草丛分布与砂砾材质混合。按 [文件清单](https://api.polyhaven.com/files/sparse_grass) 核对源 JPG 的 MD5 后，使用 Basis Universal 1.16.3 生成带完整 mip 链的 KTX2。只有本湖中高档请求以下文件。

@@ -6,6 +6,9 @@ import {mapUnlocked} from '../shop-progression.js';
 import {ISLAND_LOCATION,BYNOE_LOCATION} from '../world-map-data.js';
 import {height,X,Z,sample} from '../maps/indian-island.js';
 import {assetPlan} from '../rendering/map-loading.js';
+import {ResourceScope} from '../rendering/resources.js';
+import {grove} from '../rendering/island/trees.js';
+import {PROFILES} from '../rendering/island/config.js';
 import {FILES} from '../rendering/asset-catalog.js';
 
 const id='indian-island',island=getMapContext(id);
@@ -64,5 +67,43 @@ test('Island only requests compressed material and tackle files on realistic tie
    assert.ok(paths.includes('map-assets/indian-island/manifest.json'));
    assert.ok(paths.includes('map-assets/summer-pond/tackle-'+tier+'.glb'));
    assert.ok(paths.reduce((bytes,p)=>bytes+FILES[p][0],0)<10*1024*1024);
+ }
+});
+
+test('Both shores have rooted, full-height crowns and folded rosettes on all quality tiers',()=>{
+ let previous=0;
+ for(const profile of [PROFILES.low,PROFILES.medium,PROFILES.high]){
+   const scope=new ResourceScope();
+   const {root}=grove({scope,profile,time:{value:0}});
+   const branches=root.getObjectByName('shore-branches');
+   const blades=root.getObjectByName('shore-rosettes');
+   const canopy=root.getObjectByName('sheoak-canopy');
+   if(!profile.detail)assert.equal(canopy.material.map.image.width,128);
+   const meshes=new Set([branches,blades,canopy]);
+   let faces=0,disposed=0;
+   for(const mesh of meshes){
+     const g=mesh.geometry;
+     for(const attr of Object.values(g.attributes))assert.ok(attr.array.every(Number.isFinite),mesh.name);
+     faces+=g.index.count/3;
+     g.addEventListener('dispose',()=>disposed++);
+   }
+   assert.ok(faces>previous);previous=faces;
+   for(const side of [-1,1]){
+     function has(mesh,inside){
+       const p=mesh.geometry.attributes.position;
+       for(let i=0;i<p.count;i++){
+         const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+         if(x*side>0&&inside(x,y,z))return true;
+       }
+       return false;
+     }
+     assert.ok(has(branches,(x,y,z)=>y<height(x,z)));
+     assert.ok(has(canopy,(_,y)=>y>6));
+     assert.ok(has(blades,(_,y)=>y<2));
+     assert.ok(has(blades,(_,y)=>y>2.7&&y<3.5));
+     assert.ok(!has(canopy,(x,y,z)=>Math.abs(x)<.25*(25-z)&&y<4));
+   }
+   scope.dispose();scope.dispose();
+   assert.equal(disposed,meshes.size);
  }
 });

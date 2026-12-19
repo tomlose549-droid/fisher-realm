@@ -11,7 +11,7 @@ https://environment.nt.gov.au/media/docs/flora-and-fauna/flora-and-fauna-publica
 
 低档使用本地几何、轻量着色和 416×234 单次限频反射，不请求写实模型。中高档共用 HDR、沙地、树皮、枝叶、压缩钓具及解码器，计划各不超过 10 MiB 的未缓存素材。中档减少林冠、支根、沙砾和近岸叶片细分。反射 640×360 和 960×540，折射按 0.6 和 0.8 缩放。复用四种天气与原 25/50/100 限帧设置。检查三档四天气、旋转视角、抛竿、切档及反复进出后的资源数量。世界地图仅加载实拍预览。
 
-## 实机验收
+## 0.100.0 实机验收
 
 ![高画质钓位实拍](../map-images/indian-island-preview.webp)
 
@@ -26,3 +26,9 @@ Windows，NVIDIA GeForce RTX 3060 Laptop GPU，ANGLE Direct3D 11，Chrome 159.0.
 - 960×540 下预热中高档四种天气后，11 次退回世界地图均无地图、无手持钓具实例。WebGL 计数每次都回到相同基线，含 5 个纹理、3 个帧缓冲、2 个缓冲、10 个程序、4 个顶点数组和 0 个渲染缓冲。Chrome GPU 进程专用显存约 247–391 MiB，含缓存，不能据此断言驱动层零泄漏。
 - 1440×810 三档四天气各五个方向的 60 张截图通过 WebGL 错误检查。另测 960 和 1440 像素宽度下两个澳洲光点缩放和独立点击。三竿等待、拉鱼、抄网准备和挣扎中切档均保留状态。跨图单实例、重复释放、构建失败恢复、存档检查通过。
 - 复测时设置 REALISTIC_MAP_ID 为 indian-island、LAKE_REVIEW_DIR 为 indian、LAKE_WEATHER 为 .2。分别运行 tests/browser/lake-optics.cjs 的 proof、sample、budget、release 模式及 tests/browser/realistic-lake.cjs 和 tests/browser/amazon.cjs。世界地图预览取 proof 的 island.webp。
+
+## 0.100.1 近岸植物
+
+两侧各一棵高树和一株三头露兜树状植物。树冠用多层分枝与弯曲叶簇替换旧版单根垂丝，长叶从叶心向外螺旋展开。中高档共用原树皮与枝叶纹理，叶片沿中脉折起，根部按潮滩实际高度接地。低档共用分枝位置，使用本地生成的 128×128 透明枝叶纹理，场景共 105,622 个三角面。世界预览已随新树型更新。
+
+将 REALISTIC_MAP_ID 设为 indian-island 后运行 tests/browser/lake-optics.cjs 的 shore 模式可查看两岸树冠、树根和侧面。proof 模式覆盖三档四天气各七个视角。使用上方相同的 RTX 3060 Laptop GPU 和 Chrome 版本，1080p 白天固定右岸视角（偏航 -0.84、俯仰 0.29 弧度），预热后各采样 10 秒，25 帧设置下中、高档均为 24.99 FPS。

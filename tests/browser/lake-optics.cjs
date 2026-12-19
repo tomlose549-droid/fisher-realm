@@ -141,7 +141,7 @@ async function film(p,out){
  try{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']});
-  const mode=process.argv[2]||'proof',sample=mode==='sample',perf=sample||mode==='perf',quick=mode==='preview'||mode==='survey';
+  const mode=process.argv[2]||'proof',sample=mode==='sample',perf=sample||mode==='perf',quick=mode==='preview'||mode==='survey'||mode==='shore';
   const p=await browser.newPage({viewport:perf||mode==='budget'?{width:1920,height:1080}:mode==='release'?{width:960,height:540}:{width:1440,height:810}});
   const errors=[];
   p.on('pageerror',e=>{if(errors.length<4)console.error(e);errors.push(e.message);});
@@ -275,7 +275,7 @@ async function film(p,out){
   }else{
    for(const tier of quick?['high']:island&&!perf?['high','medium','low']:['high','medium']){
     await quality(tier);
-    for(const id of mode==='survey'?['day']:quick?['day','dusk']:['day','dusk','night','rain']){
+    for(const id of mode==='survey'||mode==='shore'?['day']:quick?['day','dusk']:['day','dusk','night','rain']){
      await weather(id);
      assert.equal((await state()).map.weather.id,id);
      if(perf){
@@ -306,7 +306,16 @@ async function film(p,out){
      const views=[['horizon',0,-.065],['shallows',0,-.285],['bank',-.64,-.19],['inlet',1.26,-.06],['grove',2.72,.13]];
      if(mode==='survey'||mode==='grass')views.push(['foot',0,-.94],['right',-1.34,-.29],
        ['left',.88,-.44],['west',1.98,-.4],['rear',3.14,-.32],['east',-2.16,-.38]);
-     if(island)views[0]=['horizon',0,-.002];
+     if(island){
+       views[0]=['horizon',0,-.002];
+       if(mode==='shore'||mode==='proof'){
+         for(const side of [-1,1]){
+           const label=side===1?'left':'right';
+           views.push([label+'-trees',side*.84,.29]);
+           if(mode==='shore')views.push([label+'-crown',side*1.02,.62],[label+'-roots',side*.96,-.17]);
+         }
+       }
+     }
      if(amazon){
        const forest=mapId==='amazon-flooded-forest';
        views.splice(0,views.length,['horizon',forest?-.30:-.6844,forest?-.14:.0447],

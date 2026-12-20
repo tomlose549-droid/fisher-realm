@@ -1,6 +1,6 @@
 """Blender background job. Create four Okeechobee or Amazon sprays and bake from +Z.
 Run from the repo root. Intermediate meshes and textures remain under .qa.
-Append -- --amazon to bake the river atlas.
+Append -- --amazon for the river atlas or -- --coast for the Australian coasts.
 """
 import sys
 from pathlib import Path
@@ -11,13 +11,14 @@ import numpy as np
 from mathutils import Vector as V
 
 amazon = '--amazon' in sys.argv
-out = Path.cwd() / ".qa/lake" / ("rain108" if amazon else "crown107")
+coast = '--coast' in sys.argv
+out = Path.cwd() / ".qa/lake" / ("coast109" if coast else "rain108" if amazon else "crown107")
 out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
-rng = Random(5731 if amazon else 917)
+rng = Random(9303 if coast else 5731 if amazon else 917)
 random = rng.uniform
 points, faces, data = [], [], []
-N = 2048
+N = 1536 if coast else 2048
 
 def vertex(p, color, rough, transmit, ao):
     points.append(tuple(p))
@@ -46,10 +47,16 @@ def leaf(root, a, length, tile):
     across = V((cos(a),-sin(a),random(-.95,.95))).normalized()
     up = across.cross(axis).normalized()
     widths = [.24,.154,.367,.215] if amazon else [.265,.093,.109,.32]
+    if coast:
+        widths = [.225,.194,.069,.286]
     width = length*widths[tile]*random(.81,1.17)
     bend, twist = random(-.4,.14), random(-.64,.74)
     tone = random(.66,1.16)
     pigment = [.258*tone,.393,.172/tone] if amazon else [.30*tone,.405,.174/tone]
+    if coast:
+        # Glossy mangrove shoots, weathered tips, fine sheoak sprays and salt scrub.
+        pigment = np.array([[.291,.401,.219],[.352,.438,.205],
+                            [.322,.403,.236],[.274,.372,.213]][tile])*[tone,1,1/tone]
     tint = np.array(pigment)*random(.77,1.18)
     if rng.random()<.018:
         tint = np.array([.52,.421,.155])
@@ -59,6 +66,8 @@ def leaf(root, a, length, tile):
         mid = root+axis*length*t+up*length*(bend*t*t+.098*sin(pi*t))
         shape = [.67,.8,.51,.74] if amazon else [.76,.46,.93,.67]
         w = width*(.014+sin(pi*t)**shape[tile])*(.8+.39*t)
+        if coast:
+            w *= 1.15-.43*t if tile==2 else .81+.47*t
         if amazon:
             # Broad climbing leaves widen at the petiole. Canopy blades
             # narrow into a drip tip and the understory curls at its edge.
@@ -95,16 +104,22 @@ for tile in range(4):
             shoot = joint+V((sin(angle),cos(angle),random(-.6,.64)))*random(.071,.13)
             twig(joint,shoot,.0026)
             count = ([6,8,4,5] if amazon else [5,11,7,5])[tile]
+            if coast:
+                count = [4,5,9,5][tile]
             for j in range(count):
                 direction = angle+(-1 if j%2 else 1)*random(.24,1.31)
                 lengths = [.089,.105,.117,.123] if amazon else [.085,.068,.128,.084]
+                if coast:
+                    lengths = [.122,.108,.155,.102]
+                    if tile==2:
+                        direction = .43*direction+.26*sign
                 length = lengths[tile]*random(.67,1.23)
                 leaf(joint.lerp(shoot,.11+j*.89/(count-1)),direction,length,tile)
     for j in range(6):
         leaf(top,random(-1.48,1.48),random(.06,.103),tile)
     # Fit the silhouette to the same four cross sections as the in-game card.
     span = np.asarray(points[start:])-np.asarray(origin)
-    if amazon:
+    if amazon or coast:
         # Long leaf tips can extend below the stem. Raise those shoots
         # together to keep both the stem anchor and the atlas gutters.
         branches = span[stem_end-start:]
@@ -114,7 +129,7 @@ for tile in range(4):
     width = np.interp(t,[0,.31,.69,1],[.13,1,1,.48])
     span[:,0] *= .472/max(abs(span[:,0]))
     span[:,0] = np.sign(span[:,0])*np.minimum(abs(span[:,0]),.39*width+.16*abs(span[:,0]))
-    if amazon:
+    if amazon or coast:
         span[:,0] = np.clip(span[:,0],-.486*width,.486*width)
     points[start:] = (span+np.asarray(origin)).tolist()
 
@@ -123,6 +138,8 @@ mesh = bpy.data.meshes.new("Rainforest canopy, compound leaves, climbers and und
 mesh.from_pydata(points,[],faces)
 mesh.update()
 obj = bpy.data.objects.new("Amazon branch studies" if amazon else "Lake branch studies",mesh)
+if coast:
+    obj.name = mesh.name = "Australian tidal woodland"
 bpy.context.collection.objects.link(obj)
 pigment = mesh.color_attributes.new(name="Pigment",type='FLOAT_COLOR',domain='POINT')
 pigment.data.foreach_set("color",np.column_stack((np.array(data)[:,:3]**2.2,np.ones(len(points)))).astype('f').ravel())

@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Scene,Color,Fog} from '../vendor/three.module.js';
+import {Scene,Color,Fog,Texture} from '../vendor/three.module.js';
 import {getMapContext,getMapDefinition} from '../map-registry.js';
 import {mapUnlocked} from '../shop-progression.js';
 import {ISLAND_LOCATION,BYNOE_LOCATION} from '../world-map-data.js';
 import {height,X,Z,sample} from '../maps/indian-island.js';
 import {assetPlan} from '../rendering/map-loading.js';
 import {ResourceScope} from '../rendering/resources.js';
-import {grove} from '../rendering/island/trees.js';
+import {vegetation} from '../rendering/island/trees.js';
 import {PROFILES} from '../rendering/island/config.js';
 import {FILES} from '../rendering/asset-catalog.js';
 
@@ -99,20 +99,39 @@ test('Island only requests compressed material and tackle files on realistic tie
  for(const tier of ['medium','high']){
    const paths=assetPlan(id,tier);
    assert.ok(paths.includes('map-assets/indian-island/manifest.json'));
+   assert.ok(!paths.some(p=>p.endsWith('/boughs.ktx2')));
+   for(const suffix of ['','-normal','-tissue'])
+     assert.ok(paths.includes('map-assets/bynoe-harbour/crowns'+suffix+'.ktx2'));
    assert.ok(paths.includes('map-assets/summer-pond/tackle-'+tier+'.glb'));
    assert.ok(paths.reduce((bytes,p)=>bytes+FILES[p][0],0)<10*1024*1024);
  }
 });
 
-test('Both shores have rooted, full-height crowns and folded rosettes on both realistic tiers',()=>{
+test('Both shores have rooted, full-height crowns and folded rosettes on both realistic tiers',async()=>{
  let previous=0;
  for(const profile of [PROFILES.medium,PROFILES.high]){
    const scope=new ResourceScope();
-   const {root}=grove({scope,profile,time:{value:0}});
+   const assets={async texture(){return scope.own(new Texture());}};
+   const {root}=await vegetation({scope,assets,profile,time:{value:0}});
    const branches=root.getObjectByName('shore-branches');
    const blades=root.getObjectByName('shore-rosettes');
    const canopy=root.getObjectByName('sheoak-canopy');
-   const meshes=new Set([branches,blades,canopy]);
+   const tips=root.getObjectByName('sheoak-tips');
+   const mangrove=root.getObjectByName('mangrove-leaflets');
+   const stands=root.children.filter(o=>o.name==='coastal-crowns');
+   assert.equal(stands.length,3);
+   assert.ok(stands.every(o=>o.count&&o.isInstancedMesh&&o.material===canopy.material));
+   assert.ok(stands[0].geometry.index.count>stands[1].geometry.index.count);
+   assert.ok(stands[1].geometry.index.count>stands[2].geometry.index.count);
+   assert.ok(canopy.material.normalMap?.isTexture);
+   assert.ok(canopy.material.roughnessMap?.isTexture);
+   assert.equal(canopy.material.roughnessMap,canopy.material.aoMap);
+   for(const mesh of [canopy,tips,mangrove,...stands]){
+     assert.ok(mesh.customDepthMaterial.isMeshDepthMaterial);
+     assert.equal(mesh.customDepthMaterial.map,mesh.material.map);
+     assert.equal(mesh.geometry.attributes.tip.count,mesh.geometry.attributes.position.count);
+   }
+   const meshes=new Set([branches,blades,canopy,tips,mangrove,...stands]);
    let faces=0,disposed=0;
    for(const mesh of meshes){
      const g=mesh.geometry;

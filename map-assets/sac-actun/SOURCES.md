@@ -30,3 +30,7 @@ PR #73追加的沼泽古树造型仍基于上述Island Tree扫描作放大、基
 
 - 中高档沿原树锚点生成榕树。树皮复用 map-assets/summer-pond/bark.ktx2，叶簇复用 map-assets/amazon-confluence/canopy.ktx2。纹理来源沿用两图的 SOURCES.md。树形、支柱根、气根和枝条布置见 rendering/cenote/life.js。旧版 Island Tree 01 与漂木 dead_tree_trunk 的记录仅作历史说明，两者均已从本图的分档加载清单移除。
 - 浅滩细石、环境小鱼几何和摆尾均为本地生成。小鱼不使用钓获图片、缩略图或用户画质参考中的鱼。第一人称双手与钓具使用 map-assets/summer-pond 下已有的分档压缩模型。
+
+## 0.104.0 榕树叶簇
+
+洞穴中高档沿用原树干、气根与天窗约束，叶簇改用 [热带阔叶图集](../amazon-confluence/SOURCES.md) 的 crowns、crowns-normal 与 crowns-tissue 三张 KTX2，停止请求 canopy.ktx2。叶片与枝条应用同一个洞口收拢函数，变形后再计算法线。树形和生境仍由洞穴单独生成。

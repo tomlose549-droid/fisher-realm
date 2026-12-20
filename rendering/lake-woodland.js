@@ -118,7 +118,7 @@ const crownRows=[[0,.13],[.31,1],[.69,1],[1,.48]];
 const distantRows=[[0,.36],[.49,1],[1,.74]];
 const bladeRows=[[0,.04],[.31,.87],[.59,1],[.82,.64],[1,.015]];
 const clamp01=x=>Math.max(0,Math.min(1,x));
-function crownSurface(kind,solid,far){
+export function crownSurface(kind,solid,far){
  const dst=surface(),directions=[],tips=[];
  const rows=solid?bladeRows:far?distantRows:crownRows;
  function spray(base,center,angle,size,rise,random){
@@ -242,9 +242,9 @@ function grow(kind,variant,lod,high,scope){
  return [wood.geometry(scope),sprays.geometry(scope),blades.geometry(scope)];
 }
 
-async function crownMaterials(assets,scope,time){
+export async function crownMaterials(assets,scope,time,folder='summer-pond'){
  const [color,normal,tissue]=await Promise.all(['crowns','crowns-normal','crowns-tissue'].map(name=>
-   assets.texture('map-assets/summer-pond/'+name+'.ktx2')));
+   assets.texture('map-assets/'+folder+'/'+name+'.ktx2')));
  color.colorSpace=T.SRGBColorSpace;
  normal.colorSpace=tissue.colorSpace=T.NoColorSpace;
  for(const t of [color,normal,tissue])t.anisotropy=4;

@@ -1,6 +1,8 @@
-"""Blender background job. Create four Okeechobee sprays and bake from +Z.
+"""Blender background job. Create four Okeechobee or Amazon sprays and bake from +Z.
 Run from the repo root. Intermediate meshes and textures remain under .qa.
+Append -- --amazon to bake the river atlas.
 """
+import sys
 from pathlib import Path
 from random import Random
 from math import pi, sin, cos
@@ -8,10 +10,11 @@ import bpy
 import numpy as np
 from mathutils import Vector as V
 
-out = Path.cwd() / ".qa/lake/crown107"
+amazon = '--amazon' in sys.argv
+out = Path.cwd() / ".qa/lake" / ("rain108" if amazon else "crown107")
 out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
-rng = Random(917)
+rng = Random(5731 if amazon else 917)
 random = rng.uniform
 points, faces, data = [], [], []
 N = 2048
@@ -42,22 +45,31 @@ def leaf(root, a, length, tile):
     axis = V((sin(a),cos(a),random(-.56,.52))).normalized()
     across = V((cos(a),-sin(a),random(-.95,.95))).normalized()
     up = across.cross(axis).normalized()
-    width = length*[.265,.093,.109,.32][tile]*random(.81,1.17)
+    widths = [.24,.154,.367,.215] if amazon else [.265,.093,.109,.32]
+    width = length*widths[tile]*random(.81,1.17)
     bend, twist = random(-.4,.14), random(-.64,.74)
     tone = random(.66,1.16)
-    tint = np.array([.30*tone,.405,.174/tone])*random(.77,1.18)
+    pigment = [.258*tone,.393,.172/tone] if amazon else [.30*tone,.405,.174/tone]
+    tint = np.array(pigment)*random(.77,1.18)
     if rng.random()<.018:
         tint = np.array([.52,.421,.155])
     rows = 10 if tile==1 else 16
     for i in range(rows+1):
         t = i/rows
         mid = root+axis*length*t+up*length*(bend*t*t+.098*sin(pi*t))
-        w = width*(.014+sin(pi*t)**[.76,.46,.93,.67][tile])*(.8+.39*t)
+        shape = [.67,.8,.51,.74] if amazon else [.76,.46,.93,.67]
+        w = width*(.014+sin(pi*t)**shape[tile])*(.8+.39*t)
+        if amazon:
+            # Broad climbing leaves widen at the petiole. Canopy blades
+            # narrow into a drip tip and the understory curls at its edge.
+            w *= (1.43-.89*t if tile==2 else 1.13-.25*t)*(1-.42*t**7)
         start = len(points)
         for j,s in enumerate([-1,-.72,-.46,-.19,-.042,0,.042,.19,.46,.72,1]):
             vein = max(0,cos(2*pi*(t*7-abs(s)*.78)))**4
             rib = float(j==5)
             z = .31*abs(s)+s*twist*t+.033*vein+.052*rib+.044*sin(17*t+s*3)
+            if amazon:
+                z += abs(s)**3*(.083*sin(23*t+s*4)-.12)+.064*vein
             color = tint*(.78+.23*t+.08*abs(s)+vein*.115)+rib*np.array([.136,.129,.02])
             vertex(mid+w*(across*s+up*z),color,.49+.24*abs(s)-.09*t,
                    .76-.4*rib+.15*abs(s),.65+.35*t)
@@ -69,6 +81,7 @@ for tile in range(4):
     origin = V((tile%2+.5,tile//2+.045,0))
     top = origin+V((random(-.066,.066),.733,.08))
     twig(origin,top,.007)
+    stem_end = len(points)
     for i in range(16):
         t = .057+i*.06
         sign = 1 if i%2 else -1
@@ -81,32 +94,40 @@ for tile in range(4):
             angle = sign*random(.63,1.1)+(.87 if k%2 else -.87)
             shoot = joint+V((sin(angle),cos(angle),random(-.6,.64)))*random(.071,.13)
             twig(joint,shoot,.0026)
-            count = [5,11,7,5][tile]
+            count = ([6,8,4,5] if amazon else [5,11,7,5])[tile]
             for j in range(count):
                 direction = angle+(-1 if j%2 else 1)*random(.24,1.31)
-                length = [.085,.068,.128,.084][tile]*random(.67,1.23)
+                lengths = [.089,.105,.117,.123] if amazon else [.085,.068,.128,.084]
+                length = lengths[tile]*random(.67,1.23)
                 leaf(joint.lerp(shoot,.11+j*.89/(count-1)),direction,length,tile)
     for j in range(6):
         leaf(top,random(-1.48,1.48),random(.06,.103),tile)
     # Fit the silhouette to the same four cross sections as the in-game card.
     span = np.asarray(points[start:])-np.asarray(origin)
+    if amazon:
+        # Long leaf tips can extend below the stem. Raise those shoots
+        # together to keep both the stem anchor and the atlas gutters.
+        branches = span[stem_end-start:]
+        branches[:,1] += max(0, .006-branches[:,1].min())
     span[:,1] *= .91/span[:,1].max()
     t = span[:,1]/.91
     width = np.interp(t,[0,.31,.69,1],[.13,1,1,.48])
     span[:,0] *= .472/max(abs(span[:,0]))
     span[:,0] = np.sign(span[:,0])*np.minimum(abs(span[:,0]),.39*width+.16*abs(span[:,0]))
+    if amazon:
+        span[:,0] = np.clip(span[:,0],-.486*width,.486*width)
     points[start:] = (span+np.asarray(origin)).tolist()
 
-mesh = bpy.data.meshes.new("Oak, cypress, willow and understorey")
+mesh = bpy.data.meshes.new("Rainforest canopy, compound leaves, climbers and understorey"
+                           if amazon else "Oak, cypress, willow and understorey")
 mesh.from_pydata(points,[],faces)
 mesh.update()
-obj = bpy.data.objects.new("Lake branch studies",mesh)
+obj = bpy.data.objects.new("Amazon branch studies" if amazon else "Lake branch studies",mesh)
 bpy.context.collection.objects.link(obj)
 pigment = mesh.color_attributes.new(name="Pigment",type='FLOAT_COLOR',domain='POINT')
 pigment.data.foreach_set("color",np.column_stack((np.array(data)[:,:3]**2.2,np.ones(len(points)))).astype('f').ravel())
 bpy.ops.wm.save_as_mainfile(filepath=str(out/"woodland.blend"))
 
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from foliage_bake import project
 project(mesh, faces, data, N, out, ('crowns', 'crowns-normal', 'crowns-tissue'))

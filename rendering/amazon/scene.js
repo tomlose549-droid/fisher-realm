@@ -8,11 +8,13 @@ import {riverHalfWidth} from '../../maps/amazon-confluence.js';
 
 export function riverView(map){
  const flood=!!map.decorations,w=map.water;
- return options=>createShared({...options,visual:{
+ return options=>{
+ const epiphytes=[];
+ return createShared({...options,visual:{
    manifest:'map-assets/'+map.id+'/manifest.json',MAP:map,PROFILES,CHAIRS,
    groundMaterial:'brown_mud_02',
    terrain:(scope,ground)=>riverTerrain(scope,ground,map),
-   props:context=>riverProps(context,map),vegetation:context=>vegetation(context,map),
+   props:context=>riverProps(context,map,epiphytes),vegetation:context=>vegetation(context,map,epiphytes),
    water:(scope,profile)=>createWater(scope,profile,map),
    habitat:(...args)=>riverLife(map,...args),
    lighting:{environment:flood?.54:.59,sun:[-38,72,-20],hemisphere:['#d7e7f3','#47432c',.5]},
@@ -29,5 +31,6 @@ export function riverView(map){
        ['wood-platform','buttress-roots','hanging-vines','right-water-basin']
    })
  }});
+ };
 }
 export const createRealistic=riverView(MAP);

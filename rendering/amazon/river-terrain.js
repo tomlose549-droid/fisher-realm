@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.js';
 import {mergeGeometries} from '../../vendor/addons/utils/BufferGeometryUtils.js';
-import {surface,limb,foliage} from '../lake-woodland.js';
+import {surface,limb} from '../lake-woodland.js';
 import {crossSections,elevation,riverBank,rng} from './config.js';
 
 export function riverTerrain(scope,ground,map){
@@ -22,9 +22,9 @@ export function riverTerrain(scope,ground,map){
  const mesh=new T.Mesh(g,mat);mesh.name='shore-and-lakebed';mesh.receiveShadow=true;return mesh;
 }
 
-export async function riverProps({scope,assets,profile},map){
+export async function riverProps({scope,assets,profile},map,epiphytes){
  const root=new T.Group(),random=rng(7812),[sx,,sz]=map.spawn.position,high=profile.shadow===2048;
- const [bark,atlas]=await Promise.all(['summer-pond/bark','amazon-confluence/canopy'].map(s=>assets.texture('map-assets/'+s+'.ktx2')));
+ const bark=await assets.texture('map-assets/summer-pond/bark.ktx2');
  const material=values=>scope.own(new T.MeshStandardMaterial(values));
  const iron=material({color:'#544f44',roughness:.37,metalness:.82});
  const canvas=material({color:'#86794d',roughness:.91,side:T.DoubleSide});
@@ -34,7 +34,11 @@ export async function riverProps({scope,assets,profile},map){
    grain.wrapS=grain.wrapT=T.MirroredRepeatWrapping;grain.anisotropy=4;grain.colorSpace=T.SRGBColorSpace;
  }
  const timber=material({map:grain,bumpMap:grain,bumpScale:.012,roughness:.78,color:'#dfd6c9'});
- const batches=new Map(),wood=surface(),green=surface(),cuts=surface();
+ const batches=new Map(),wood=surface(),cuts=surface();
+ const plantRandom=rng(23039);
+ function sprout({x,y,z},angle,size){
+   epiphytes.push({x,y,z,height:size,rotation:angle,spread:.74+.45*plantRandom(),tint:plantRandom()});
+ }
  function add(mat,geo){
    if(!batches.has(mat))batches.set(mat,[]);
    batches.get(mat).push(geo.index?geo.toNonIndexed():geo);
@@ -61,7 +65,9 @@ export async function riverProps({scope,assets,profile},map){
  // Irregular, tapered, weathered wood, with sawn or broken ends.
  function log(points,r,endRadius,leaves=false){
    const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
-   const path=curve.getPoints(high?17:10);
+   // Keep every plant socket on the same centreline sample in both tiers.
+   // Medium still reduces the ring subdivision and the sprays at each socket.
+   const path=curve.getPoints(high||leaves?17:10);
    const radii=path.map((v,i)=>{
      const t=i/(path.length-1);
      v.y+=Math.sin(Math.PI*t)*r*(.15+.21*Math.sin(8*t));
@@ -75,12 +81,12 @@ export async function riverProps({scope,assets,profile},map){
    if(!leaves)return;
    for(let i=1;i<path.length-1;i++){
      const a=i*2.399,origin=path[i].clone();origin.y+=radii[i]*.73;
-     foliage(green,origin,a,r*1.46,r*.78,3,.66,2,.1,[.024,.03]);
+     sprout(origin,a,r*.84);
      if(i%5===1){
        const side=Math.sin(a);
        const fork=origin.clone().add(new T.Vector3(side*r,r,-r));
        limb(wood,[path[i],fork,fork.clone().add(new T.Vector3(side*r,r*.4,-r*.74))],[r*.35,r*.2,.012],7);
-       foliage(green,fork,a,r*1.78,r*1.45,0,.9,2,.13,[.024,.03]);
+       sprout(fork,a,r*1.16);
      }
    }
  }
@@ -114,8 +120,8 @@ export async function riverProps({scope,assets,profile},map){
      const start=axis.getPoint(.26+random()*.47),length=1+random()*3.6;
      const nodes=Array.from({length:10},(_,j)=>start.clone().add(new T.Vector3(.091*Math.sin(j+i),-j*length/9,.14*Math.cos(j*.8))));
      limb(wood,nodes,nodes.map((_,j)=>.036-.002*j),5);
-     for(let j=1;j<9;j+=2)foliage(green,nodes[j],i+j,.47,.48,2,.68,2,.12,[.024,.03]);
-     foliage(green,start.clone().add(new T.Vector3(0,.41,0)),i,1.62,1.45,3,.94,3,.07,[.024,.03]);
+     for(let j=1;j<9;j+=2)sprout(nodes[j],i+j,.29);
+     sprout(start.clone().add(new T.Vector3(0,.32,0)),i,1.14);
    }
    log([[-7,6.35,-7],[-4,8.2,-8],[2,9.3,-9]],.33,.07,true);
    for(const [points,r] of [[d.submergedLog,.29],[d.floatingLog,.43],[[[sx+6,-.04,19],[sx+12,.31,22]],.38],[[[sx+9,-.06,20.5],[sx+13,.27,15]],.21]])
@@ -169,10 +175,9 @@ export async function riverProps({scope,assets,profile},map){
    root.add(mesh);parts.forEach(g=>g.dispose());
  }
  for(const [src,values,name] of [[wood,{map:bark,bumpMap:bark,bumpScale:.084,color:'#99816a'},'driftwood'],
-   [cuts,{map:bark,color:'#eacc95'},'heartwood'],[green,{map:atlas,alphaTest:.35},'epiphyte']]){
-   if(src===green&&!d)continue;
+   [cuts,{map:bark,color:'#eacc95'},'heartwood']]){
    const mesh=new T.Mesh(src.geometry(scope),material({...values,roughness:.89,vertexColors:true,side:T.DoubleSide}));
-   mesh.name=name;mesh.userData.wet=src!==green;mesh.userData.leaf=src===green;
+   mesh.name=name;mesh.userData.wet=true;
    mesh.receiveShadow=mesh.castShadow=true;mesh.layers.enable(1);root.add(mesh);
  }
  return root;

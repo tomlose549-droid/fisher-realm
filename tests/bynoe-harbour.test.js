@@ -92,7 +92,7 @@ test('Bynoe uses opaque branches, folded sprays and near leaves within the selec
  assert.deepEqual(assetPlan(id,'low'),[]);
  for(const tier of ['medium','high']){
    const profile=PROFILES[tier],plan=assetPlan(id,tier);
-   for(const key of ['sprays','relief','tissue'])assert.ok(plan.includes('map-assets/bynoe-harbour/'+key+'.ktx2'));
+   for(const key of ['crowns','crowns-normal','crowns-tissue'])assert.ok(plan.includes('map-assets/bynoe-harbour/'+key+'.ktx2'));
    assert.ok(plan.includes('map-assets/summer-pond/tackle-'+tier+'.glb'));
    assert.ok(!plan.some(path=>path.includes('island_tree_01')));
    assert.ok(plan.reduce((n,file)=>n+FILES[file][0],0)<(profile.high?24:18)*1048576);
@@ -119,6 +119,22 @@ test('Bynoe uses opaque branches, folded sprays and near leaves within the selec
    }
    scope.dispose();
  }
+});
+
+test('mangrove shrubs carry real leaves only at the shoreline LOD',()=>{
+ const scope=new ResourceScope();
+ try{
+   for(const high of [true,false]){
+     const [wood,sprays,leaves]=specimen(scope,0,high,true,0);
+     assert.ok(wood.index.count>0&&leaves.index.count>0);
+     for(const g of [leaves,sprays]){
+       const {tip,position}=g.attributes;
+       assert.equal(tip.count,position.count);
+       assert.ok(tip.array.includes(0)&&tip.array.includes(1));
+     }
+     for(const lod of [1,2])assert.equal(specimen(scope,lod,high,true,0)[2],null);
+   }
+ }finally{scope.dispose();}
 });
 
 test('Bynoe tidal optics follow the playable mud banks and the shoal stays below the surface',()=>{

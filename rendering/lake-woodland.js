@@ -118,12 +118,17 @@ const crownRows=[[0,.13],[.31,1],[.69,1],[1,.48]];
 const distantRows=[[0,.36],[.49,1],[1,.74]];
 const bladeRows=[[0,.04],[.31,.87],[.59,1],[.82,.64],[1,.015]];
 const clamp01=x=>Math.max(0,Math.min(1,x));
-export function crownSurface(kind,solid,far){
+export function crownSurface(kind,solid,far,warp=null){
  const dst=surface(),directions=[],tips=[];
  const rows=solid?bladeRows:far?distantRows:crownRows;
- function spray(base,center,angle,size,rise,random){
+ function spray(base,center,angle,size,rise,random,envelope=null){
    const side=radial(angle+Math.PI/2,1,0),axis=radial(angle,1,0);
    const width=solid?[.47,.14,.21,.53][kind]:[1,.86,.68,1.07][kind];
+   // World-space branches and ten-metre specimens supply a local crown
+   // envelope. Unit-sized instances keep the original tree coordinates.
+   const origin=envelope?.origin??point(0,kind===3?.42:.63,0);
+   const radiusXZ=envelope?.radius??(kind===1?.23:.4);
+   const radiusY=envelope?.height??.8;
    const roll=(random()-.5)*1.46,bow=.13+.16*random(),curl=(random()-.5)*.39;
    const old=random()<(far?.003:.012),hue=.89+random()*.20;
    for(let j=0;j<rows.length;j++){
@@ -134,10 +139,12 @@ export function crownSurface(kind,solid,far){
          .addScaledVector(side,lateral+size*curl*t*t);
        pos.y+=size*(rise*t+bow*Math.sin(t*Math.PI)-.17*t*t)+
          lateral*roll*(.7+.54*t)+Math.abs(lateral)*.31;
+       if(warp)warp(pos);
        const local=pos.clone().sub(center),radius=local.length();
+       const broad=pos.clone().sub(origin);
        // Account for the main stem, lower crown and the inside of each fork.
-       const sky=clamp01((pos.y-(kind===3?.03:.2))*1.26);
-       const edge=clamp01(Math.hypot(pos.x,pos.z)/(kind===1?.23:.4));
+       const sky=envelope?clamp01(.52+.5*broad.y/radiusY):clamp01((pos.y-(kind===3?.03:.2))*1.26);
+       const edge=clamp01(Math.hypot(broad.x,broad.z)/radiusXZ);
        const exposed=clamp01(.41*sky+.39*edge+.31*clamp01(radius/size)+.11*t-.13);
        const ao=.37+.63*exposed;
        const tint=new T.Color(.53,.68,.81).lerp(new T.Color(1.29,1.07,.73),exposed);
@@ -145,10 +152,10 @@ export function crownSurface(kind,solid,far){
        if(old)tint.multiply(new T.Color(1.69,.83,.54));
        if(solid)tint.multiply(new T.Color(k===0?0x779444:0x597937));
        const i=dst.vertex(pos,solid?k:(kind%2+.5+u)*.5,solid?t:((kind>>1)+.045+.91*t)*.5,
-         tint.multiplyScalar(ao));
+         tint.multiplyScalar(ao*(envelope?.shade??1)));
        if(j&&k>-1)dst.join(i,3);
        // Blend a local envelope with the wider canopy at fork junctions.
-       const broad=pos.clone().sub(point(0,kind===3?.42:.63,0)).normalize();
+       broad.normalize();
        if(radius<1e-6)local.copy(broad);
        const dir=local.normalize().lerp(broad,far?.58:.42);
        dir.y+=(far?.17:.08)+.23*sky;
@@ -258,9 +265,19 @@ export async function crownMaterials(assets,scope,time,folder='summer-pond'){
    shader.uniforms.gustTime=time;
    shader.vertexShader='attribute float tip; uniform float gustTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
+     #if defined(USE_INSTANCING) && defined(TIDAL_TREE)
+       float phase=dot(instanceMatrix[3].xz,vec2(.41,.29))+gustTime*1.24;
+       transformed.x+=.032*tip*tip*sin(phase+position.x*.87+position.z);
+       transformed.y+=.016*tip*sin(phase*1.87+position.x);
+     #elif defined(USE_INSTANCING)
      float phase=dot(instanceMatrix[3].xz,vec2(.41,.29))+gustTime*1.24;
      transformed.x+=position.y*position.y*.009*(sin(phase)+.28*sin(phase*2.7+position.z*5.));
      transformed.y+=.00165*tip*tip*sin(phase*2.1+position.x*31.+position.z*17.);
+     #else
+       float phase=dot(position.xz,vec2(.52,.31))+gustTime*1.21;
+       transformed.x+=.023*tip*tip*sin(phase);
+       transformed.y+=.008*tip*sin(phase*2.3+position.z*1.7);
+     #endif
    `);
  }
  for(const m of [card,blade]){

@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.js';
-import {surface,limb,foliage} from '../lake-woodland.js';
+import {surface,limb,crownSurface} from '../lake-woodland.js';
 import {height,rng} from './config.js';
 
 const vec=(x,y,z)=>new T.Vector3(x,y,z);
@@ -31,9 +31,8 @@ function roots(wood,base,stem,detail,seed,prop){
  }
 }
 
-// Broad, wind-shaped crown. The fine foliage uses the curved weeping-bough
-// tile of the shared atlas to keep each spray continuous at grazing angles.
-function sheoak({wood,sprays},side,detail){
+// Alternate fine ascending sprays with wind-swept, trailing outer tips.
+function sheoak({wood,sprays,tips},side,detail){
  const seed=side>0?27319:11083,rand=rng(seed);
  const point=(x,y,z)=>vec(x*side,y,z);
  const x=side>0?4.86:4.64,z=side>0?21.8:21.55;
@@ -44,10 +43,25 @@ function sheoak({wood,sprays},side,detail){
  const steps=detail+1;
  branch(wood,trunk,[.32,.201,.169,.141,.116,.087,.053,.03,.008],[7,11,15][detail],steps);
  roots(wood,foot,trunk[1],detail,seed+1,false);
+ const wind=rng(seed+2),needles=rng(seed+3);
+ const envelope={origin:trunk[6],radius:2.6,height:1.72};
  function cluster(p,a,w,tone){
-   foliage(sprays,p,a,w,w*.78,2,tone,detail+2,.25);
-   foliage(sprays,p,a+1.71,w*.86,w*.76,2,tone*.82,detail+1,.43);
-   if(detail!==1)foliage(sprays,p,a-.92,w*.72,w*.56,2,tone*.9,detail?2:1,.03);
+   const center=offset(p,a,-.31*w,-.09*w);
+   envelope.shade=tone*1.2;
+   for(let j=0;j<(detail===2?4:3);j++){
+     const dir=a+[.08,1.84,-1.42,2.81][j]+wind()*.42;
+     const slope=[.39,-.28,.05,-.42][j]+wind()*.33;
+     sprays.spray(p,center,dir,w*(.65+wind()*.35),slope,wind,envelope);
+   }
+   if(needles()<.42){
+     const end=offset(p,a,.46*w,-.17*w);
+     limb(wood,[p,end],[.007,.002],4);
+     const count=detail===2?9:5;
+     for(let i=0;i<count;i++){
+       const stem=p.clone().lerp(end,.24+.76*i/(count-1));
+       tips.spray(stem,p,a+(i%2?-1:1)*(.27+.74*needles()),.17+.14*needles(),-.49+needles()*.71,needles,envelope);
+     }
+   }
  }
  // Landward forks spread into the forest. Lower seaward limbs frame the bay.
  const limbs=[[2,6.33,4.56,22.68],[3,3.21,3.86,20.43],[3,5.89,3.77,19.43],
@@ -165,15 +179,16 @@ function bladeMaterial(scope,green){
  return mat;
 }
 
-export function shorelineTrees(scope,root,detail,bark,leaf,green){
- const parts={wood:surface(),sprays:surface(),blades:surface()};
+export function shorelineTrees(scope,root,detail,bark,{card,blade,depths},green){
+ const parts={wood:surface(),sprays:crownSurface(2,false,false),tips:crownSurface(1,true,false),blades:surface()};
  for(const side of [-1,1]){
    sheoak(parts,side,detail);
    pandanus(parts,side,detail);
  }
- for(const [key,material,name] of [['wood',bark,'shore-branches'],['sprays',leaf,'sheoak-canopy'],['blades',detail?bladeMaterial(scope,green):green,'shore-rosettes']]){
+ for(const [key,material,name] of [['wood',bark,'shore-branches'],['sprays',card,'sheoak-canopy'],['tips',blade,'sheoak-tips'],['blades',detail?bladeMaterial(scope,green):green,'shore-rosettes']]){
    const mesh=new T.Mesh(parts[key].geometry(scope),material);
    mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.leaf=key!=='wood';
+   if(depths.has(material))mesh.customDepthMaterial=depths.get(material);
    root.add(mesh);
  }
 }

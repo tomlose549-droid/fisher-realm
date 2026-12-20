@@ -288,7 +288,7 @@ async function film(p,out){
    }
    for(const row of report.rows.slice(1))assert.deepEqual(row,baseline);
   }else{
-   for(const tier of classic?['low']:quick?['high']:(island||port)&&!perf?['high','medium','low']:['high','medium']){
+   for(const tier of classic?['low']:quick?['high']:(island||port)&&!perf&&mode!=='crowns'?['high','medium','low']:['high','medium']){
     await quality(tier);
     for(const id of mode==='classic-day'||mode==='survey'||mode==='shore'||mode==='crown-day'?['day']:quick?['day','dusk']:['day','dusk','night','rain']){
      await weather(id);
@@ -328,11 +328,11 @@ async function film(p,out){
      if(island){
        views[0]=['horizon',0,-.002];
        if(classic)views.push(['rear',3.14,-.19]);
-       if(classic||mode==='shore'||mode==='proof'){
+       if(classic||mode==='shore'||mode==='proof'||mode==='crowns'){
          for(const side of [-1,1]){
            const label=side===1?'left':'right';
            views.push([label+'-trees',side*.84,.29]);
-           if(classic||mode==='shore')views.push([label+'-crown',side*1.02,.62],[label+'-roots',side*.96,-.17]);
+           if(classic||mode==='shore'||mode==='crowns')views.push([label+'-crown',side*1.02,.62],[label+'-roots',side*.96,-.17]);
          }
        }
      }

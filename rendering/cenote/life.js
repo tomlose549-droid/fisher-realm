@@ -1,7 +1,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import {mergeGeometries} from '../../vendor/addons/utils/BufferGeometryUtils.js';
 import {MAP,BANYAN,SKYLIGHT,rng,aperture,ceilingHeight} from './config.js';
-import {surface,foliage} from '../lake-woodland.js';
+import {surface,crownSurface,crownMaterials} from '../lake-woodland.js';
 import {habitatLayout,habitatBed} from './habitat.js';
 
 export function organicBranch(points,radii,detail=1){const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),steps=detail?40:25,sides=detail?14:10,frames=curve.computeFrenetFrames(steps,false),pos=[],uv=[],idx=[];
@@ -12,8 +12,8 @@ function addMesh(scope,root,g,m,name,under=true){scope.own(g);const o=new THREE.
 export const trunkFlare=y=>1+.5*Math.max(0,1-Math.max(0,y)/7)**2;
 // Local X follows the long arm of the crown, Z faces the near bank.
 export function banyanGeometry(scope,detail){
- const [tx,,tz]=MAP.landmarks.tree,wood=surface(),leaves=surface(),anchors=[],props=[];
- const random=rng(9211),spray=rng(413),tendril=rng(279),cord=rng(937);
+ const [tx,,tz]=MAP.landmarks.tree,wood=surface(),leaves=crownSurface(0,false,false,fit),anchors=[],props=[];
+ const random=rng(9211),spray=rng(413),leafRand=rng(5412),tendril=rng(279),cord=rng(937);
  const v=(x,y,z)=>{
    const span=x*BANYAN.spread;
    return new THREE.Vector3(tx+.863*span-.505*z,y,tz+.505*span+.863*z);
@@ -76,12 +76,18 @@ export function banyanGeometry(scope,detail){
    [6,[4.7,23.7,2.9],[5.8,26.7,5.1],[9.1,27,6.3]],
    [6,[2.4,24.3,-4],[3.7,27,-6],[6.8,28,-7]]
  ];
+ // Fit the envelope and each vertex before generating the radial normals.
+ // The independent leaf stream cannot move trunk forks or aerial roots.
+ const envelope={origin:fit(v(0,20,0)),radius:11,height:10};
  const foliageAt=(p,a,w)=>{
-   const count=detail?7:5;
+   const center=fit(out(p,a,-.37*w,-.09*w));
+   const count=detail?6:4;
    for(let i=0;i<count;i++){
-     const dir=a+(i-2.6)*.83+spray()*.48,scale=w*(.64+.61*spray());
-     foliage(leaves,p,dir,scale,scale*(.39+.26*spray()),0,.82+.53*spray(),
-       detail?4:2,spray()*.67-.26,[.024,.03]);
+     const dir=a+(i-2)*1.26+leafRand()*.48,scale=w*(.55+.51*leafRand());
+     const rise=(i<3?.46:-.18)+leafRand()*.53;
+     // The lower forks sit in the shaft's penumbra.
+     envelope.shade=(.68+.73*leafRand())*(.8+.34*THREE.MathUtils.smoothstep(p.y,12,22));
+     leaves.spray(p,center,dir,scale,rise,leafRand,envelope);
    }
  };
  function branchlets(arm,n){
@@ -110,10 +116,7 @@ export function banyanGeometry(scope,detail){
      const base=arm.getPoint(.38+j*.085),a=i*2.13+j*.76;
      const tip=out(base,a,1.05+.39*Math.sin(a),.44*Math.cos(a));
      bough([base,out(base,a+.36,.57,.24),tip],[.085,.052,.008],0);
-     for(let n=0;n<4;n++){
-       const width=.92+.4*Math.cos(n*1.4);
-       foliage(leaves,tip,a+n*1.7,width,width*.57,0,.96+.18*Math.sin(n),detail?3:2,-.14,[.024,.03]);
-     }
+     foliageAt(tip,a,1.17);
    }
    // Old grounded columns and finer descending roots share a branch anchor.
    for(const u of [.47+.1*random(),.72+.15*random()]){
@@ -171,26 +174,17 @@ export function banyanGeometry(scope,detail){
  }
  anchors.forEach(fit);
  for(const prop of props)fit(prop.top);
- return {wood:finish(wood),leaves:finish(leaves),anchors,props};
+ return {wood:finish(wood),leaves:leaves.geometry(scope),anchors,props};
 }
 
 async function canopy({scope,assets,root,time,profile,bark}){
- const atlas=await assets.texture('map-assets/amazon-confluence/canopy.ktx2');
- atlas.colorSpace=THREE.SRGBColorSpace;atlas.anisotropy=4;
+ const {card:leaf,depths}=await crownMaterials(assets,scope,time,'amazon-confluence');
  const crown=banyanGeometry(scope,profile.detail);
  const branches=scope.own(bark.clone());branches.vertexColors=true;
  addMesh(scope,root,crown.wood,branches,'banyan-fused-trunks-and-prop-roots');
- const leaf=scope.own(new THREE.MeshStandardMaterial({map:atlas,vertexColors:true,alphaTest:.36,
-   side:THREE.DoubleSide,roughness:.68,color:'#d6bd99',emissive:'#18290c',emissiveIntensity:.38}));
- leaf.onBeforeCompile=s=>{
-   s.uniforms.figTime=time;
-   s.vertexShader='uniform float figTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-     #include <begin_vertex>
-     transformed.x+=.047*uv.y*sin(figTime*1.1+position.x*.8+position.z*.62);
-   `);
- };
+ leaf.color.set('#ffe3ba');
  const foliageMesh=addMesh(scope,root,crown.leaves,leaf,'banyan-leaf-sprays',false);
- foliageMesh.userData.leaf=true;
+ foliageMesh.userData.leaf=true;foliageMesh.customDepthMaterial=depths.get(leaf);
  root.userData.branches=crown.anchors;
  return crown.props.length;
 }

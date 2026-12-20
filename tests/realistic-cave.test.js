@@ -50,7 +50,7 @@ test('both tiers share rock anchors, leave room around the station and use tier-
  assert.ok(isSacActunWater(-19,16));
 });
 
-import {Object3D} from '../vendor/three.module.js';
+import {Object3D,Vector3} from '../vendor/three.module.js';
 import {banyanGeometry} from '../rendering/cenote/life.js';
 import {caveMinnows,swimPose} from '../rendering/cenote/minnows.js';
 import {FILES,PLANS} from '../rendering/asset-catalog.js';
@@ -61,6 +61,12 @@ test('banyan has grounded support roots on both tiers and no floating timber dow
    // Measure the actual vertex buffers as well as the nominal height. The
    // low crown must leave enough trunk visible from the original station.
    for(const tree of [medium,high]){
+     const {position,normal,tip}=tree.leaves.attributes;
+     assert.equal(tip.count,position.count);
+     assert.ok(tip.array.every(t=>t>=0&&t<=1));
+     const v=new Vector3();
+     for(let i=0;i<normal.count;i++)
+       assert.ok(Math.abs(v.fromBufferAttribute(normal,i).length()-1)<1e-5);
      tree.wood.computeBoundingBox();tree.leaves.computeBoundingBox();
      assert.ok(Math.abs(tree.wood.boundingBox.max.y-BANYAN.height)<.1);
      assert.ok(tree.leaves.boundingBox.min.y>10&&tree.leaves.boundingBox.min.y<14);
@@ -87,7 +93,9 @@ test('banyan has grounded support roots on both tiers and no floating timber dow
    for(const tier of ['medium','high']){
      const paths=PLANS['sac-actun'][tier].map(i=>Object.keys(FILES)[i]);
      assert.ok(!paths.some(path=>/dead_tree_trunk|island_tree_01/.test(path)));
-     assert.ok(paths.some(path=>path.endsWith('/canopy.ktx2')));
+     assert.ok(!paths.some(path=>path.endsWith('/canopy.ktx2')));
+     for(const suffix of ['','-normal','-tissue'])
+       assert.ok(paths.includes('map-assets/amazon-confluence/crowns'+suffix+'.ktx2'));
      assert.ok(paths.some(path=>path.endsWith('/bark.ktx2')));
    }
  }finally{scope.dispose();}

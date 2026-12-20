@@ -15,3 +15,17 @@
 - tissue.ktx2 按 RGB 顺序存储局部 AO、粗糙度和透光系数。
 
 从仓库根目录运行 blender --background --factory-startup --python-exit-code 1 --python scripts/build-bynoe-leaves.py。中间文件在 .qa/lake/bynoe106 下。对三张 PNG 逐张使用 Basis Universal 1.16.3 的 -ktx2 -uastc -uastc_level 2 -mipmap -y_flip 选项，颜色图指定 -srgb，另外两张用 -linear，输出至本目录后重建素材目录。
+
+## 0.104.0 海岸树冠
+
+拜诺港与印第安岛共用本目录的三张 1536 × 1536 图集。旧 sprays、relief、tissue 与初始湖的 boughs 不再进入这两图的下载清单。纹理是依据海岸植物形态制作的美术近似。
+
+从仓库根目录运行 `blender --background --factory-startup --python-exit-code 1 --python scripts/build-lake-leaves.py -- --coast`。使用 Blender 5.3.1 构建四组带卷曲、叶脉和侧枝的枝叶，共 572,592 个三角形。脚本调用 foliage_bake.py 从正 Z 方向正交投影，按深度与遮挡层数近似透光和局部遮蔽。中间文件保存在 .qa/lake/coast109。下列 PNG 均用 Basis Universal 的 -ktx2 -uastc -uastc_level 2 -mipmap -y_flip 压缩，输出同名 KTX2，再运行 node scripts/build-asset-catalog.mjs。
+
+| 文件 | 色彩空间 | 通道 |
+| --- | --- | --- |
+| crowns.ktx2 | -srgb | 颜色、透明度 |
+| crowns-normal.ktx2 | -linear | 切线空间法线 |
+| crowns-tissue.ktx2 | -linear | RGB 依次为环境遮蔽、粗糙度、透光系数 |
+
+中高档共用同一套纹理，按距离和档位简化细枝、叶簇、实体叶片。树皮与钓具继续使用初始湖对应资源。

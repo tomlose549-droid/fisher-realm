@@ -23,16 +23,10 @@ for(const [id,dir] of Object.entries({'summer-pond':'','amazon-confluence':'amaz
   plans[id]={};
   for(const tier of ['medium','high']){
     const list=new Set([manifest,environment]);
-    if(dir==='island/'){
-      for(const name of ['bark','boughs'])list.add('map-assets/summer-pond/'+name+'.ktx2');
-    }
-    if(dir==='bynoe/'){
+    if(dir==='island/'||dir==='bynoe/'||cave){
       list.add('map-assets/summer-pond/bark.ktx2');
-      for(const name of ['sprays','relief','tissue'])list.add('map-assets/bynoe-harbour/'+name+'.ktx2');
-    }
-    if(cave){
-      list.add('map-assets/summer-pond/bark.ktx2');
-      list.add('map-assets/amazon-confluence/canopy.ktx2');
+      const folder=cave?'amazon-confluence':'bynoe-harbour';
+      for(const name of ['crowns','crowns-normal','crowns-tissue'])list.add('map-assets/'+folder+'/'+name+'.ktx2');
     }
     if(id==='amazon-confluence')list.add('map-assets/amazon-confluence/timber.ktx2');
     if(id==='summer-pond'||dir==='amazon/'){

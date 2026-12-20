@@ -38,8 +38,8 @@ for(const [id,dir] of Object.entries({'summer-pond':'','amazon-confluence':'amaz
     if(id==='summer-pond'||dir==='amazon/'){
       if(id==='summer-pond')
       for(const name of ['diff_2k','nor_gl_1k','arm_1k'])list.add('map-assets/summer-pond/textures/sparse_grass_'+name+'.ktx2');
-      if(dir==='amazon/')list.add('map-assets/amazon-confluence/canopy.ktx2');
-      else for(const name of ['crowns','crowns-normal','crowns-tissue'])list.add('map-assets/summer-pond/'+name+'.ktx2');
+      const folder=dir==='amazon/'?'amazon-confluence':'summer-pond';
+      for(const name of ['crowns','crowns-normal','crowns-tissue'])list.add('map-assets/'+folder+'/'+name+'.ktx2');
       for(const name of ['bark','sedge'])list.add('map-assets/summer-pond/'+name+'.ktx2');
     }
     if(id==='summer-pond'||dir==='amazon/'||cave||dir==='bynoe/'||dir==='island/'){

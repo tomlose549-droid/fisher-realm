@@ -281,7 +281,9 @@ async function film(p,out){
      }
      const row=await gpu();report.rows.push(row);save();console.log(i,row);
      assert.equal(row.rigs,0);assert.equal((await state()).mapSession.liveMaps,0);
-     report.keys=await p.evaluate(()=>rendererCodes());save();
+     report.keys=await p.evaluate(()=>rendererCodes());
+     (report.exitPrograms??=[]).push(report.keys);
+     save();
      if(i===0)baseline=row;
    }
    for(const row of report.rows.slice(1))assert.deepEqual(row,baseline);
@@ -341,6 +343,8 @@ async function film(p,out){
          ['shallows',-1.18,-.43],['bank',-.065,-.24],['inlet',-2.49,-.04],['grove',.94,.15],
          ['foot',-1.03,-1.16],['right',-1.67,-.09],['left',.49,-.47],['west',1.66,-.51],
          ['rear',3.14,-.32],['east',-2.05,-.49]);
+       if(mode==='crowns'||mode==='crown-day')views.push(
+         ['canopy',1.61,.81],['palms',forest?.21:2.7,.09],['vines',.84,.39],['treeline',-1.09,.25]);
      }
      if(cave)views.splice(0,views.length,['horizon',-.45,.015],['shallows',-.84,-.39],
        ['foot',-1.23,-1.06],['ledge',-.16,-.51],['lamp',.65,-.18],['roots',-.59,-.08],

@@ -5,8 +5,8 @@ import {tackleFor} from '../equipment-rules.js';
 import {PlayerStorage} from '../storage-rules.js';
 import {createPlayerStorage,PLAYER_STORAGE_KEY} from '../player-storage.js';
 const saved=(item,coins=17)=>({version:1,items:[],storage:{version:1,coins,boxes:[{unlocked:true,items:[{id:'1',x:0,y:0,...item}]}]}});
-test('all seven lines sell at zero when worn, full price when full, and legacy missing wear restores full',()=>{
- const lines=SHOP_ITEMS.filter(p=>p.kind==='line');assert.equal(lines.length,7);
+test('all ten lines sell at zero when worn, full price when full, and legacy missing wear restores full',()=>{
+ const lines=SHOP_ITEMS.filter(p=>p.kind==='line');assert.equal(lines.length,10);
  for(const line of lines){const max=tackleFor(line.name).maxWear;
   for(const wear of [undefined,max,max-1,1]){const item={name:line.name,...(wear===undefined?{}:{lineWear:wear})},expected=wear===undefined||wear===max?line.sellPrice:0;
    assert.equal(itemUnitSalePrice(item),expected);const m=new PlayerStorage(saved(item));assert.equal(itemUnitSalePrice(m.boxes[0].items[0]),expected);assert.equal(m.sell('1',0).price,expected);assert.equal(m.coins,17+expected);assert.equal(m.boxes[0].items.length,0);assert.equal(m.sell('1',0).ok,false);

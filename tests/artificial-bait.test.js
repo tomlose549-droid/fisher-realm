@@ -9,13 +9,13 @@ const c=getMapContext();
 function rig(name,unit=0,context=c){return new ThreeRodSession({random:()=>unit,player:{x:0,z:0},isWater:()=>true,fishPool:context.fishPool,encounters:context.encounters,prepareCast:()=>({ok:true,lure:name})});}
 
 test('all current and future selected names containing 假饵 receive exactly two seconds, not image names or other lures',()=>{
- for(const item of SHOP_ITEMS)assert.equal(baitWaitReduction(item.name),item.name.includes('假饵')?2:0);
+ for(const item of SHOP_ITEMS)assert.equal(baitWaitReduction(item.name),item.name.includes('假饵')||['LURE_8','LURE_9','LURE_10'].includes(item.id)?2:0);
  for(const name of ['5号假饵','未来假饵','99号假饵-测试','假饵','假饵假饵'])assert.equal(baitWaitReduction(name),2);
  for(const name of [null,undefined,'','1号亮片','2号亮片','3号亮片','4号亮片-中体型吸引','1号鱼线'])assert.equal(baitWaitReduction(name),0);
 });
 
 test('every map has 13–58 second artificial-bait waits and unchanged 15–60 second ordinary waits, with the full 3.7-second click window',()=>{
- for(const {id}of listMaps())for(const unit of [0,.5,1])for(const name of [null,'2号亮片','5号假饵','未来假饵']){
+ for(const {id}of listMaps())for(const unit of [0,.5,1])for(const name of [null,'2号亮片','5号假饵','未来假饵','6号假饵','7号假饵','8号软饵-雷龙','9号硬饵','10号硬饵-大型鱼吸引']){
   const m=rig(name,unit,getMapContext(id));m.cast(10,0);const s=m.rods[0].session,delay=15+unit*45-baitWaitReduction(name);
   assert.equal(s.biteAt,10+delay);assert.equal(s.hookDeadline,s.biteAt+3.7);m.advance(s.biteAt-.001);assert.equal(m.state,'waiting');m.advance(s.biteAt);assert.equal(m.state,'bite');assert.equal(m.choose(0,s.hookDeadline).ok,true);
  }

@@ -1,0 +1,17 @@
+{
+  "sourceName": "渔轮3.png",
+  "sourceSHA256": "a021c63b826f92bef499bc475a925adbbd5197269b68389dcd2d2d754bca6b95",
+  "fullSHA256": "d42473fabbb313cc7b224ebd33a706de8bd8cde405759a70f18fe8db181fd8d9",
+  "thumbnailSHA256": "457ad0a885bd82564a69007b8dc8d9fa559ca9e1066d2fd46cc3f4a0a59e1681",
+  "size": [
+    346,
+    384
+  ],
+  "limit": [
+    512,
+    384
+  ],
+  "format": "WEBP",
+  "lossless": true,
+  "background": "edge-connected near-white and selected hollow center; metallic highlights preserved"
+}

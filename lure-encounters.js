@@ -15,12 +15,16 @@ export function withLure(base,name){
   const multiplier=others>0?1+removed/others:1;
   let percentages=base.ranges.map(row=>row.percent*(affected(row)?modifiers[row.quality]:multiplier));
   if(areaBoost){
-    const large=base.ranges.map(row=>{const item=ITEMS[row.profile.name];return item.w*item.h>=areaBoost.minArea;});
-    const big=percentages.reduce((sum,p,i)=>sum+(large[i]?p:0),0),small=percentages.reduce((sum,p,i)=>sum+(large[i]?0:p),0),extra=Math.min(big*areaBoost.increase,small);
-    // A size-heavy pool can exhaust small-fish probability; only transfer what is available.
-    const bigScale=big>0?1+extra/big:1;
-    const smallScale=small>0?Math.max(0,1-extra/small):1;
-    percentages=percentages.map((p,i)=>p*(large[i]?bigScale:smallScale));
+    const target=base.ranges.map(row=>{
+      const {w,h}=ITEMS[row.profile.name],area=w*h;
+      return areaBoost.maxArea!==undefined?area<=areaBoost.maxArea:area>=areaBoost.minArea;
+    });
+    const boosted=percentages.reduce((sum,p,i)=>sum+(target[i]?p:0),0);
+    const donors=percentages.reduce((sum,p,i)=>sum+(target[i]?0:p),0);
+    // Only transfer existing mass. Zero-probability species stay unreachable.
+    const extra=Math.min(boosted*areaBoost.increase,donors);
+    const up=boosted>0?1+extra/boosted:1,down=donors>0?Math.max(0,1-extra/donors):1;
+    percentages=percentages.map((p,i)=>p*(target[i]?up:down));
   }
   const qualityTotals=Object.fromEntries(Object.keys(base.qualityTotals).map(q=>[q,0]));let end=0;
   const ranges=base.ranges.map((row,i)=>{

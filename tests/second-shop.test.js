@@ -41,7 +41,7 @@ test('model enforces shop ownership gates even when called without the UI',()=>{
 });
 
 test('new stacks cap at 100, highest priced bag lure is used first and resale rounds each unit',()=>{
- const m=funded();for(const p of SHOP_ITEMS.filter(p=>p.kind==='lure')){assert.equal(m.buy(p.name,101).ok,true);const stacks=m.boxes[0].items.filter(i=>i.name===p.name);assert.deepEqual(stacks.map(quantityOf),[100,1]);const slot=Number(p.id.slice(-1))-1;assert.equal(m.transfer(stacks[1].id,0,'bag',slot,0).ok,true);}
+ const m=funded();for(const p of SHOP_ITEMS.filter(p=>p.kind==='lure'&&p.shop!=='soda')){assert.equal(m.buy(p.name,101).ok,true);const stacks=m.boxes[0].items.filter(i=>i.name===p.name);assert.deepEqual(stacks.map(quantityOf),[100,1]);const slot=Number(p.id.slice(-1))-1;assert.equal(m.transfer(stacks[1].id,0,'bag',slot,0).ok,true);}
  for(const name of ['5号假饵','4号亮片-中体型吸引','3号亮片','2号亮片','1号亮片']){const item=m.bestLure();assert.equal(item.name,name);assert.equal(m.consumeLure(item.id).ok,true);}assert.equal(m.bestLure(),null);
  const stack=m.boxes[0].items.find(i=>i.name==='4号亮片-中体型吸引'),before=m.coins;assert.equal(m.sell(stack.id,0).price,300);assert.equal(m.coins,before+300);
 });

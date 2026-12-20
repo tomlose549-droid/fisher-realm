@@ -1,0 +1,17 @@
+{
+  "sourceName": "10号硬饵-大型鱼吸引.png",
+  "sourceSHA256": "9786e8d932793e96a5409a0e0b14a06013fe5d683a94e9a6492e448d810a5afe",
+  "fullSHA256": "74d4dd05f475ab09ffc967ef0c97929d9a49436811a495447d9847d86142c01a",
+  "thumbnailSHA256": "fbfcb6c204ad79e459bbe90da868b983f55ed6a8a454b1074da2c0aba33b359d",
+  "size": [
+    512,
+    315
+  ],
+  "limit": [
+    512,
+    384
+  ],
+  "format": "WEBP",
+  "lossless": true,
+  "background": "edge-connected near-white and selected hollow center; metallic highlights preserved"
+}

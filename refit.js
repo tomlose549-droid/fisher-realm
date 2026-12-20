@@ -1,7 +1,7 @@
 import {loadInventoryImage,inventoryImageSources} from './inventory-images.js';
 import {SHOP_BY_NAME} from './item-data.js';
 import {createFishCard} from './item-card.js';
-import {tackleFor,tackleDescription} from './equipment-rules.js';
+import {tackleFor,tackleDescription,ROD_UPGRADE} from './equipment-rules.js';
 import {openWorkbench} from './workbench.js';
 
 export function createRefit({store,isFishing}){
@@ -12,7 +12,7 @@ export function createRefit({store,isFishing}){
   function render(){
     if(panel.hidden||!document.querySelector('#shop-dialog').open)return;cleanup();
     const stats=store.model.tackleStats(),busy=isFishing();
-    document.querySelector('#refit-stats').textContent=`线韧性上限 ${stats.lineMaximum} · 基础收线 ${Number(stats.reelBaseSpeed.toFixed(2))} 米/秒 · 鱼移速降低 ${Number(((1-stats.fishSpeedScale)*100).toFixed(2))}%`;
+    document.querySelector('#refit-stats').textContent=`线韧性上限 ${stats.lineMaximum} · 基础收线 ${Number(stats.reelBaseSpeed.toFixed(2))} 米/秒 · 鱼移速降低 ${Number(((1-stats.fishSpeedScale)*100).toFixed(2))}%${store.model.rodUpgraded?" · 鱼竿 2.0 · 每 0.1 秒恢复 3 点线韧性":""}`;
     document.querySelector('#refit-lock').textContent=busy?'本轮钓鱼未结束，仅可查看，收竿后才能装卸。':'每种装备只可装一件；空槽仍使用基础属性。';
     for(const slot of ['line','reel']){
       const button=document.querySelector('#refit-slot-'+slot),item=store.model.equipment[slot],content=button.querySelector('.refit-slot-content');content.replaceChildren();button.setAttribute('aria-pressed',String(selected===slot));
@@ -21,7 +21,7 @@ export function createRefit({store,isFishing}){
         cleanups.push(loadInventoryImage(img,inventoryImageSources(SHOP_BY_NAME[item.name].image),state=>content.dataset.imageState=state));
         const label=document.createElement('strong');label.textContent=item.name;content.append(label);if(slot==='line'){const wear=document.createElement('span');wear.textContent=`耐久 ${item.lineWear} / ${tackleFor(item.name).maxWear}`;content.append(wear);}
       }
-      else content.textContent=slot==='line'?'未装鱼线 · 基础韧性100':'未装渔轮';
+      else content.textContent=slot==='line'?'未装鱼线 · 基础韧性'+(100+(store.model.rodUpgraded?ROD_UPGRADE.lineBonus:0)):'未装渔轮';
       const unequip=document.querySelector('#refit-unequip-'+slot);unequip.disabled=busy||!item;
     }
     document.querySelector('#refit-list-title').textContent=selected==='line'?'选择鱼线':'选择渔轮';list.replaceChildren();

@@ -38,7 +38,10 @@ export const shopPageUnlocked=quests=>(quests?.mainRewarded??quests?.mainComplet
 export const shopSidesUnlocked=quests=>shopProgress(quests).main.rewarded>=2;
 export const sodaShopUnlocked=quests=>shopPageUnlocked(quests)&&shopProgress(quests).main.rewarded>=7;
 export const caveOwnerKnown=quests=>shopProgress(quests).side2.rewarded>=2;
-export function productUnlocked(quests,product){return product.shop==='shop'?shopPageUnlocked(quests)&&shopProgress(quests).main.rewarded>=(product.id==='LURE_5'?6:1):product.shop==='starter'&&starterUnlocked(quests);}
+export function productUnlocked(quests,product){
+ if(product.shop==='soda')return sodaShopUnlocked(quests)&&product.id!=='LURE_9';
+ return product.shop==='shop'?shopPageUnlocked(quests)&&shopProgress(quests).main.rewarded>=(product.id==='LURE_5'?6:1):product.shop==='starter'&&starterUnlocked(quests);
+}
 export function mapUnlocked(quests,id){return id==='summer-pond'||id==='bynoe-harbour'||id==='indian-island'||id==='amazon-confluence'&&shopProgress(quests).main.rewarded>=1||id==='amazon-flooded-forest'&&shopProgress(quests).main.rewarded>=3||id==='sac-actun'&&caveOwnerKnown(quests);}
 export function ownerAvailable(quests,owner){return owner==='starter'||owner==='shop'&&shopPageUnlocked(quests)||owner==='soda'&&sodaShopUnlocked(quests)||owner==='cave'&&caveOwnerKnown(quests);}
 export function activeShopQuest(quests,id){const found=findShopQuest(id);if(!found||!shopPageUnlocked(quests)||found.track!=='main'&&!shopSidesUnlocked(quests))return null;return shopProgress(quests)[found.track].completed===found.index?found:null;}

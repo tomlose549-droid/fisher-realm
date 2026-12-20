@@ -22,13 +22,13 @@ export function createOwnerPanel({fishing,onOpen,toast,onClearAll,onRich,onOwner
     const mode=fishing.getOwnerState();if(mode.fishName)select.value=mode.fishName;
     dialog.showModal();return true;
   }
-  command.addEventListener('input',()=>{message.textContent=command.value.trim()==='clear'?'按回车清空鱼堆、背包和金币；仓库与图鉴保留。':'';open();});
+  command.addEventListener('input',()=>{message.textContent=command.value.trim()==='clear'?'按回车清空鱼堆、背包和金币，并重置鱼竿升级。仓库与图鉴保留。':'';open();});
   document.querySelector('#realm-command-form').addEventListener('submit',event=>{
     event.preventDefault();const value=command.value.trim();
     if(value==='clear'){
       command.value='';const result=onClearAll();
-      message.textContent=result.ok?`已重置鱼堆、背包和金币，共清除 ${result.removed} 件物品。仓库与图鉴保留。`:result.error;
-      if(result.ok)toast(`鱼堆、背包和金币已清空 · ${result.removed} 件物品`);return;
+      message.textContent=result.ok?`已重置鱼堆、背包、金币和鱼竿升级，共清除 ${result.removed} 件物品。仓库与图鉴保留。`:result.error;
+      if(result.ok)toast(`鱼堆、背包和金币已清空，鱼竿升级已重置 · ${result.removed} 件物品`);return;
     }
     if(value==='weather'){command.value='';message.textContent='';onWeather();return;}
     if(value==='give'){command.value='';message.textContent='';onOpen();giveStatus.textContent='';giveSelect.selectedIndex=0;giveDialog.showModal();giveSelect.focus();return;}

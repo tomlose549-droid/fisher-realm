@@ -39,7 +39,7 @@ export class FishingSession{
     this.state='idle';this.fishX=player.x;this.fishZ=player.z;this.castYaw=0;this.rodYaw=0;
     this.reeling=false;this.lastTime=null;this.castAt=null;this.biteAt=null;this.hookDeadline=null;this.catchAt=null;this.lastCatchAt=null;
     this.catches=0;this.outcome=null;this.failure=null;this.events=[];
-    this.lineMaximum=100;this.reelBaseSpeed=3.75;this.fishSpeedScale=1;this.durability=100;this.fishStamina=fish.stamina;this.fishPhase=null;this.phaseEndsAt=Infinity;this.round=0;this.roundYaw=0;this.phaseSide=0;this.struggleYaw=0;
+    this.regenAmount=FISHING.regenAmount;this.lineMaximum=100;this.reelBaseSpeed=3.75;this.fishSpeedScale=1;this.durability=100;this.fishStamina=fish.stamina;this.fishPhase=null;this.phaseEndsAt=Infinity;this.round=0;this.roundYaw=0;this.phaseSide=0;this.struggleYaw=0;
     this.damageClock=0;this.staminaClock=0;this.lastDamageAt=null;this.nextRegenAt=Infinity;
   }
   get distance(){return Math.hypot(this.fishX-this.player.x,this.fishZ-this.player.z);}
@@ -70,6 +70,9 @@ export class FishingSession{
   cast(now,yaw,{encounters=this.encounters,selectFish=pickFish,equipment={lineMaximum:100,reelBaseSpeed:3.75,fishSpeedScale:1}}={}){
     this.advance(now);if(this.state!=='idle')return false;
     if(!Number.isFinite(equipment.lineMaximum)||equipment.lineMaximum<100||!Number.isFinite(equipment.reelBaseSpeed)||equipment.reelBaseSpeed<3.75||!Number.isFinite(equipment.fishSpeedScale)||equipment.fishSpeedScale<=0||equipment.fishSpeedScale>1)throw TypeError('Invalid equipment stats');
+    const regenBonus=equipment.regenBonus??0;
+    if(!Number.isFinite(regenBonus)||regenBonus<0)throw TypeError('Invalid regeneration bonus');
+    this.regenAmount=FISHING.regenAmount+regenBonus;
     this.lineMaximum=equipment.lineMaximum;this.reelBaseSpeed=equipment.reelBaseSpeed;this.fishSpeedScale=equipment.fishSpeedScale;
     this.forcedCastFish=this.forcedRemaining>0?this.forcedFish:null;
     if(this.forcedCastFish)this.profile=this.forcedCastFish;
@@ -131,7 +134,7 @@ export class FishingSession{
     if(this.durability>=this.lineMaximum-EPS){this.durability=this.lineMaximum;this.nextRegenAt=Infinity;return;}
     if(t+EPS<this.nextRegenAt)return;
     const n=Math.floor((t-this.nextRegenAt+EPS)/FISHING.regenInterval)+1;
-    this.durability=Math.min(this.lineMaximum,this.durability+n*FISHING.regenAmount);this.nextRegenAt+=n*FISHING.regenInterval;
+    this.durability=Math.min(this.lineMaximum,this.durability+n*this.regenAmount);this.nextRegenAt+=n*FISHING.regenInterval;
     if(this.durability===this.lineMaximum)this.nextRegenAt=Infinity;
   }
   fail(reason,t){

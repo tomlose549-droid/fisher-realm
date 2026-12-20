@@ -1,7 +1,7 @@
 import {REDEEM_CODES,restoreRedemptions} from './redeem-codes.js';
 import {productUnlocked,restoreShopProgress,findShopQuest,activeShopQuest,shopGiftRequirement,SHOP_TRACKS} from './shop-progression.js';
 import {restoreQuests,hasQuestProgress,currentQuest,giftRequirement,questReward,SIDE_QUEST,MAIN_QUESTS,rewardedMain,setMainProgress,sideQuestUnlocked} from './quest-rules.js';
-import {tackleFor,tackleStats,wearRoll} from './equipment-rules.js';
+import {ROD_UPGRADE,tackleFor,tackleStats,wearRoll} from './equipment-rules.js';
 import {BACKPACK_LEVELS} from './backpack-upgrades.js';
 import {FishInventory} from './inventory-rules.js';
 import {ITEMS,SHOP_BY_NAME,isFishName,isCatchName,isShopName,isRewardName,knownItem,quantityOf,quantityFields,stackLimit,itemUnitSalePrice,bestLure} from './item-data.js';
@@ -35,6 +35,7 @@ export class PlayerStorage{
       this.inventory.items.push(item);
     }
     const storage=saved?.version===1&&saved.storage?.version===1?saved.storage:null;
+    this.rodUpgraded=storage?.rodUpgraded===true;
     this.quests=restoreQuests(storage?.quests);this.redemptions=restoreRedemptions(storage?.redemptions);
     if(storage){
       if(validCoins(storage.coins))this.coins=storage.coins;
@@ -66,7 +67,7 @@ export class PlayerStorage{
     while(used.has(String(next)))next++;this.inventory.nextId=next;
   }
   clone(){
-    const copy=Object.assign(Object.create(PlayerStorage.prototype),structuredClone({coins:this.coins,activeBox:this.activeBox,boxes:this.boxes,equipment:this.equipment,pendingCast:this.pendingCast,castSequence:this.castSequence,quests:this.quests,redemptions:this.redemptions}));
+    const copy=Object.assign(Object.create(PlayerStorage.prototype),structuredClone({rodUpgraded:this.rodUpgraded,coins:this.coins,activeBox:this.activeBox,boxes:this.boxes,equipment:this.equipment,pendingCast:this.pendingCast,castSequence:this.castSequence,quests:this.quests,redemptions:this.redemptions}));
     copy.inventory=Object.assign(Object.create(FishInventory.prototype),structuredClone(this.inventory));return copy;
   }
   addFish(name){
@@ -127,6 +128,14 @@ export class PlayerStorage{
     const quantity=quantityOf(item),unitPrice=itemUnitSalePrice(item),price=unitPrice*quantity;
     if(!validCoins(price)||!validCoins(this.coins+price))return {ok:false,error:'金币金额超出可保存范围'};
     box.items.splice(box.items.indexOf(item),1);this.coins+=price;return {ok:true,name:item.name,price,quantity};
+  }
+  upgradeRod(){
+    if(!productUnlocked(this.quests,ROD_UPGRADE))return {ok:false,error:'soda shop 尚未解锁。'};
+    if(this.rodUpgraded)return {ok:false,error:'当前存档已经升级过鱼竿。'};
+    if(this.coins<ROD_UPGRADE.price)return {ok:false,error:'金币不足，无法升级鱼竿。'};
+    this.coins-=ROD_UPGRADE.price;
+    this.rodUpgraded=true;
+    return {ok:true,cost:ROD_UPGRADE.price};
   }
   buy(name,quantity){
     if(!isShopName(name)||!Number.isSafeInteger(quantity)||quantity<1)return {ok:false,error:'请输入正整数购买数量。'};
@@ -254,7 +263,7 @@ export class PlayerStorage{
     }
     return {ok:false,error:'背包与已解锁仓库没有足够空位，无法卸下。'};
   }
-  tackleStats(){return tackleStats(this.equipment);}
+  tackleStats(){return tackleStats(this.equipment,this.rodUpgraded);}
   beginCast(lureId,unit){
     if(this.pendingCast)return {ok:false,error:'上一竿耐久尚未结算，请先重试保存。'};
     if(!this.equipment.line)return {ok:false,error:'没有需要结算的鱼线。'};
@@ -297,6 +306,6 @@ export class PlayerStorage{
   }
   payMapEntry(cost){if(!validCoins(cost))return {ok:false,error:'入场费无效。'};if(this.coins<cost)return {ok:false,error:`金币不足，需要 ${cost} 金币。`};this.coins-=cost;return {ok:true,cost};}
   setCoins(value){if(!validCoins(value))return {ok:false,error:'请输入非负整数，且不超过 9007199254740991。'};this.coins=value;return {ok:true};}
-  clearAll(){const removed=this.inventory.items.reduce((sum,item)=>sum+quantityOf(item),0);this.inventory.items=[];this.coins=0;return {ok:true,removed};}
-  serialize(){return {...this.inventory.serialize(),storage:{version:1,...(this.redemptions.codes.length?{redemptions:structuredClone(this.redemptions)}:{}),...(hasQuestProgress(this.quests)?{quests:structuredClone(this.quests)}:{}),coins:this.coins,activeBox:this.activeBox,boxes:structuredClone(this.boxes),...((this.equipment.line||this.equipment.reel||this.castSequence)?{equipment:structuredClone(this.equipment),castSequence:this.castSequence,pendingCast:this.pendingCast?{...this.pendingCast}:null}:{})}};}
+  clearAll(){const removed=this.inventory.items.reduce((sum,item)=>sum+quantityOf(item),0);this.inventory.items=[];this.coins=0;this.rodUpgraded=false;return {ok:true,removed};}
+  serialize(){return {...this.inventory.serialize(),storage:{version:1,...(this.rodUpgraded?{rodUpgraded:true}:{}),...(this.redemptions.codes.length?{redemptions:structuredClone(this.redemptions)}:{}),...(hasQuestProgress(this.quests)?{quests:structuredClone(this.quests)}:{}),coins:this.coins,activeBox:this.activeBox,boxes:structuredClone(this.boxes),...((this.equipment.line||this.equipment.reel||this.castSequence)?{equipment:structuredClone(this.equipment),castSequence:this.castSequence,pendingCast:this.pendingCast?{...this.pendingCast}:null}:{})}};}
 }

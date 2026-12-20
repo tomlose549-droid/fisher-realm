@@ -1,4 +1,4 @@
-"""Prepare only only explicitly selected tackle images; never open an old fish asset."""
+"""Prepare only explicitly selected tackle images; never open an old fish asset."""
 import argparse
 import hashlib
 import json
@@ -8,6 +8,9 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = {'line-1': '1级鱼线.png', 'lure-1': '假饵1.png', 'lure-2': '假饵2.png', 'reel-1': '渔轮1.png', 'line-2': '2级鱼线.png', 'lure-3': '假饵3.png', 'lure-4': '假饵4.png', 'lure-5': '假饵5.png', 'reel-2': '渔轮2.png'}
+FILES.update({'line-3': '3级鱼线.png', 'reel-3': '渔轮3.png', 'lure-6': '6号假饵.png',
+              'lure-7': '7号假饵.png', 'lure-8': '8号软饵-雷龙.png', 'lure-9': '9号硬饵.png',
+              'lure-10': '10号硬饵-大型鱼吸引.png'})
 
 
 def prepare(source, name):
@@ -26,7 +29,9 @@ def prepare(source, name):
                 return
             seen[index] = 1
             r, g, b, a = pixels[x, y]
-            threshold = 200 if name in ('line-1', 'reel-1') else 242
+            threshold = 200 if name in ('line-1', 'reel-1', 'reel-3', 'lure-8', 'lure-9', 'lure-10') else 242
+            if name in ('lure-6', 'lure-7'):
+                threshold = 219
             if min(r, g, b) >= threshold and max(r, g, b) - min(r, g, b) <= 16:
                 if min(r, g, b) >= 242:
                     pixels[x, y] = (r, g, b, 0)
@@ -45,7 +50,7 @@ def prepare(source, name):
             visit(0, y)
             visit(width - 1, y)
         hole = {'line-1': (.55, .5), 'reel-1': (.29, .35), 'lure-1': (.073, .52), 'lure-2': (.073, .52)}.get(name)
-        holes = [hole] if hole else {'lure-3': [(.043, .49), (.735, .51)], 'lure-4': [(.498, .04), (.498, .793)], 'reel-2': [(.47, .27), (.64, .72)]}.get(name, [])
+        holes = [hole] if hole else {'lure-3': [(.043, .49), (.735, .51)], 'lure-4': [(.498, .04), (.498, .793)], 'reel-2': [(.47, .27), (.64, .72)], 'reel-3': [(.55, .23), (.62, .82)], 'lure-6': [(.69, .547)], 'lure-7': [(.69, .54)], 'lure-10': [(.38, .281)]}.get(name, [])
         for hole in holes:
             visit(int(width * hole[0]), int(height * hole[1]))
         while queue:

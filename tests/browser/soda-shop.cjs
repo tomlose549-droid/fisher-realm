@@ -16,8 +16,14 @@ const server=http.createServer((req,res)=>{try{const name=decodeURIComponent(new
  },m.serialize());
  const card=id=>p.locator('[data-product-id="'+id+'"]');
  const state=()=>p.evaluate(()=>lakeside.getState());
- async function shop(){
-   await require('./enter-lake.cjs')(p);
+ async function shop(island=false){
+   if(island){
+     await p.waitForFunction(()=>window.worldMap?.getState().ready);
+     const marker=p.locator('[data-map-id="indian-island"]');
+     await marker.click();await marker.click();
+     await require('./finish-workbench.cjs')(p);
+     await p.waitForFunction(()=>window.lakeside?.getState().scene==='indian-island');
+   }else await require('./enter-lake.cjs')(p);
    await p.locator('#shop-toggle').click();
    await p.locator('#shop-soda-tab').click();
  }
@@ -52,6 +58,11 @@ const server=http.createServer((req,res)=>{try{const name=decodeURIComponent(new
  assert.deepEqual(after.boxes,before.boxes);assert.equal(after.rodUpgraded,true);
  assert.equal(await card('ROD_2').count(),0);
  await p.locator('#shop-refit-tab').click();
+ assert.ok(await p.getByRole('button',{name:'装备10号鱼线',exact:true}).isDisabled());
+ await p.locator('#refit-slot-reel').click();
+ assert.ok(await p.getByRole('button',{name:'装备3号渔轮-进阶钓手',exact:true}).isDisabled());
+ await p.reload();await shop(true);
+ await p.locator('#shop-refit-tab').click();
  for(const [slot,name]of [['line','10号鱼线'],['reel','3号渔轮-进阶钓手']]){
    await p.locator('#refit-slot-'+slot).click();
    await p.getByRole('button',{name:'装备'+name,exact:true}).click();
@@ -60,7 +71,7 @@ const server=http.createServer((req,res)=>{try{const name=decodeURIComponent(new
  }
  assert.match(await p.locator('#refit-stats').textContent(),/213.*5\.85.*8%.*2\.0.*恢复 3/);
  await p.locator('#refit-panel').screenshot({path:path.join(out,'refit.png')});
- await p.reload();await shop();
+ await p.reload();await shop(true);
  assert.equal(await card('ROD_2').count(),0);assert.equal((await state()).storage.rodUpgraded,true);
  await p.locator('#shop-close').click();
  await p.locator('#settings-toggle').click();
@@ -68,7 +79,24 @@ const server=http.createServer((req,res)=>{try{const name=decodeURIComponent(new
  await p.waitForFunction(()=>lakeside.getState().storage.coins===0);
  const cleared=(await state()).storage;
  assert.equal(cleared.rodUpgraded,undefined);assert.equal(cleared.equipment.line.name,'10号鱼线');
- await p.reload();await shop();
+ await p.reload();
+ await p.waitForFunction(()=>window.worldMap?.getState().ready);
+ for(const id of ['summer-pond','amazon-confluence','amazon-flooded-forest','sac-actun','bynoe-harbour']){
+   if(await p.locator('#world-preview').isVisible())await p.locator('#world-preview-close').click();
+   const marker=p.locator('[data-map-id="'+id+'"]');
+   await marker.click();await marker.click();
+   await p.waitForFunction(()=>!worldMap.getState().busy);
+   assert.match(await p.locator('#world-status').textContent(),/禁带.*10号鱼线.*3号渔轮/);
+   assert.equal((await state()).mapSession.created,0);
+   assert.deepEqual((await state()).storage,cleared);
+ }
+ await p.screenshot({path:path.join(out,'restricted.png')});
+ await p.locator('#world-store-tackle').click();
+ const stored=(await state()).storage;
+ assert.ok(!stored.equipment?.line&&!stored.equipment?.reel);
+ for(const item of Object.values(cleared.equipment))assert.ok(stored.boxes[0].items.some(i=>i.id===item.id&&i.lineWear===item.lineWear));
+ await p.locator('#world-preview-close').click();
+ await shop();
  assert.equal(await card('ROD_2').count(),1);
  await card('ROD_2').locator('.shop-buy').click();
  assert.match(await p.locator('#shop-status').textContent(),/金币不足/);

@@ -29,7 +29,11 @@ async function main(){
     }
     await page.locator('#help').click();assert.equal(await page.locator('.help-fish-entry').count(),FISH_DATA.length);
     assert.ok(!(await page.locator('#help-species-summary').textContent()).includes('每种概率为1/'));
-    for(const fish of FISH_DATA){const text=await page.locator('[data-help-fish-id="'+fish.id+'"]').textContent();assert.ok(text.includes('当前地图遇鱼概率：'+SUMMER_POND_ENCOUNTERS.probabilityFor(fish.id)+'%。'),fish.name);}
+    for(const fish of FISH_DATA){
+      const text=await page.locator('[data-help-fish-id="'+fish.id+'"]').textContent();
+      const probability=fish.commandOnly?'暂未开放自然钓获':SUMMER_POND_ENCOUNTERS.probabilityFor(fish.id)+'%';
+      assert.ok(text.includes('当前地图遇鱼概率：'+probability+'。'),fish.name);
+    }
     await page.locator('[data-help-fish-id="TILAPIA"] summary').click();
     const shots=path.join(root,'.qa/map-probabilities');fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,'help.png')});
     await page.locator('#help-dialog .close').click();await page.locator('#settings-toggle').click();await page.locator('#fish-guide-toggle').click();

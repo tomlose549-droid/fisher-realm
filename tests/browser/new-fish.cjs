@@ -32,13 +32,16 @@ async function main() {
   const fish = FISH_DATA.find(f => f.id === selector || f.name === selector);
   assert.ok(fish, `Unknown fish: ${selector}`);
   const {listMaps,getMapEncounterTable,getMapContext}=await import(pathToFileURL(path.join(root,'map-registry.js')).href);
-  const map=listMaps().find(m=>getMapEncounterTable(m.id).probabilityFor(fish.id)>0);
+  const naturalMap=listMaps().find(m=>getMapEncounterTable(m.id).probabilityFor(fish.id)>0);
+  if(fish.commandOnly)assert.equal(naturalMap,undefined);
+  const map=fish.commandOnly?getMapContext('summer-pond'):naturalMap;
   assert.ok(map,'Requested fish needs a positive probability in a registered map');
   const {BACKPACK_LEVELS}=await import(pathToFileURL(path.join(root,'backpack-upgrades.js')).href);
   const bagLevel=BACKPACK_LEVELS.find(level=>level.w>=fish.inventory.w&&level.h>=fish.inventory.h)?.level;
   assert.notEqual(bagLevel,undefined,'Fish needs a compatible backpack tier');
   const entryCoins=getMapContext(map.id).entryFee*2;
   const help = buildFishHelp([fish],getMapEncounterTable(map.id)).profiles[0];
+  if(fish.commandOnly)assert.equal(help.probabilityText,'暂未开放自然钓获');
   const sourcePath = fish.inventory.image && '/fish-images/' + fish.inventory.image;
   const thumbPath = fish.inventory.image && '/fish-images/thumbnails/' + fish.inventory.image.replace(/\.[^./]+$/, '.webp');
   for (const asset of [sourcePath, thumbPath].filter(Boolean))
@@ -69,11 +72,12 @@ async function main() {
       try {
         const page = await context.newPage(), errors = [];
         page.on('pageerror', error => errors.push(error.message));
-        await page.addInitScript(({name,backpackLevel,entryCoins,saved,progress}) => {
+        await page.addInitScript(({name,backpackLevel,entryCoins,saved,progress,commandOnly}) => {
+          if(commandOnly)localStorage.setItem('fisher-realm-render-settings-v1',JSON.stringify({version:1,quality:'low',maxFps:25,automatic:false}));
           if (!localStorage.getItem('fisher-realm-save-slots-v1')&&!localStorage.getItem('fisher-realm-inventory-v1')) localStorage.setItem(
             'fisher-realm-inventory-v1', JSON.stringify({version:1, backpackLevel, storage:{version:1,coins:entryCoins,quests:{version:1,mainCompleted:0,counts:[0,0],side1Done:false,shop:progress}}, items:saved?[
               {id:'1', name, x:0, y:0}, {id:'2', name, x:null, y:null}]:[]}));
-        }, {name:fish.name,backpackLevel:bagLevel,entryCoins,saved,progress:mapProgress});
+        }, {name:fish.name,backpackLevel:bagLevel,entryCoins,saved,progress:mapProgress,commandOnly:fish.commandOnly});
         await page.goto('http://127.0.0.1:' + server.address().port + '/', {waitUntil:'domcontentloaded'});
         await page.waitForFunction(()=>window.worldMap?.getState().ready);
         await page.locator(`[data-map-id="${map.id}"]`).click();
@@ -131,6 +135,7 @@ async function main() {
           if (thumbPath) await readyImage(page, guide.locator('.guide-thumbnail'), thumbPath);
           if (sourcePath) assert.equal(requests.includes(sourcePath), false, 'Original loads only after expand');
           await guide.locator('summary').click();
+          if(fish.commandOnly)assert.match(await guide.textContent(),/暂未开放自然钓获/);
           if (sourcePath) await readyImage(page, guide.locator('.guide-large-image'), sourcePath);
           else assert.equal(await guide.locator('.guide-large-image').getAttribute('data-image-state'), 'missing');
           const swatches = await guide.locator('.guide-swatch').evaluateAll(chips => chips.map(c => c.style.backgroundColor));
@@ -148,6 +153,17 @@ async function main() {
         assert.equal((await page.evaluate(() => window.lakeside.getState())).inventory.items.length, saved ? 2 : 0);
         if (saved) assert.deepEqual(await page.evaluate(() => JSON.parse(
           localStorage.getItem('fisher-realm-save-slots-v1')).slots.find(s=>s.id===window.lakeside.getState().activeSave).data.discoveries.fishIds), [fish.id]);
+        if(fish.commandOnly&&!saved){
+          await page.locator('#settings-toggle').click();
+          await page.locator('#realm-command').fill('give');
+          await page.locator('#realm-command').press('Enter');
+          await page.locator('#give-fish').selectOption({label:fish.name});
+          await page.locator('#give-form .primary').click();
+          const slot=await page.evaluate(()=>JSON.parse(localStorage.getItem('fisher-realm-save-slots-v1'))
+            .slots.find(s=>s.id===window.lakeside.getState().activeSave).data);
+          assert.deepEqual(slot.inventory.storage.boxes[0].items.map(item=>item.name),[fish.name]);
+          assert.deepEqual(slot.discoveries.fishIds,[fish.id]);
+        }
         assert.ok(requests.filter(p=>p.startsWith('/fish-images/')).every(p=>p===thumbPath||p===sourcePath),
           'Selected-fish acceptance must not request any old fish images');
         assert.deepEqual(errors, []);

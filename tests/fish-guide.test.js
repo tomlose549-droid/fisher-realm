@@ -12,7 +12,7 @@ test('guide uses all catalog fish in encounter order with two independent actual
     assert.equal(entry.catchColor,fish.catchColor??DEFAULT_CATCH_COLOR);assert.equal(entry.inventoryColor,fish.inventory.color);
     assert.deepEqual(entry.strength,fish.strength);assert.equal(entry.stamina,fish.stamina);assert.equal(entry.speed,fish.speed);
     assert.equal(entry.restDuration,fish.restDuration);assert.deepEqual([entry.height,entry.width],[fish.inventory.h,fish.inventory.w]);
-    assert.equal(entry.probability,SUMMER_POND_ENCOUNTERS.probabilityFor(fish.id)+'%');
+    assert.equal(entry.probability,fish.commandOnly?'暂未开放自然钓获':SUMMER_POND_ENCOUNTERS.probabilityFor(fish.id)+'%');
   }
 });
 

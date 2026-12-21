@@ -16,10 +16,23 @@ async function checkFish(selector) {
   const expected=createFishCatalog([data]).byId[data.id],profile=FISH_CATALOG.byId[data.id];
   assert.deepEqual(profile,expected);assert.deepEqual(FISH_ITEMS[data.name],data.inventory);
   const {getMapEncounterTable,listMaps}=await load('map-registry.js');
-  const map=listMaps().find(m=>getMapEncounterTable(m.id).probabilityFor(data.id)>0);
-  const encounters=map&&getMapEncounterTable(map.id),range=encounters?.ranges.find(r=>r.id===data.id);
-  assert.ok(range&&range.units>0,'Confirm the new fish probability before acceptance');
-  assert.equal(pickFish((range.start+range.end)/20000,encounters.fishPool,encounters),profile);
+  if(data.commandOnly){
+    for(const {id} of listMaps()){
+      const encounters=getMapEncounterTable(id);
+      assert.ok(!encounters.fishPool.includes(profile),id);
+      assert.ok(!encounters.ranges.some(r=>r.id===data.id&&r.units>0),id);
+    }
+    const {PlayerStorage}=await load('storage-rules.js');
+    const store=new PlayerStorage(),gift=store.giveFish(data.name);
+    assert.ok(gift.ok);
+    assert.equal(store.sell(gift.item.id,gift.box).price,data.sellPrice);
+    assert.equal(store.coins,data.sellPrice);
+  }else{
+    const map=listMaps().find(m=>getMapEncounterTable(m.id).probabilityFor(data.id)>0);
+    const encounters=map&&getMapEncounterTable(map.id),range=encounters?.ranges.find(r=>r.id===data.id);
+    assert.ok(range&&range.units>0,'Confirm the new fish probability before acceptance');
+    assert.equal(pickFish((range.start+range.end)/20000,encounters.fishPool,encounters),profile);
+  }
   const owner=new FishingSession(()=>0);
   assert.equal(owner.setForcedFish(data.name),true);owner.cast(0,0);
   assert.equal(owner.profile,profile);assert.equal(owner.fishStamina,data.stamina);

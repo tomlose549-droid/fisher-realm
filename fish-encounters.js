@@ -14,7 +14,7 @@ export function createEncounterTable(probabilities,{entries=FISH_DATA,requireAll
       throw new TypeError(`Fish probability must be 0–100 percent with at most ${decimalPlaces===2?'two':'three'} decimals: `+row.id);
     weights.set(row.id,units);
   }
-  if(requireAll&&entries.some(f=>!weights.has(f.id)))throw new TypeError('Missing fish probability; confirm allocation before adding fish');
+  if(requireAll&&entries.some(f=>!f.commandOnly&&!weights.has(f.id)))throw new TypeError('Missing fish probability; confirm allocation before adding fish');
   if([...weights.values()].reduce((sum,n)=>sum+n,0)!==totalWeight)throw new TypeError('Fish probabilities must total 100%');
   return compileTable(entries,weights,totalWeight);
 }
@@ -31,6 +31,7 @@ function compileTable(entries,weights,totalWeight){
   const profiles=entries===FISH_DATA?FISH_CATALOG.byId:createFishCatalog(entries).byId;
   const qualityUnits=Object.fromEntries(FISH_QUALITIES.map(q=>[q,0]));let cumulative=0;const limits=[];
   const ranges=entries.filter(f=>weights.has(f.id)).map(f=>{
+    if(f.commandOnly&&weights.get(f.id)>0)throw new TypeError('Command-only fish cannot spawn: '+f.id);
     if(!FISH_QUALITIES.includes(f.quality))throw new TypeError('Missing or invalid fish quality: '+f.id);
     const weight=weights.get(f.id),units=weight*ENCOUNTER_UNITS/totalWeight,start=cumulative*ENCOUNTER_UNITS/totalWeight;cumulative+=weight;const end=cumulative*ENCOUNTER_UNITS/totalWeight;qualityUnits[f.quality]+=weight;limits.push(end/ENCOUNTER_UNITS);
     return Object.freeze({id:f.id,quality:f.quality,percent:weight*100/totalWeight,units,start,end,profile:profiles[f.id]});

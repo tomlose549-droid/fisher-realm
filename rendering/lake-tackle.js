@@ -41,8 +41,13 @@ export async function tackle({assets,scope,camera,quality,water}){
  rig.name='lake-tackle';
  rig.add(model,crank,hand);
  crank.position.set(-.032,-.083,-.02);
+ // Copy the hardware before separating the animated crank and the two hands.
+ const waiting=new T.Group();
+ waiting.name='waiting-tackle';
+ const hardware=new Set(['cork','alloy','silver','brass','braid','rubber']);
  const done=new Set();
  for(const o of [...model.children]){
+   if(hardware.has(o.material.name))waiting.add(o.clone());
    if(o.name.startsWith('Winding')){
      if(['alloy','silver','brass'].includes(o.material.name)){crank.add(o);o.position.sub(crank.position);}
      else hand.add(o);
@@ -70,8 +75,47 @@ export async function tackle({assets,scope,camera,quality,water}){
  const wire=new T.Line(new T.BufferGeometry().setFromPoints(Array.from({length:9},()=>new T.Vector3())),new T.LineBasicMaterial({color:0xd6d8be,transparent:true,opacity:.77}));
  wire.frustumCulled=false;shaft.add(wire);ownTree(scope,shaft);
  const tip=new T.Vector3(),v=new T.Vector3(),knob=new T.Vector3(-.162,-.08,-.057);
+ const rest=.085;
  let load=0,previous=0;
- function point(u){return v.set(0,-load*u*u*(.42+.58*u),-.177-2.52*u+load*load*.24*u*u*u);}
+ function bend(tension,drop){
+   function point(u){return v.set(0,-tension*u*u*(.42+.58*u),-.177-2.52*u+tension*tension*.24*u*u*u);}
+   for(let i=0;i<pos.count;i++){
+     const u=base[i*3+1]+.5,p=point(u);
+     pos.setXYZ(i,base[i*3],p.y+base[i*3+2],p.z);
+   }
+   pos.needsUpdate=true;rod.geometry.computeVertexNormals();
+   const line=wire.geometry.attributes.position;line.setXYZ(0,0,-.061,-.136);
+   guides.forEach(({ring,eye,u},i)=>{
+     ring.position.copy(point(u));ring.rotation.x=-Math.atan(tension*(.84*u+1.74*u*u)/2.52);
+     v.copy(eye.position).applyQuaternion(ring.quaternion).add(ring.position);
+     line.setXYZ(i+1,v.x,v.y,v.z);
+   });
+   line.setXYZ(8,v.x,v.y-drop,v.z);line.needsUpdate=true;
+   return v;
+ }
+ // Freeze one unloaded pose for all three stands. Only the blank and line
+ // need independent buffers, as the hand-held rod bends during a fight.
+ waiting.rotation.x=.095;
+ const lastEye=bend(rest,0).clone().applyQuaternion(waiting.quaternion);
+ const fixed=shaft.clone();
+ for(const part of fixed.children){
+   if(part.isMesh||part.isLine)part.geometry=scope.own(part.geometry.clone());
+ }
+ waiting.add(fixed);
+ // Hold the rear grip clear of the bank without blocking the reel or guide line.
+ const stand=new T.Group();
+ stand.add(waiting);
+ const post=new T.Mesh(new T.CylinderGeometry(.011,.014,1.2,12),carbon);
+ post.position.set(0,-.637,.17);
+ const socket=new T.Mesh(new T.CylinderGeometry(.024,.024,.126,16,1,true),metal);
+ socket.rotation.x=Math.PI/2+waiting.rotation.x;
+ socket.position.set(0,-.016,.17);
+ const collar=new T.Mesh(new T.TorusGeometry(.024,.0025,6,20),gold);
+ collar.position.set(0,-.01,.107);collar.rotation.x=waiting.rotation.x;
+ stand.add(post,socket,collar);
+ for(const piece of [post,socket,collar])scope.own(piece.geometry);
+ let mounted;
+ scope.own({dispose(){mounted?.setWaitingModel();}});
  function update(t,gear){
    const {props,s}=gear??{},active=props?.held.visible??false;
    const parent=active?camera:idle??camera;
@@ -82,28 +126,22 @@ export async function tackle({assets,scope,camera,quality,water}){
    const dt=T.MathUtils.clamp(t-previous,0,.1);previous=t;
    const fight=active&&s.state==='fighting';
    const pull=fight&&s.struggling ? .18+Math.min(.22,s.profile.strength.amount*.045)+.025*Math.sin(t*17) : 0;
-   const tension=fight ? .26+pull+(s.reeling ? .12 : 0) : .085;
+   const tension=fight ? .26+pull+(s.reeling ? .12 : 0) : rest;
    load+=(tension-load)*(1-Math.exp(-10*dt));
    const yaw=fight?Math.atan2(Math.sin(s.rodYaw-camera.rotation.y),Math.cos(s.rodYaw-camera.rotation.y)):0;
    rig.position.set(.218,-.166+.004*Math.sin(t*1.15),-.52);
    rig.rotation.set(.395+(active?props.held.rotation.x:0)+load*.32,.231+yaw,0,'YXZ');
    if(fight&&s.reeling)crank.rotation.x-=dt*6;
    hand.position.copy(knob).sub(crank.position).applyQuaternion(crank.quaternion).add(crank.position).sub(knob);
-   for(let i=0;i<pos.count;i++){
-     const u=base[i*3+1]+.5,p=point(u);
-     pos.setXYZ(i,base[i*3],p.y+base[i*3+2],p.z);
-   }
-   pos.needsUpdate=true;rod.geometry.computeVertexNormals();
-   const line=wire.geometry.attributes.position;line.setXYZ(0,0,-.061,-.136);
-   guides.forEach(({ring,eye,u},i)=>{
-     ring.position.copy(point(u));ring.rotation.x=-Math.atan(load*(.84*u+1.74*u*u)/2.52);
-     v.copy(eye.position).applyQuaternion(ring.quaternion).add(ring.position);
-     line.setXYZ(i+1,v.x,v.y,v.z);
-   });
-   line.setXYZ(8,v.x,v.y-(active?0:.45),v.z);line.needsUpdate=true;
+   bend(load,active?0:.45);
    const entries=water.uniforms.entry.value;
    for(const p of entries)p.set(999,0,999);
    if(!props)return;
+   if(mounted!==props){
+     mounted?.setWaitingModel();
+     mounted=props;
+     mounted.setWaitingModel(stand,lastEye);
+   }
    props.ground.forEach((p,i)=>{if(p.marker.visible)entries[i].copy(p.marker.position);});
    if(active){
      props.held.visible=false;

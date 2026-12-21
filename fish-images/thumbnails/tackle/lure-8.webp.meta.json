@@ -1,8 +1,8 @@
 {
   "sourceName": "8号软饵-雷龙.png",
-  "sourceSHA256": "ad42e18bfcf0de8d6176f4500508226f29ad49144b99ec7d842c5c459c582344",
-  "fullSHA256": "dcb26a2c5984d0078d7c4c54fc2fa731c1c5a770cb8dabfc23a5d03af1ec8a82",
-  "thumbnailSHA256": "a5ad5ba31663d05943ed6b3a9690330161d01ec5a5a14f53f5c297883fa435f2",
+  "sourceSHA256": "eda72b8a71ec02b64c29ce35148d62685befa024b7e1dcacfe2a2b67cbcab28a",
+  "fullSHA256": "298cc530e0c3c50468cb7a06effb91c42de8209845109ac974f3504c17f02e69",
+  "thumbnailSHA256": "fa1db74ced43ead5ce1baf6e18bd209197a8e3baf42ace8b606e7ddefddc6ed7",
   "size": [
     512,
     244
@@ -13,5 +13,5 @@
   ],
   "format": "WEBP",
   "lossless": true,
-  "background": "edge-connected near-white and selected hollow center; metallic highlights preserved"
+  "background": "transparent source; alpha preserved"
 }

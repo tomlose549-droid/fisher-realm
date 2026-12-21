@@ -1,10 +1,10 @@
 {
   "sourceName": "3级鱼线.png",
-  "sourceSHA256": "7420a6a630a350ee4aacc794f339e89b3d2e8696458da5faf70747eeecee3a5e",
-  "fullSHA256": "80b70e701c6580ab130c89fb76d104031edf4bff030ac1bf9139bd9e965c3c83",
-  "thumbnailSHA256": "c258ef1af9ddfc1fd655b6b5f3e332dfc1fd9d4de822015f37725e73fc1cfbf4",
+  "sourceSHA256": "a515e40689f5454d985fdf0899a0655957af2d6af797108c5033544eb51fb13a",
+  "fullSHA256": "c5e342000d1030da8fa18ceaafe91ddf5a2bcbcd561c3a5f853ae3fb808faf40",
+  "thumbnailSHA256": "c17678c253ec07b531ec125e41cbf4e4db32ee75faebdae1381713f4da74c729",
   "size": [
-    476,
+    483,
     384
   ],
   "limit": [
@@ -13,5 +13,5 @@
   ],
   "format": "WEBP",
   "lossless": true,
-  "background": "edge-connected near-white and selected hollow center; metallic highlights preserved"
+  "background": "transparent source; alpha preserved"
 }

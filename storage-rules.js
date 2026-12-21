@@ -1,3 +1,4 @@
+import {blockedCarry} from './map-entry.js';
 import {REDEEM_CODES,restoreRedemptions} from './redeem-codes.js';
 import {productUnlocked,restoreShopProgress,findShopQuest,activeShopQuest,shopGiftRequirement,SHOP_TRACKS} from './shop-progression.js';
 import {restoreQuests,hasQuestProgress,currentQuest,giftRequirement,questReward,SIDE_QUEST,MAIN_QUESTS,rewardedMain,setMainProgress,sideQuestUnlocked} from './quest-rules.js';
@@ -237,6 +238,30 @@ export class PlayerStorage{
       setMainProgress(next.quests,target,Math.max(target,claimed));
     }
     Object.assign(this,next);return {ok:true,questId};
+  }
+  storeRestrictedTackle(mapId){
+    if(this.pendingCast)return {ok:false,error:'本轮钓鱼结束后才能卸下装备。'};
+    const items=blockedCarry(mapId,this);
+    if(!items.length)return {ok:false,error:'没有需要存放的装备。'};
+    // Pack larger reels first. Stage every placement before touching the bag or slots.
+    const boxes=structuredClone(this.boxes);
+    const order=[boxes[this.activeBox],...boxes.filter((box,i)=>i!==this.activeBox&&box.unlocked)];
+    items.sort((a,b)=>ITEMS[b.name].w-ITEMS[a.name].w);
+    for(const item of items){
+      const placed=order.some(box=>{
+        for(let y=0;y<BOX_SIZE;y++)for(let x=0;x<BOX_SIZE;x++){
+          if(!fits(item,x,y,BOX_SIZE,BOX_SIZE)||overlaps(box.items,item,x,y))continue;
+          box.items.push({...item,x,y});return true;
+        }
+        return false;
+      });
+      if(!placed)return {ok:false,error:'仓库空位不足，请先整理仓库。装备未移动。'};
+    }
+    this.boxes=boxes;
+    const stored=new Set(items);
+    this.inventory.items=this.inventory.items.filter(item=>!stored.has(item));
+    for(const slot of ['line','reel'])if(stored.has(this.equipment[slot]))this.equipment[slot]=null;
+    return {ok:true,count:items.length};
   }
   equip(id,source,slot){
     if(this.pendingCast)return {ok:false,error:'本轮钓鱼结束后才能装卸装备。'};

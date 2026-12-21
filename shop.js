@@ -126,7 +126,7 @@ export function createShop({store,encounters,getEncounters=()=>encounters,onOpen
       const boost=area?`占格${area.maxArea!==undefined?'≤'+area.maxArea:'≥'+area.minArea}的鱼在品质调整后概率最多再提高${Math.round(area.increase*100)}%，从其他体型按比例扣除，最低降至0%。`:'';
       const totals=Object.entries(table.qualityTotals).filter(([quality])=>Object.hasOwn(product.modifiers,quality)).map(([quality,value])=>`${labels[quality]} ${Number(value.toFixed(4))}%`).join(' · ');
       const faster=baitWaitReduction(product.name);effect.textContent=`${reductions}。${boost}${faster?`咬钩等待缩短${faster}秒。`:''}当前地图：${table.exclusive?'桶装乐事、袋装乐事各 50%，不受亮片影响':totals}。放入背包后首批最多三竿共用1个，超时补抛另扣1个。`;
-    }else effect.textContent=tackleDescription(product.name);}
+    }else effect.textContent=tackleDescription(product.name)+(product.shop==='soda'?'。奥基乔比湖、两处亚马逊钓点、萨克阿克通洞穴和拜诺港禁带。':'');}
     const quantity=document.createElement('div');quantity.className='shop-quantity';
     const minus=document.createElement('button'),plus=document.createElement('button'),input=document.createElement('input');
     minus.type=plus.type='button';minus.textContent='−';plus.textContent='＋';minus.setAttribute('aria-label',`减少${product.name}数量`);plus.setAttribute('aria-label',`增加${product.name}数量`);

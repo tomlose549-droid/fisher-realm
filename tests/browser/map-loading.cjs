@@ -110,9 +110,9 @@ const server=http.createServer((req,res)=>{
       await back();
       await enter('summer-pond','switch',972);
       await back();
-      await enter('sac-actun','retry-after-cancel',885);
+      await enter('sac-actun','retry-after-cancel',856);
       await back();
-      await enter('amazon-flooded-forest','classic',842);
+      await enter('amazon-flooded-forest','classic',813);
       assert.equal(results.at(-1).requests,0);
     }
     assert.deepEqual(errors,[]);

@@ -30,7 +30,9 @@ export function createRefit({store,isFishing}){
       if(tackleFor(item.name)?.slot!==selected)continue;count++;
       const row=document.createElement('div');row.className='refit-candidate';row.dataset.equipmentId=item.id;row.append(card(item));
       const info=document.createElement('div'),name=document.createElement('h4'),details=document.createElement('p'),where=document.createElement('p');name.textContent=item.name;details.textContent=tackleDescription(item.name);where.textContent=source.title+(selected==='line'?` · 耐久 ${item.lineWear} / ${tackleFor(item.name).maxWear}`:'');info.append(name,details,where);
-      const equip=document.createElement('button');equip.type='button';equip.className='refit-equip';equip.textContent='装备';equip.setAttribute('aria-label',`装备${item.name}`);equip.disabled=busy;equip.addEventListener('click',async()=>{
+      const blocked=store.tackleBlocked(item.name);
+      if(blocked)where.textContent+=' · 此钓点禁用';
+      const equip=document.createElement('button');equip.type='button';equip.className='refit-equip';equip.textContent='装备';equip.setAttribute('aria-label',`装备${item.name}`);equip.disabled=busy||blocked;equip.addEventListener('click',async()=>{
         if(isFishing()){status.textContent='本轮结束后才能装卸装备。';return;}
         const slot=selected;
         if(!await openWorkbench([SHOP_BY_NAME[item.name]])){status.textContent='已取消，原装备未变。';return;}

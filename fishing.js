@@ -66,7 +66,7 @@ export function createFishing({scene,camera,player,mapContext,isDiscovered,owner
  }
  return {key,pointerMove,pointerDown,mouseButtons,release,view,update,updateDistanceLabel,
   interrupt(){if(disposed)return;round.interrupt(now());update(now());},pauseAudio:()=>sounds.pause(),resumeAudio:()=>sounds.resume(),
-  dispose(){if(disposed)return;disposed=true;hud.remove();waves.dispose();resources.dispose();sounds.dispose();hide(distanceLabel,true);hide(meters,true);hide(notice,true);idleRod.visible=true;},
+  dispose(){if(disposed)return;disposed=true;hud.remove();waves.dispose();props.setWaitingModel();resources.dispose();sounds.dispose();hide(distanceLabel,true);hide(meters,true);hide(notice,true);idleRod.visible=true;},
   setForcedFish:name=>round.setForcedFish(name),getOwnerState:()=>round.ownerState,isFighting:()=>!disposed&&round.state==='fighting',isActive:()=>!disposed&&round.active,
   hideReflection(){if(disposed)return;reflectionHidden=true;const objects=[props.held,props.mainLine.line,props.net,props.bubbles,...props.ground.flatMap(p=>[p.rod,p.line,p.marker])];reflectionVisibility=objects.map(o=>[o,o.visible]);props.hide();waves.hide();},restoreReflection(){if(disposed)return;reflectionHidden=false;for(const [o,visible]of reflectionVisibility)o.visible=visible;idleRod.visible=!round.selected&&round.rods.length<3&&!round.rods.some(r=>r.session.state==='casting');waves.show();},
   presentation:()=>({props,s:session}),

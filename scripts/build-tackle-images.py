@@ -17,7 +17,8 @@ def prepare(source, name):
     image = Image.open(source).convert('RGBA')
     # Inspect alpha first. Preserve supplied transparency; otherwise remove only near-white
     # background connected to the canvas edge, keeping enclosed metallic highlights intact.
-    if image.getchannel('A').getextrema()[0] == 255:
+    opaque = image.getchannel('A').getextrema()[0] == 255
+    if opaque:
         pixels = image.load()
         width, height = image.size
         seen = bytearray(width * height)
@@ -80,7 +81,8 @@ def prepare(source, name):
     thumb_temp.replace(thumb)
     record = {'sourceName': source.name, 'sourceSHA256': hashlib.sha256(source.read_bytes()).hexdigest(),
               'fullSHA256': hashlib.sha256(full.read_bytes()).hexdigest(), 'thumbnailSHA256': hashlib.sha256(thumb.read_bytes()).hexdigest(),
-              'size': list(image.size), 'limit': [512, 384], 'format': 'WEBP', 'lossless': True, 'background': 'edge-connected near-white and selected hollow center; metallic highlights preserved'}
+              'size': list(image.size), 'limit': [512, 384], 'format': 'WEBP', 'lossless': True,
+              'background': 'edge-connected near-white and selected hollow center; metallic highlights preserved' if opaque else 'transparent source; alpha preserved'}
     thumb.with_suffix('.webp.meta.json').write_text(json.dumps(record, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return {'name': name, 'thumbnailBytes': thumb.stat().st_size, 'size': list(image.size)}
 

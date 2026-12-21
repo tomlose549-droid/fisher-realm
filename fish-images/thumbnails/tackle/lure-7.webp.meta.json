@@ -1,11 +1,11 @@
 {
   "sourceName": "7号假饵.png",
-  "sourceSHA256": "5e89789bef13ce107cbb6895148d8d1eedcfdf0a78e27593077b9b7e7de5ec0e",
-  "fullSHA256": "2223a6457e2be41a9c74ea1b327455d5e90db07b13cf87f969ede7d8df0cbd0f",
-  "thumbnailSHA256": "4012bf2c96bb12a0a15bcc0eddc62300f65d0507b323db9dcdc9e9eb34bf35a0",
+  "sourceSHA256": "cfdad11c2b67c2cb60288a54bc7f019750aa82fe601e7e52cfa8c9013b243721",
+  "fullSHA256": "5f9e83ebcb04fb58377b16960e3391b4c44a02428010b3ee741341b03ff754a7",
+  "thumbnailSHA256": "ac177ad390bf2dbf60fa4edb178b3ff57429f3427d7b3335bf39945f5971db74",
   "size": [
     512,
-    93
+    153
   ],
   "limit": [
     512,
@@ -13,5 +13,5 @@
   ],
   "format": "WEBP",
   "lossless": true,
-  "background": "edge-connected near-white and selected hollow center; metallic highlights preserved"
+  "background": "transparent source; alpha preserved"
 }

@@ -1,16 +1,21 @@
+import {blockedCarry,restrictedTackle} from './map-entry.js';
 import {PlayerStorage} from './storage-rules.js';
 export const PLAYER_STORAGE_KEY='fisher-realm-inventory-v1';
 
-export function createPlayerStorage({storage=localStorage,onSaveError=()=>{}}={}){
+export function createPlayerStorage({storage=localStorage,getMapId=()=>null,onSaveError=()=>{}}={}){
   let saved;try{saved=JSON.parse(storage.getItem(PLAYER_STORAGE_KEY));}catch{}
   let model=new PlayerStorage(saved),dirty=false;const listeners=new Set();
   function persist(next){try{storage.setItem(PLAYER_STORAGE_KEY,JSON.stringify(next.serialize()));return true;}catch{onSaveError();return false;}}
   function publish(){for(const listener of listeners)listener(model);}
   return {
     get model(){return model;},
+    tackleBlocked:name=>restrictedTackle(getMapId(),name),
     subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener);},
     run(method,args=[],{retainOnFailure=false}={}){
       const next=model.clone(),result=next[method](...args);if(!result.ok)return {...result,saved:!dirty};
+      if((method==='equip'||method==='transfer')&&blockedCarry(getMapId(),next).length){
+        return {ok:false,saved:!dirty,error:'此钓点禁用 Soda Shop 鱼线和渔轮。'};
+      }
       const saved=persist(next);
       // Economic/destructive operations roll back together if saving fails. Catches stay playable and retry later.
       if(saved||retainOnFailure){model=next;dirty=!saved;publish();return {...result,saved};}

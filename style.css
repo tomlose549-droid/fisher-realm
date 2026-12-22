@@ -291,8 +291,8 @@ dialog:has(>.coin-balance){position:fixed;padding-top:53px}
 
 .gift-grid{display:grid;position:relative;gap:2px;min-width:320px;overflow:visible}.gift-boxes{display:flex;gap:6px;flex-wrap:wrap}#gift-picker{max-width:min(95vw,800px);overflow:auto}.social-message button{padding:15px;border:1px solid #9bbd9c;border-radius:12px;background:#dceadf;color:#183d35;cursor:pointer}
 
-/* Fish quality backgrounds: 40% transparent; images and labels keep full opacity. */
-:is(#inventory-grid,#warehouse-bag,#warehouse-grid) .inventory-fish[data-item-kind="fish"]{background:color-mix(in srgb,var(--fish-color) 60%,transparent)}
+/* Fish quality backgrounds are 75% transparent. Images and labels keep full opacity. */
+:is(#inventory-grid,#warehouse-bag,#warehouse-grid) .inventory-fish[data-item-kind="fish"]{background:color-mix(in srgb,var(--fish-color) 25%,transparent)}
 
 /* Map arrival. Use the same scene still as the selected world marker. */
 #render-loading{z-index:1000;place-items:end start;background:#102d28;isolation:isolate;backdrop-filter:none;overflow:hidden}

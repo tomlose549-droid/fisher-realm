@@ -33,7 +33,7 @@ test('all 27 fish match the approved absolute percentages, qualities and quality
       assert.equal(data.quality,quality);assert.equal(table.probabilityFor(data.id),percent);count++;
     }
   }
-  assert.equal(count,27);assert.equal(table.fishPool.length,count);assert.equal(SUMMER_POND_PROBABILITIES.length,FISH_DATA.filter(f=>!f.commandOnly).length);
+  assert.equal(count,27);assert.equal(table.fishPool.length,count);assert.equal(SUMMER_POND_PROBABILITIES.length,FISH_DATA.filter(f=>!f.commandOnly&&(!f.naturalMap||f.naturalMap==='summer-pond')).length);
   assert.equal(Object.values(table.qualityTotals).reduce((n,p)=>n+Math.round(p*100),0),10000);
 });
 

@@ -11,12 +11,12 @@ import {withLure} from '../lure-encounters.js';
 import {buildFishHelp} from '../fish-help.js';
 import {buildFishGuide} from '../fish-guide.js';
 const spec=JSON.parse(readFileSync(new URL('./fixtures/sac-actun-economy.json',import.meta.url))),approved=spec.groups.flatMap(([quality,_,fish])=>fish.map(([name,percent])=>({name,percent,quality}))),wanted=new Map(approved.map(r=>[r.name,r]));
-test('all 59 approved probabilities and 14 quality totals exactly match and reach 100 percent',()=>{
- assert.equal(approved.length,59);assert.equal(table.fishPool.length,59);assert.equal(table.ranges.length,FISH_DATA.filter(f=>!f.commandOnly).length);assert.equal(approved.reduce((n,r)=>n+Math.round(r.percent*1000),0),100000);
+test('all 65 approved probabilities and 14 quality totals exactly match and reach 100 percent',()=>{
+ assert.equal(approved.length,65);assert.equal(table.fishPool.length,65);assert.equal(table.ranges.length,FISH_DATA.filter(f=>!f.commandOnly).length);assert.equal(approved.reduce((n,r)=>n+Math.round(r.percent*1000),0),100000);
  for(const [q,total,fish]of spec.groups){assert.equal(table.qualityTotals[q],total,q);assert.equal(fish.reduce((n,[,p])=>n+Math.round(p*1000),0),Math.round(total*1000));}
  const counts=new Map();for(let i=0;i<100000;i++){const f=table.pick((i+.5)/100000);counts.set(f.name,(counts.get(f.name)||0)+1);}
  for(const f of FISH_DATA){const row=wanted.get(f.name);assert.equal(table.probabilityFor(f.id),f.commandOnly?null:row?.percent??0,f.name);if(row)assert.equal(f.quality,row.quality);assert.equal(counts.get(f.name)??0,Math.round((row?.percent??0)*1000),f.name);}
- assert.equal(table.probabilityFor('REDTAIL_CATFISH'),.2);assert.equal(table.probabilityFor('ASIAN_AROWANA'),.035);assert.equal(table.probabilityFor('BARCA_SNAKEHEAD'),.035);assert.equal(table.pick(1),table.fishPool.at(-1));
+ assert.equal(table.probabilityFor('REDTAIL_CATFISH'),.1);assert.equal(table.probabilityFor('ASIAN_AROWANA'),.026);assert.equal(table.probabilityFor('BARCA_SNAKEHEAD'),.026);assert.equal(table.probabilityFor('DEVILS_HOLE_PUPFISH'),.021);assert.equal(table.probabilityFor('ARAPAIMA'),.007);assert.equal(table.pick(1),table.fishPool.at(-1));
 });
 test('all five lures preserve the exact zero list, positive rare probabilities and total; 1号 applies expected reductions',()=>{
  for(const lure of ['1号亮片','2号亮片','3号亮片','4号亮片-中体型吸引','5号假饵']){const t=withLure(table,lure);assert.ok(Math.abs(t.ranges.reduce((n,r)=>n+r.percent,0)-100)<1e-8);for(const r of t.ranges)assert.ok(wanted.has(r.profile.name)?r.percent>0:r.percent===0,r.profile.name);}

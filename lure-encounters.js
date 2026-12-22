@@ -33,7 +33,7 @@ export function withLure(base,name){
   });
   if(Math.abs(end-ENCOUNTER_UNITS)>1e-6)throw Error('亮片概率合计异常');
   const weights=new Map(ranges.map(row=>[row.id,row.percent]));
-  return Object.freeze({ranges:Object.freeze(ranges),fishPool:base.fishPool,qualityTotals:Object.freeze(qualityTotals),probabilityFor:id=>weights.get(id)??null,
+  return Object.freeze({ranges:Object.freeze(ranges),fishPool:base.fishPool,qualityTotals:Object.freeze(qualityTotals),probabilityFor:id=>weights.get(id)??base.probabilityFor(id),
     pick(unit){
       if(!Number.isFinite(unit))throw TypeError('Expected a finite random value');
       const sample=Math.max(0,Math.min(1,unit));

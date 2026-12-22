@@ -13,23 +13,34 @@ import {applyGift} from '../gift-rules.js';
 
 const names=["南方洞穴盲螯虾","洞穴天使鱼","梅加拉亚巨型洞穴鱼","犀角金线鲃","洞螈","魔鬼洞鳉鱼"];
 
-test('the six zero-price cave species are excluded from all random and lure draws',()=>{
+test('saved cave catches sell at the current prices and credit coins once',()=>{
+  const prices=[4,23,203,49,224,199];
+  for(const [i,name] of names.entries()){
+    const store=new PlayerStorage({version:1,items:[],storage:{version:1,coins:10,
+      boxes:[{unlocked:true,items:[{id:'1',name,x:0,y:0}]}]}});
+    assert.equal(store.sell('1',0).price,prices[i],name);
+    assert.equal(store.sell('1',0).ok,false);
+    assert.equal(new PlayerStorage(store.serialize()).coins,10+prices[i],name);
+  }
+});
+
+test('the six cave species can be drawn only in Sac Actun with or without lures',()=>{
   const lures=SHOP_ITEMS.filter(item=>item.kind==='lure').map(item=>item.name);
   const fish=names.map(name=>FISH_DATA.find(f=>f.name===name));
   for(const f of fish){
-    assert.equal(f.commandOnly,true);
-    assert.equal(f.sellPrice,0);
+    assert.equal(f.naturalMap,'sac-actun');
     assert.deepEqual(f.specials,[]);
-    assert.throws(()=>createEncounterTable([{id:f.id,percent:100}],{entries:[f]}),/Command-only/);
-    assert.throws(()=>createEqualEncounterTable([f.id],{entries:[f]}),/Command-only/);
+    assert.throws(()=>createEncounterTable([{id:f.id,percent:100}],{entries:[f]}),/outside its natural map/);
+    assert.throws(()=>createEqualEncounterTable([f.id],{entries:[f]}),/outside its natural map/);
   }
   for(const id of [...listMaps().map(m=>m.id),ROOM_ID]){
     const base=getMapEncounterTable(id);
     for(const lure of [null,...lures]){
       const table=withLure(base,lure);
       for(const f of fish){
-        assert.ok(!table.fishPool.some(profile=>profile.name===f.name),id);
-        assert.equal(table.probabilityFor(f.id)??0,0,id);
+        assert.equal(table.fishPool.some(profile=>profile.name===f.name),id==='sac-actun',id);
+        if(id==='sac-actun'&&!lure)assert.ok(table.probabilityFor(f.id)>0,f.name);
+        if(id!=='sac-actun')assert.equal(table.probabilityFor(f.id),0,id);
       }
     }
   }

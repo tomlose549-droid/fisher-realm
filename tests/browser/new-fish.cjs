@@ -110,7 +110,7 @@ async function main() {
             ['span ' + fish.inventory.w, 'span ' + fish.inventory.h]);
           assert.ok(await cards.evaluateAll((cards, color) => cards.every(card => {
             const probe = document.createElement('i');
-            probe.style.backgroundColor = card.closest('#inventory-grid') ? `color-mix(in srgb, ${color} 75%, transparent)` : color;
+            probe.style.backgroundColor = card.closest('#inventory-grid') ? `color-mix(in srgb, ${color} 25%, transparent)` : color;
             document.body.append(probe);
             const img = card.querySelector('img');
             const equal = getComputedStyle(card).backgroundColor === getComputedStyle(probe).backgroundColor

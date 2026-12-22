@@ -13,12 +13,22 @@ import {applyGift} from '../gift-rules.js';
 
 const names=["南方洞穴盲螯虾","洞穴天使鱼","梅加拉亚巨型洞穴鱼","犀角金线鲃","洞螈","魔鬼洞鳉鱼"];
 
-test('the six zero-price cave species can be drawn only in Sac Actun with or without lures',()=>{
+test('saved cave catches sell at the current prices and credit coins once',()=>{
+  const prices=[4,23,203,49,224,199];
+  for(const [i,name] of names.entries()){
+    const store=new PlayerStorage({version:1,items:[],storage:{version:1,coins:10,
+      boxes:[{unlocked:true,items:[{id:'1',name,x:0,y:0}]}]}});
+    assert.equal(store.sell('1',0).price,prices[i],name);
+    assert.equal(store.sell('1',0).ok,false);
+    assert.equal(new PlayerStorage(store.serialize()).coins,10+prices[i],name);
+  }
+});
+
+test('the six cave species can be drawn only in Sac Actun with or without lures',()=>{
   const lures=SHOP_ITEMS.filter(item=>item.kind==='lure').map(item=>item.name);
   const fish=names.map(name=>FISH_DATA.find(f=>f.name===name));
   for(const f of fish){
     assert.equal(f.naturalMap,'sac-actun');
-    assert.equal(f.sellPrice,0);
     assert.deepEqual(f.specials,[]);
     assert.throws(()=>createEncounterTable([{id:f.id,percent:100}],{entries:[f]}),/outside its natural map/);
     assert.throws(()=>createEqualEncounterTable([f.id],{entries:[f]}),/outside its natural map/);

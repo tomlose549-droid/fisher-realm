@@ -17,7 +17,7 @@ function checkCarry(id,model){
  throw Object.assign(denied('此钓点禁带'+names+'，请先存入仓库。'),{blockedTackle:true});
 }
 
-export const MAP_ENTRY_FEES=Object.freeze({'summer-pond':0,'amazon-confluence':28,'amazon-flooded-forest':43,'sac-actun':116,'indian-island':0,'bynoe-harbour':0,'snack-room':0});
+export const MAP_ENTRY_FEES=Object.freeze({'summer-pond':0,'amazon-confluence':28,'amazon-flooded-forest':43,'sac-actun':100,'indian-island':0,'bynoe-harbour':0,'snack-room':0});
 export function mapEntryFee(id){
  if(!Object.hasOwn(MAP_ENTRY_FEES,id))throw new RangeError('Unknown map: '+id);
  return MAP_ENTRY_FEES[id];

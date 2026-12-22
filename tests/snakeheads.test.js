@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import {FISH_DATA,createFishCatalog} from '../fish-data.js';
 import {CombatSession as FishingSession} from './helpers/combat-session.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
+test('BARCA_SNAKEHEAD has the approved eight-leg profile and no special ability',()=>{
+ const fish=FISH_DATA.find(f=>f.id==='BARCA_SNAKEHEAD');
+ assert.equal(fish.quality,'dark red');
+ assert.deepEqual(fish.strength,{amount:6,interval:.19});
+ assert.deepEqual([fish.speed,fish.stamina,fish.restDuration],[9.3,75,4.9]);
+ assert.deepEqual(fish.struggle,{minAngle:62,maxAngle:69,durations:[.2,1.4,.5,.6,.4,.7,1.1,2]});
+ assert.deepEqual([fish.inventory.w,fish.inventory.h],[4,2]);
+ assert.deepEqual(fish.specials,[]);
+});
 for(const id of ['RAINBOW_SNAKEHEAD','GOLDEN_COBRA_SNAKEHEAD','BARCA_SNAKEHEAD'])test(id+' actively fights in every late leg, alternates, rests after the final leg and starts a new round',()=>{
  const original=FISH_DATA.find(f=>f.id===id),fish={...original,speed:.05,stamina:10000},f=new FishingSession(()=>0,{fish});f.cast(0,0);assert.equal(f.hook(6),true);let t=6;
  const names=['first','second','third','fourth','fifth','sixth','seventh','eighth'];

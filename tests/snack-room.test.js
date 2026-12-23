@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FISH_CATALOG} from '../fish-data.js';
 import {ITEMS,isFishName,SHOP_ITEMS} from '../item-data.js';
-import {ROOM_ID} from '../maps/snack-room.js';
+import {ROOM_ID,bagPoint,opening} from '../maps/snack-room.js';
 import {getMapContext,listMaps} from '../map-registry.js';
 import {withLure} from '../lure-encounters.js';
 import {ThreeRodSession} from '../multi-rod-rules.js';
@@ -20,6 +20,40 @@ test('secret room stays off the map and has an exact 50/50 table with every lure
     assert.deepEqual(table.fishPool.map(p=>table.probabilityFor(p.id)),[50,50]);
     assert.deepEqual([0,.499999,.5,1].map(n=>table.pick(n).name),[tube,tube,bag,bag]);
   }
+});
+
+test('the recessed liner ends at the playable boundary of every torn edge',async()=>{
+  const {linerGeometry}=await import('../rendering/snack/bag.js');
+  const g=linerGeometry(),p=g.getAttribute('position');
+  assert.ok(p.getY(0)<-1);
+  const {segments,centerZ}=opening;
+  for(let j=0;j<segments;j++){
+    const i=p.count-segments+j,k=p.count-segments+(j+1)%segments;
+    const x=(p.getX(i)+p.getX(k))*.5,z=(p.getZ(i)+p.getZ(k))*.5-centerZ;
+    assert.equal(p.getY(i),0);
+    assert.ok(room.isWater(x*.99999,centerZ+z*.99999));
+    assert.ok(!room.isWater(x*1.00001,centerZ+z*1.00001));
+    assert.ok(!room.isWater(x*.99,centerZ+z*.99,.98));
+  }
+  g.dispose();
+  assert.equal(room.isWater(0,0),false);
+  for(const yaw of [-.65,0,.65])assert.ok(room.isWater(-23*Math.sin(yaw),-23*Math.cos(yaw),.98));
+  for(const [x,z] of [[-23,0],[23,0],[0,23],[0,-48]])assert.ok(!room.isWater(x,z));
+});
+test('hitting the bag wall uses the normal turn, damage and stamina protection',()=>{
+  const r=new ThreeRodSession({...room,random:()=>0});
+  r.cast(0,0);
+  const t=r.session.biteAt;
+  assert.ok(r.choose(0,t).ok);
+  const s=r.session,[x,z]=bagPoint(opening.segments*3/4,.9999);
+  const side=s.phaseSide,end=s.phaseEndsAt;
+  s.fishX=x;s.fishZ=z;s.struggleYaw=Math.PI/2;
+  s.advance(t+.025);
+  assert.ok(room.isWater(s.fishX,s.fishZ));
+  assert.equal(s.durability,85);
+  assert.equal(s.phaseSide,-side);assert.equal(s.phaseEndsAt,end);
+  assert.ok(s.nextShoreHitAt>=t+.1);
+  assert.ok(Math.abs(s.staminaBlockedUntil-s.nextShoreHitAt-.4)<1e-7);
 });
 
 for(const [name,profile,w,h,u] of [[tube,'AMERICAN_EEL',1,2,.1],[bag,'CHANNEL_CATFISH',2,1,.8]]){

@@ -134,21 +134,21 @@ export async function tackle({assets,scope,camera,quality,water}){
    if(fight&&s.reeling)crank.rotation.x-=dt*6;
    hand.position.copy(knob).sub(crank.position).applyQuaternion(crank.quaternion).add(crank.position).sub(knob);
    bend(load,active?0:.45);
-   const entries=water.uniforms.entry.value;
-   for(const p of entries)p.set(999,0,999);
+   const entries=water?.uniforms.entry.value;
+   if(entries)for(const p of entries)p.set(999,0,999);
    if(!props)return;
    if(mounted!==props){
      mounted?.setWaitingModel();
      mounted=props;
      mounted.setWaitingModel(stand,lastEye);
    }
-   props.ground.forEach((p,i)=>{if(p.marker.visible)entries[i].copy(p.marker.position);});
+   if(entries)props.ground.forEach((p,i)=>{if(p.marker.visible)entries[i].copy(p.marker.position);});
    if(active){
      props.held.visible=false;
      tip.copy(v);rig.localToWorld(tip);
      const end=v.fromArray(props.mainLine.data,72);
      props.drawLine(props.mainLine,tip,end,fight?.055:.3);
-     if(fight)entries[3].copy(end);
+     if(fight&&entries)entries[3].copy(end);
    }
  }
  update.rig=rig;

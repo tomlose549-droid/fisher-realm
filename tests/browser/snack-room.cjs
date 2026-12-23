@@ -16,8 +16,9 @@ async function run(){
     await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('Could not start test server');})]);
     browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--enable-unsafe-swiftshader']});
     page=await browser.newPage({viewport:{width:1280,height:800}});
-    page.setDefaultTimeout(15000);
+    page.setDefaultTimeout(45000);
     const errors=[];
+    page.on('console',m=>{if(m.type()==='error'&&/WebGL|GLSL|shader/i.test(m.text()))errors.push(m.text());});
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
     await page.addInitScript(saved=>{
       localStorage.setItem('fisher-realm-inventory-v1',JSON.stringify(saved));
@@ -44,7 +45,32 @@ async function run(){
     await hold('#warehouse-grid');
     await opened();
     await page.waitForFunction(()=>window.lakeside.getState().screen==='lake');
-    await page.evaluate(()=>window.lakeside.setQuality('high'));
+    const stateOf=()=>page.evaluate(()=>window.lakeside.getState());
+    async function tier(quality){
+      await page.evaluate(q=>window.lakeside.setQuality(q),quality);
+      const state=await stateOf();
+      assert.equal(state.quality,quality,'no silent quality fallback');
+      assert.equal(state.map.backend,quality==='low'?'classic':'realistic');
+      assert.equal(state.map.waterMeshCount,0);
+      assert.equal(state.map.reflectionTargetCount,0);
+      assert.equal(state.map.decorationColliders,0);
+      assert.equal(state.map.ambientFish,0,'only snacks belong in the hidden pool');
+      assert.ok(state.map.pouches>=100&&state.map.tubes>=100);
+      if(quality!=='low')assert.ok(state.map.lakeFilm);
+      if(process.env.SNACK_PREVIEW)await page.screenshot({path:'.qa/snack-'+quality+'.jpg',quality:92});
+    }
+    await tier('low');
+    await page.mouse.move(350,430);
+    await page.mouse.down({button:'right'});
+    await page.mouse.move(940,430,{steps:4});
+    await page.mouse.up({button:'right'});
+    await page.waitForFunction(()=>Math.abs(window.lakeside.getState().yaw)>1.48);
+    await page.keyboard.press('Space');
+    assert.equal((await stateOf()).fishing.rods.length,0,'cannot cast outside the opening');
+    await page.keyboard.press('r');
+    await page.waitForFunction(()=>Math.abs(window.lakeside.getState().yaw)<.01);
+    await tier('medium');
+    await tier('high');
     await page.click('#backpack-toggle');
     await page.waitForFunction(()=>document.querySelectorAll('#inventory-grid [data-item-kind="collectible"][data-image-state="ready"]').length===2);
     assert.ok(await page.locator('#inventory-grid [data-item-kind="collectible"]').evaluateAll(items=>items.every(el=>getComputedStyle(el).backgroundImage.includes('gradient')&&getComputedStyle(el.querySelector('img')).opacity==='1')));
@@ -61,9 +87,12 @@ async function run(){
     if(process.env.SNACK_PREVIEW)await page.screenshot({path:'.qa/room.png'});
     const state=await page.evaluate(()=>window.lakeside.getState());
     assert.equal(state.fishing.rods.length,3);
+    assert.equal(state.fishing.visuals.waves.poolSize,0);
+    assert.equal(state.fishing.visuals.bubblesVisible,false);
     assert.equal(state.mapSession.liveMaps,1);
     assert.equal(state.storage.coins,67);
     await page.evaluate(()=>window.lakeside.setQuality('low'));
+    assert.equal((await stateOf()).fishing.rods.length,3);
     await page.click('#warehouse-toggle');
     await page.waitForSelector('#warehouse-dialog[open]');
     assert.equal(await page.evaluate(()=>window.lakeside.getState().mapSession.liveMaps),0);
@@ -85,8 +114,19 @@ async function run(){
     await page.waitForSelector('#warehouse-bag [data-item-kind="token"]');
     await hold('#warehouse-bag');
     await opened();
+    await page.waitForFunction(()=>window.lakeside.getState().screen==='lake');
+    const baseline=(await stateOf()).gpu;
+    for(const q of ['high','medium','low','high','low']){
+      await page.evaluate(q=>window.lakeside.setQuality(q),q);
+      const current=await stateOf();
+      assert.equal(current.quality,q);
+      if(q==='low')assert.deepEqual(current.gpu,baseline);
+    }
+    await page.click('#warehouse-toggle');
+    await page.waitForSelector('#warehouse-dialog[open]');
+    assert.equal((await stateOf()).mapSession.liveMaps,0);
     assert.deepEqual(errors,[]);
-    console.log('Token entry, collectible thumbnails, 3 rods and free entry passed');
+    console.log('Token entry, collectible thumbnails, 3 rods, outside rejection, all tiers, GPU counts and free entry passed');
   }catch(error){
     if(page)console.log(await page.evaluate(()=>[document.querySelector('#world-status')?.textContent,window.lakeside?.getState().scene,document.querySelector('dialog[open]')?.id,document.activeElement.id,window.lakeside?.getState().fishing?.state,window.lakeside?.getState().fishing?.rods?.length]));
     throw error;

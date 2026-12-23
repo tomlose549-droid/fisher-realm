@@ -26,7 +26,7 @@ export function createWater(scope,profile){
  });
 }
 
-export function classicWater(scope,scene,camera,renderer,details){
+export function classicWater(scope,scene,camera,renderer,details,geometry=grid(scope,true)){
  const mirror=scope.own(new Reflector(scope.own(new T.PlaneGeometry(1,1)),{
    textureWidth:416,textureHeight:234,multisample:0,clipBias:.002
  }));
@@ -59,7 +59,7 @@ export function classicWater(scope,scene,camera,renderer,details){
      #include <colorspace_fragment>
    }`
  }));
- const mesh=new T.Mesh(grid(scope,true),mat);
+ const mesh=new T.Mesh(geometry,mat);
  mesh.name='island-tide';mesh.userData.weatherWater=true;
  const hidden=[mesh,...details],saved=new Array(hidden.length);
  return {mesh,update(t){uniforms.time.value=t;},renderReflection({before,after}={}){

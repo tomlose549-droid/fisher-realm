@@ -6,7 +6,6 @@ import {opticalWater} from './rendering/water.js';
 import {wrapper,surface} from './rendering/snack/bag.js';
 import {packs} from './rendering/snack/packaging.js';
 
-const {sin,cos}=Math;
 const voidColor=0x566780;
 const stats={waterMeshes:1,waterMeshCount:1,reflectionTargetCount:1,decorationColliders:0};
 export function createMap(scene,camera,renderer){
@@ -27,7 +26,7 @@ export function createMap(scene,camera,renderer){
     tide.mesh.name='bag-water';root.add(tide.mesh);scene.add(root);
     return {
       update:tide.update,setQuality(){},renderReflection:tide.renderReflection,
-      getDiagnostics:()=>({...stats,...packets.userData.counts,disposed:scope.closed,chairs:[],treeCount:0,backend:'classic'}),
+      getDiagnostics:()=>({...stats,ambientFish:0,...packets.userData.counts,disposed:scope.closed,chairs:[],treeCount:0,backend:'classic'}),
       dispose
     };
   }catch(e){dispose();throw e;}
@@ -41,9 +40,7 @@ function water(scope,profile){
 }
 
 export async function createRealistic(options){
-  const [{createRealistic:shared},{shoal}]=await Promise.all([
-    import('./rendering/scene.js'),import('./rendering/lake-habitat.js')
-  ]);
+  const {createRealistic:shared}=await import('./rendering/scene.js');
   options.signal?.throwIfAborted();
   const tier=options.quality;
   const view=await shared({...options,visual:{
@@ -56,19 +53,9 @@ export async function createRealistic(options){
       const root=ownTree(scope,packs(tier));
       return {root,diagnostics:{...root.userData.counts,...stats,treeCount:0,batches:root.children.length}};
     },
-    habitat(root,scope,high,time){
-      const school=ownTree(scope,shoal(high,time)),pose=new T.Object3D();
-      root.add(school);
-      return t=>{
-        for(let i=0;i<school.count;i++){
-          const a=i*2.4+t*(.16+.004*i);
-          pose.position.set(3.2*sin(a),-.54+.14*sin(2*a),-6.9+1.65*cos(a)+i*.22);
-          pose.rotation.y=Math.atan2(-1.65*sin(a),-3.2*cos(a));
-          pose.scale.setScalar(.17+.038*(i%3));pose.updateMatrix();school.setMatrixAt(i,pose.matrix);
-        }
-        school.instanceMatrix.needsUpdate=true;
-      };
-    }
+    // Keep the shared film and tackle without adding the lake's animal life.
+    habitat:()=>()=>{},
+    diagnostics:(_,root)=>({ambientFish:root.getObjectByName('ambient-shoal')?.count??0})
   }});
   // Use HDR lighting on the foil without drawing the outdoor sky or weather.
   view.scene.background=new T.Color(voidColor);

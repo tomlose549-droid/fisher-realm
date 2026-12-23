@@ -54,6 +54,7 @@ async function run(){
       assert.equal(state.map.waterMeshCount,1);
       assert.equal(state.map.reflectionTargetCount,1);
       assert.equal(state.map.decorationColliders,0);
+      assert.equal(state.map.ambientFish,0,'only snacks belong in the hidden pool');
       assert.ok(state.map.pouches>=10&&state.map.tubes>=10);
       if(quality!=='low')assert.ok(state.map.lakeFilm);
       if(process.env.SNACK_PREVIEW)await page.screenshot({path:'.qa/snack-'+quality+'.jpg',quality:92});

@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.js';
 import {rng} from '../config.js';
-import {bagPoint,opening} from '../../maps/snack-room.js';
+import {bagPoint,opening,inBag} from '../../maps/snack-room.js';
 
 const {sin,cos,PI}=Math;
 const palette=[
@@ -83,7 +83,7 @@ export function wrapperPrint(tier){
 // short diagonal tension folds. Local Y is the length of each package.
 function pouch(n){
   const positions=[],uv=[],color=[],index=[];
-  const rows=[0,.012,.025,.04,.053,...Array.from({length:n+1},(_,i)=>.065+.87*i/n),.947,.96,.975,.988,1];
+  const rows=n<=8?[0,.055,.21,.5,.79,.945,1]:[0,.012,.025,.04,.053,...Array.from({length:n+1},(_,i)=>.065+.87*i/n),.947,.96,.975,.988,1];
   for(const side of [1,-1]){
     for(const [j,v] of rows.entries()){
       for(let i=0;i<=n;i++){
@@ -97,7 +97,7 @@ function pouch(n){
         positions.push(x*(.98-.14*sin(v*PI)),y,
           .046*wrinkle*(1-f)+side*(crimp?(.009+(j%2)*.009)*(1-x**12):Math.max(0,z)));
         uv.push(u,v);
-        const b=(crimp?.62+(j%2)*.31:.89+.08*swell+.037*wrinkle);
+        const b=(crimp?.42+(j%2)*.26:.54+.45*swell+.037*wrinkle);
         color.push(b,b,b);
         const k=positions.length/3-1,l=k-n-1;
         if(i&&j)index.push(...(side===1?[l-1,l,k,l-1,k,k-1]:[l-1,k,l,l-1,k-1,k]));
@@ -123,22 +123,35 @@ function tube(n){
   return g;
 }
 function rim(n){
-  const points=[[0,-1.25],[.49,-1.25],[.5,-1.28],[.55,-1.28],[.562,-1.26],[.562,-1.21],[.544,-1.2],
+  const points=n<=16?[[0,-1.25],[.563,-1.25],[.54,-1.19],[.54,1.17],[.58,1.2],[.58,1.3],[.49,1.28],[0,1.28]]:
+    [[0,-1.25],[.49,-1.25],[.5,-1.28],[.55,-1.28],[.562,-1.26],[.562,-1.21],[.544,-1.2],
     [.54,1.16],[.574,1.17],[.578,1.195],[.566,1.21],[.58,1.23],[.58,1.29],[.566,1.315],
     [.525,1.32],[.5,1.283],[.46,1.28],[.447,1.29],[.42,1.28],[0,1.28]];
   return new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),n);
 }
 
+// Test both packages' local axes so cans don't slice through their
+// neighbours. Only the thin crimped ends of a pouch may overlap slightly.
+function overlaps(a,b){
+  const x=b.x-a.x,z=b.z-a.z;
+  if(x*x+z*z>16)return false;
+  const c=Math.abs(a.u*b.u+a.v*b.v),s=Math.abs(a.u*b.v-a.v*b.u);
+  return Math.abs(x*a.u-z*a.v)<a.w+b.w*c+b.h*s &&
+    Math.abs(z*a.u+x*a.v)<a.h+b.h*c+b.w*s &&
+    Math.abs(x*b.u-z*b.v)<b.w+a.w*c+a.h*s &&
+    Math.abs(z*b.u+x*b.v)<b.h+a.h*c+a.w*s;
+}
+
 export function packs(tier){
   const group=new T.Group(),low=tier==='low',high=tier==='high',rand=rng(673);
   const n=low?12:high?32:20;
-  const models=[pouch(n),tube(n),rim(n)],rows=[];
-  const immersed=low?null:[pouch(12),tube(14),rim(14)];
+  const coarse=low?4:high?8:6;
+  const models=[[pouch(n),tube(n),rim(n)],[pouch(coarse),tube(coarse*2),rim(coarse*2)]],rows=[];
   const totals=[0,0];
-  const add=(type,tint,x,y,z,s,yaw,lean,roll,submerged=false)=>{
+  const add=(type,tint,x,y,z,s,yaw,lean,roll,shade=1,detail=0)=>{
     const m=new T.Object3D();
     m.position.set(x,y,z);m.rotation.set(lean,yaw,roll,'YXZ');m.scale.setScalar(s);
-    m.updateMatrix();rows.push({type,tint,matrix:m.matrix,submerged});totals[type]++;
+    m.updateMatrix();rows.push({type,tint,matrix:m.matrix,shade,detail});totals[type]++;
   };
   // A loose bank of packs rests against the liner. The centre remains clear
   // of tall objects, even looking across the opening at an oblique angle.
@@ -150,19 +163,35 @@ export function packs(tier){
     add(type,[0,1,2,0,3,4,1,5,0,2,3][i%11],x,s*(.03+rand()*.5),z,s,
       Math.atan2(-x,-z)+rand()*.65-.325,-.27+rand()*.82,(rand()-.5)*(i%4===3?3.1:1.5));
   }
-  // Foreground accents, partly immersed. Positions and colours are fixed
+  // Foreground accents. Positions and colours are fixed
   // across quality switches, independent of game or encounter randomness.
   add(0,0,-7.1,.38,-10.8,1.49,.35,-.18,.26);
   add(1,1,-6.1,.24,-8.5,1.09,2.43,1.34,.24);
   add(1,2,7.5,.63,-11.8,1.68,-.35,-.16,-.37);
   add(0,3,6.7,.17,-9.1,1.22,-.9,.74,.58);
-  // More sealed packets lie beneath the surface. Keep their entire bounds
-  // below the mirror plane and deliver them only to the refraction pass.
-  if(!low)for(let i=0;i<(high?48:26);i++){
-    const angle=i*2.4+.85,rad=.82*Math.sqrt((i%25+1)/26);
-    const x=rad*17*sin(angle),z=opening.centerZ+rad*21*cos(angle);
-    const s=.35+rand()*.42;
-    add(i%2,i%6,x,-1.69-rand()*.75,z,s,rand()*6,1.36+rand()*.43,rand()*3,true);
+  // A loose top layer over staggered rows of darker packets seen
+  // through the gaps. All placements are visual, independent of the cast.
+  const placed=[];
+  for(let i=0;i<6200;i++){
+    const x=36*rand()-18,z=-2-42*rand();
+    if(!inBag(x,z,.97))continue;
+    const type=rand()<.44?1:0,yaw=rand()*PI*2;
+    const size=(.69+.43*Math.min(1,-z/22))*(1.09+rand()*.22-.41*i/6200);
+    const box={x,z,u:cos(yaw),v:sin(yaw),w:size*(type?.566:.84),h:size*(type?1.28:1.12)};
+    if(placed.some(p=>overlaps(box,p)))continue;
+    placed.push(box);
+    const lean=(rand()-.46)*.52;
+    const tint=rand()<.25?0:Math.floor(rand()*palette.length);
+    const y=-size*((type?.55:.43)+.45*Math.abs(lean))+.24*(rand()-.5);
+    add(type,tint,x,y,z,size,yaw,lean-PI/2,0,.65+rand()*.31,z<-12?1:0);
+  }
+  for(let z=-2.55;z>-45;z-=1.85){
+    for(let x=-18+rand();x<18;x+=1.28){
+      if(!inBag(x,z,.99))continue;
+      const type=rand()<.34?1:0;
+      add(type,Math.floor(rand()*palette.length),x,-1.53+rand()*.13,z,.82+rand()*.17,
+        rand()*PI*2,rand()*.23-1.65,0,.22+rand()*.16,1);
+    }
   }
   const metal=low?new T.MeshPhongMaterial({color:0xe5e7e0,shininess:55}):
     new T.MeshStandardMaterial({color:0xe2e1dc,metalness:.62,roughness:.27});
@@ -173,15 +202,17 @@ export function packs(tier){
     const params={map:prints[i],vertexColors:kind===0,side:T.DoubleSide};
     const mat=kind===2?metal:low?new T.MeshPhongMaterial({...params,shininess:38,specular:0x443628}):
       new T.MeshStandardMaterial({...params,roughness:kind===0?.31:.39,metalness:kind===0?.18:.11});
-    for(const below of [false,true]){
-      const batch=items.filter(r=>r.submerged===below);
+    for(const [detail,geometry] of models.entries()){
+      const batch=items.filter(r=>r.detail===detail);
       if(!batch.length)continue;
-      const mesh=new T.InstancedMesh((below?immersed:models)[kind],mat,batch.length);
+      const mesh=new T.InstancedMesh(geometry[kind],mat,batch.length);
       mesh.name=['sachet','potato-tube','rolled-rims'][kind];
-      batch.forEach((item,k)=>mesh.setMatrixAt(k,item.matrix));
-      if(!low)mesh.layers.enable(1);
-      if(below)mesh.layers.set(1);
-      mesh.receiveShadow=true;mesh.castShadow=!below;mesh.userData.wet=true;
+      const color=new T.Color();
+      batch.forEach((item,k)=>{
+        mesh.setMatrixAt(k,item.matrix);
+        mesh.setColorAt(k,color.setScalar(item.shade));
+      });
+      mesh.receiveShadow=true;mesh.castShadow=!low;
       group.add(mesh);
     }
   }

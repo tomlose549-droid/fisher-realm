@@ -51,11 +51,11 @@ async function run(){
       const state=await stateOf();
       assert.equal(state.quality,quality,'no silent quality fallback');
       assert.equal(state.map.backend,quality==='low'?'classic':'realistic');
-      assert.equal(state.map.waterMeshCount,1);
-      assert.equal(state.map.reflectionTargetCount,1);
+      assert.equal(state.map.waterMeshCount,0);
+      assert.equal(state.map.reflectionTargetCount,0);
       assert.equal(state.map.decorationColliders,0);
       assert.equal(state.map.ambientFish,0,'only snacks belong in the hidden pool');
-      assert.ok(state.map.pouches>=10&&state.map.tubes>=10);
+      assert.ok(state.map.pouches>=100&&state.map.tubes>=100);
       if(quality!=='low')assert.ok(state.map.lakeFilm);
       if(process.env.SNACK_PREVIEW)await page.screenshot({path:'.qa/snack-'+quality+'.jpg',quality:92});
     }
@@ -87,6 +87,8 @@ async function run(){
     if(process.env.SNACK_PREVIEW)await page.screenshot({path:'.qa/room.png'});
     const state=await page.evaluate(()=>window.lakeside.getState());
     assert.equal(state.fishing.rods.length,3);
+    assert.equal(state.fishing.visuals.waves.poolSize,0);
+    assert.equal(state.fishing.visuals.bubblesVisible,false);
     assert.equal(state.mapSession.liveMaps,1);
     assert.equal(state.storage.coins,67);
     await page.evaluate(()=>window.lakeside.setQuality('low'));

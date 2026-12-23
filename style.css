@@ -438,3 +438,6 @@ body:has(#waiting-pond:is([data-state="book"],[data-state="catch"])) .pond-activ
 .shop-rod .shop-total{margin-top:auto;font-size:12px;color:#dae6eb}
 .shop-rod .shop-buy{background:linear-gradient(#f8dda6,#d4ad63);color:#33210f;font-weight:bold}
 .shop-rod .shop-buy:hover{filter:brightness(1.1)}
+.fish-distance.snack-target,.net-spot.snack-target{background:#18302eed;color:#fff9de;border:1px solid #ffe490;border-radius:999px;font-weight:600}
+.fish-distance.snack-target::after{content:"";position:absolute;left:50%;top:calc(100% + 12px);transform:translate(-50%,-50%);width:7px;height:7px;background:#fff4a9;border:2px solid #18302e;border-radius:50%;box-shadow:0 0 0 2px #fff9de}
+.net-spot.snack-target{border-width:3px;box-shadow:0 0 0 4px #18302e80,0 3px 15px #0006}

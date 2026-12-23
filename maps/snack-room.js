@@ -36,11 +36,12 @@ export function inBag(x,z,margin=1){
   return Math.hypot(u,v)*inv<margin;
 }
 export const SNACK_ROOM=Object.freeze({
+  // The level is a reference for the hook and net only. No water is rendered.
   hidden:true,empty:true,encounters,isWater:inBag,
   config:Object.freeze({
     id:ROOM_ID,name:'空白空间',
     spawn:{position:[0,1.78,0],yaw:0,pitch:-.285},water:{level:0},
-    labels:{spot:'67',castHint:'请朝薯片袋开口内的水面抛竿',reset:'已回正视角'},quality:{fine:{}}
+    labels:{spot:'67',castHint:'请朝袋口里的薯片堆抛竿',reset:'已回正视角'},quality:{fine:{}}
   }),
   load:()=>import('../snack-scene.js'),loadRealistic:()=>import('../snack-scene.js'),
   renderDpr:{low:1.4,medium:1,high:1.35}

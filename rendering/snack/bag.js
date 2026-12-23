@@ -10,15 +10,14 @@ const clamp=x=>Math.max(0,Math.min(1,x));
 // Consecutive loops meet on identical vertices. Rings wind from the centre
 // towards the torn edge, then fold around the inflated outer shell.
 function loops(rows,sample,n=N){
-  const points=[],uv=[],colors=[],bed=[],indices=[];
+  const points=[],uv=[],colors=[],indices=[];
   for(let j=0;j<=rows;j++){
     for(let i=0;i<n;i++){
       const a=2*PI*i/n;
-      const [x,y,z,shade=1,depth=0]=sample(i,j,a);
+      const [x,y,z,shade=1]=sample(i,j,a);
       points.push(x,y,z);
       uv.push(.5+x/55,.5-(z-centerZ)/69);
       colors.push(shade,shade,shade);
-      bed.push(depth);
       if(j){
         const k=j*n+i,l=j*n+(i+1)%n;
         indices.push(k-n,k,l,l,l-n,k-n);
@@ -29,20 +28,15 @@ function loops(rows,sample,n=N){
   g.setAttribute('position',new T.Float32BufferAttribute(points,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  g.setAttribute('bed',new T.Float32BufferAttribute(bed,1));
   g.setIndex(indices);g.computeVertexNormals();
   return g;
 }
-function depth(r,a){
-  const d=1-r;
-  return (1-Math.exp(-6*d))*(3.85+.23*r*sin(13*a+8*r)+.09*r*cos(47*a));
-}
-const basin=[0,.24,.5,.66,.77,.84,.9,.935,.966,.984,.995,1];
-export function surface(scope){
-  return scope.own(loops(basin.length-1,(i,j,a)=>{
-    const r=basin[j],[x,z]=bagPoint(i,r);
-    return [x,0,z,1,depth(r,a)];
-  }));
+// A recessed liner closes the bag behind gaps in the pile.
+export function linerGeometry(){
+  return loops(2,(i,j,a)=>{
+    const [x,z]=bagPoint(i,[0,.95,1][j]);
+    return [x,j===2?0:-2.1,z,.55+.12*sin(39*a)];
+  });
 }
 
 function shellPoint(i,a,u,t){
@@ -100,17 +94,13 @@ export function wrapper(tier){
     gold.normalMap=foil.normalMap=folds();
     gold.normalScale.setScalar(.48);foil.normalScale.setScalar(1.35);
   }
-  const liner=!low&&material(0x76abb0,.4,.42),light=material(0xffda35,.27,.32);
-  function add(name,g,m,wet=false){
+  const light=material(0xffda35,.27,.32);
+  function add(name,g,m,cast=true){
     const o=new T.Mesh(g,m);
-    o.name=name;o.receiveShadow=true;o.castShadow=!wet;
-    if(wet){o.layers.enable(1);o.userData.wet=true;}
+    o.name=name;o.receiveShadow=true;o.castShadow=cast;
     group.add(o);return o;
   }
-  if(!low)add('foil-basin',loops(basin.length-1,(i,j,a)=>{
-    const r=basin[j],[x,z]=bagPoint(i,r);
-    return [x,-depth(r,a),z,.67+.14*r*sin(23*a+6*r)+.09*r*cos(53*a-17*r)];
-  }),liner,true);
+  add('inner-foil',linerGeometry(),material(0x693412,.3,.54),false);
   // The inside is silver laminate, with a fine, ragged exposed edge.
   const facets=low?1:fine?6:3;
   add('torn-silver-lining',loops(6,(k,j,a)=>{
@@ -122,7 +112,7 @@ export function wrapper(tier){
     const y=[-.04,0,h*.36,h*.84,h+.052+.028*kink,h+.034+.017*kink,h][j];
     const lip=[0,0,.018,.076,.163+.057*sin(83*a)+.032*kink,.066,0][j];
     return [x-lip*sin(a),y,z-lip*cos(a),.55+.07*j+.11*sin(a*81)];
-  },facets*N),foil,true);
+  },facets*N),foil,false);
   const sections=low?8:fine?42:22;
   // The ink is part of the same surface. Use the distance from the tear
   // rather than a second overlapping mesh, including on the coarse tier.

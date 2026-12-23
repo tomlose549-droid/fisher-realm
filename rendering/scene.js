@@ -21,24 +21,28 @@ export async function createRealistic({renderer,camera,quality,progress,signal,p
  root.add(new THREE.HemisphereLight(...(visual?.lighting?.hemisphere??['#d7e7f3','#5b6342',.35])));root.add((visual?.terrain??terrain)(scope,ground));if(visual?.props)root.add(await visual.props({scope,assets,manifest,profile,time,ground}));else root.add(chairs(scope));
  const plant=await (visual?.vegetation??vegetation)({assets,manifest,scope,profile,time});root.add(plant.root);if(signal?.aborted)throw new DOMException('Aborted','AbortError');
  root.traverse(o=>{if(o.isLight||o.name==='shore-and-lakebed'||o.name==='batched-rock_moss_set_01'||o.name.startsWith('tree_stump_01-'))o.layers.enable(1);});
- const water=(visual?.water??createWater)(scope,profile);root.add(water.mesh);scope.own(water);let lake=null;
- if(!visual||visual.habitat){
+ // Dry scenes share the camera rig and film without allocating water passes.
+ const water=visual?.water===false?null:(visual?.water??createWater)(scope,profile);
+ if(water){root.add(water.mesh);scope.own(water);}
+ let lake=null;
+ if(!visual||visual.habitat||!water){
    const [{lakeFilm},{habitat,lakeLight},{tackle}]=await Promise.all([
      import('./lake-film.js'),import('./lake-habitat.js'),import('./lake-tackle.js')]);
    if(!visual)await meadowSurface(root.getObjectByName('shore-and-lakebed').material,assets,scope,plant.meadow);
    const high=quality==='high',film=lakeFilm(scope,renderer,scene,camera,high);
-   const swim=(visual?.habitat??habitat)(root,scope,high,time,water),setLight=lakeLight(root,water,film,time,scope,visual?.lighting?.sun,visual?.cavern);
+   const swim=water&&(visual?.habitat??habitat)(root,scope,high,time,water);
+   const setLight=water&&lakeLight(root,water,film,time,scope,visual?.lighting?.sun,visual?.cavern);
    const pose=await tackle({assets,scope,camera,quality,water});
    // The mirror disables automatic shadow updates. Allocate both depth maps
    // before its first draw, including day entries without a weather layer.
    lake={film,swim,pose,setLight(id){
-     setLight(id);
+     setLight?.(id);
      sun.shadow.needsUpdate=near.shadow.needsUpdate=true;
      renderer.shadowMap.needsUpdate=true;
    }};
  }
  let lastShadow=-Infinity;scene.updateMatrixWorld(true);
- let adaptive=1;const result={renderMain:lake?.film.render,setLight:lake?.setLight,scene,root,quality,water,setAdaptive(value){adaptive=value;water.setAdaptive(value);},resize(w,h){lake?.film.resize(w,h);water.resize(lake?.film.size.x??w,lake?.film.size.y??h);},update(t,gear){time.value=t;lake?.swim(t);lake?.pose(t,gear?.presentation());water.update(t);if(t-lastShadow>(visual?.shadowInterval??.12)/Math.max(.5,adaptive*adaptive)||t<lastShadow){near.shadow.needsUpdate=true;lastShadow=t;}},renderPrepasses(t,metrics,hidden){water.render(renderer,scene,camera,t,(n,fn)=>metrics.measure(n,fn),lake?[lake.pose.rig]:hidden);},getDiagnostics(){return {backend:'realistic',presentation:{quality,backend:'realistic',lodLevels:3,chunkCount:plant.diagnostics.batches},quality,chairs:CHAIRS.map(c=>({...c,position:[c.x,.5,c.z],horizontalDistance:Math.hypot(c.x,c.z-32)})),treeCount:plant.diagnostics.treeCount,waterLevel:MAP.water.level,waterMeshes:1,...(lake?{lakeFilm:true,ambientFish:quality==='high'?12:6}:{}),...visual?.diagnostics?.(profile,root),...plant.diagnostics,assetsLoaded:assets.done,disposed:closed};},dispose};
+ let adaptive=1;const result={renderMain:lake?.film.render,setLight:lake?.setLight,scene,root,quality,water,setAdaptive(value){adaptive=value;water?.setAdaptive(value);},resize(w,h){lake?.film.resize(w,h);water?.resize(lake?.film.size.x??w,lake?.film.size.y??h);},update(t,gear){time.value=t;lake?.swim?.(t);lake?.pose(t,gear?.presentation());water?.update(t);if(t-lastShadow>(visual?.shadowInterval??.12)/Math.max(.5,adaptive*adaptive)||t<lastShadow){near.shadow.needsUpdate=true;lastShadow=t;}},renderPrepasses(t,metrics,hidden){water?.render(renderer,scene,camera,t,(n,fn)=>metrics.measure(n,fn),lake?[lake.pose.rig]:hidden);},getDiagnostics(){return {backend:'realistic',presentation:{quality,backend:'realistic',lodLevels:3,chunkCount:plant.diagnostics.batches},quality,chairs:CHAIRS.map(c=>({...c,position:[c.x,.5,c.z],horizontalDistance:Math.hypot(c.x,c.z-32)})),treeCount:plant.diagnostics.treeCount,waterLevel:MAP.water.level,waterMeshes:water?1:0,...(lake?{lakeFilm:true,ambientFish:(lake.swim?(quality==='high'?12:6):0)}:{}),...visual?.diagnostics?.(profile,root),...plant.diagnostics,assetsLoaded:assets.done,disposed:closed};},dispose};
  return result;
  }catch(e){dispose();throw e;}
 }

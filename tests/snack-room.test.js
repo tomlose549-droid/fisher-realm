@@ -22,14 +22,15 @@ test('secret room stays off the map and has an exact 50/50 table with every lure
   }
 });
 
-test('the water mesh and the wet side of every torn edge coincide',async()=>{
-  const {surface}=await import('../rendering/snack/bag.js');
-  const g=surface({own:v=>v}),p=g.getAttribute('position'),bed=g.getAttribute('bed');
+test('the recessed liner ends at the playable boundary of every torn edge',async()=>{
+  const {linerGeometry}=await import('../rendering/snack/bag.js');
+  const g=linerGeometry(),p=g.getAttribute('position');
+  assert.ok(p.getY(0)<-1);
   const {segments,centerZ}=opening;
   for(let j=0;j<segments;j++){
     const i=p.count-segments+j,k=p.count-segments+(j+1)%segments;
     const x=(p.getX(i)+p.getX(k))*.5,z=(p.getZ(i)+p.getZ(k))*.5-centerZ;
-    assert.equal(bed.getX(i),0);
+    assert.equal(p.getY(i),0);
     assert.ok(room.isWater(x*.99999,centerZ+z*.99999));
     assert.ok(!room.isWater(x*1.00001,centerZ+z*1.00001));
     assert.ok(!room.isWater(x*.99,centerZ+z*.99,.98));

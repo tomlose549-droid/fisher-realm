@@ -9,7 +9,7 @@ import {assetPlan} from '../rendering/map-loading.js';
 import {FILES} from '../rendering/asset-catalog.js';
 import {stands,specimen} from '../rendering/bynoe/mangroves.js';
 import {createWater,habitat} from '../rendering/bynoe/water.js';
-import {elevation,PROFILES} from '../rendering/bynoe/config.js';
+import {classicElevation,elevation,PROFILES} from '../rendering/bynoe/config.js';
 import {readFile} from 'node:fs/promises';
 import {Scene,Color,Fog,Matrix4,Vector3} from '../vendor/three.module.js';
 
@@ -42,6 +42,26 @@ test('Bynoe banks meet water level, remain navigable and allow the initial 23 m 
  assert.equal(context.isWater(x,z),false);
  for(let d=4;d<=23;d+=.125)assert.ok(context.isWater(x-Math.sin(yaw)*d,z-Math.cos(yaw)*d,.98),String(d));
 });
+test('Bynoe widens by 25% only on medium and high, keeping the station bank fixed',()=>{
+ let quality='low';
+ const map=getMapContext(id,()=>quality),{isWater,spawn:{position:[px,,pz],yaw}}=map;
+ const {classicWater:low}=BYNOE_HARBOUR;
+ for(let z=low.minZ+.125;z<low.maxZ;z+=.125){
+  const left=low.riverBank(z,-1),right=low.riverBank(z,1),extra=(left+riverBank(z,-1))/2;
+  assert.equal(riverBank(z,1),right);
+  assert.ok(Math.abs(right-riverBank(z,-1)-(right-left)*1.25)<1e-9);
+  assert.equal(classicElevation(left,z),0);
+  assert.equal(classicElevation(right,z),0);
+  for(quality of ['medium','high','low']){
+   assert.equal(isWater(extra,z,.98),quality!=='low');
+   assert.equal(isWater(right,z),false);
+   assert.ok(isWater(right-.1,z));
+  }
+  assert.ok(isWater(left+.1,z));
+ }
+ assert.equal(isWater(px,pz),false);
+ assert.ok(isWater(px-Math.sin(yaw)*23,pz-Math.cos(yaw)*23,.98));
+});
 test('Bynoe classic scene restores its parent without releasing unrelated objects',async()=>{
  const parent=new Scene(),sibling=new Scene();parent.add(sibling);
  const sky=parent.background=new Color('blue'),fog=parent.fog=new Fog('white',1,20);
@@ -66,6 +86,11 @@ test('Bynoe classic scene restores its parent without releasing unrelated object
  assert.ok(batches>0&&batches<=12);
  assert.ok(triangles<140000,`classic geometry budget exceeded: ${triangles}`);
  const water=root.getObjectByName('bynoe-tide');
+ const p=water.geometry.attributes.position;
+ for(let i=0;i<p.count;i++){
+  const side=i%2?1:-1;
+  assert.ok(Math.abs(p.getX(i)-BYNOE_HARBOUR.classicWater.riverBank(p.getZ(i),side)-side*.12)<1e-4);
+ }
  scene.update(3.5);
  assert.equal(water.material.uniforms.time.value,3.5);
  assert.ok(water.material.uniforms.reflection.value.image.width<=512);

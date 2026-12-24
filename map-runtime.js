@@ -8,12 +8,15 @@ import {createRainAudio} from './weather-audio.js';
 
 // One map instance at a time. This factory does not create UI, saves or a render loop.
 export async function createMapRuntime({scene,camera,renderer,id=DEFAULT_MAP_ID,sharedResources=new Set(),quality='high',onProgress=()=>{},signal,hooks={},weatherRandom=weatherUnit}){
- const definition=getMapDefinition(id),context=getMapContext(id),hasRealistic=typeof definition.loadRealistic==='function',reflections=createReflectionSchedule((definition.config.quality.fine.reflectionEvery??3)/25);
+ const definition=getMapDefinition(id),hasRealistic=typeof definition.loadRealistic==='function',reflections=createReflectionSchedule((definition.config.quality.fine.reflectionEvery??3)/25);
  let view=null,tier=null,controller=null,generation=0,disposed=false,busy=false;
+ const context=getMapContext(id,()=>tier??normalize(quality));
  let weather=definition.empty?null:chooseWeather(weatherRandom),weatherSeed=Math.floor(weatherUnit()*4294967296),audio=weather?.id==='rain'?createRainAudio({cave:id==='sac-actun'}):null,paused=true,elapsed=0,weatherJob=null;
  async function decorate(candidate,next,previousChildren,signal){
   const roots=scene.children.filter(o=>!previousChildren.has(o));let layer=null,skyImage=null,style=weather,seed=weatherSeed,activeTier=next,closed=false;
-  const apply=value=>{candidate.setLight?.(style.id);layer=createMapWeather({scene,renderer,context,roots,weather:style,seed,quality:value,skyImage});};
+  // Rain hits are placed during preparation, before the new tier becomes active.
+  const weatherContext=definition.config.classicWater?getMapContext(id,()=>activeTier):context;
+  const apply=value=>{candidate.setLight?.(style.id);layer=createMapWeather({scene,renderer,context:weatherContext,roots,weather:style,seed,quality:value,skyImage});};
   try{skyImage=await loadWeatherSky(weather,signal);if(signal.aborted)throw signal.reason;apply(next);}catch(error){skyImage?.close();candidate.dispose();throw error;}
   const update=candidate.update.bind(candidate),dispose=candidate.dispose.bind(candidate),diagnostics=candidate.getDiagnostics.bind(candidate),set=candidate.setQuality?.bind(candidate);
   const pass=fn=>(...args)=>{layer.hideReflection?.();try{return fn.apply(candidate,args);}finally{layer.restoreReflection?.();}};

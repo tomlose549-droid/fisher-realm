@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.js';
-import {elevation,rng,MAP} from './config.js';
+import {classicElevation as elevation,rng,MAP} from './config.js';
 
 const V=T.Vector3,up=new V(0,1,0);
 const yaw=MAP.spawn.yaw,origin=new V(...MAP.spawn.position);

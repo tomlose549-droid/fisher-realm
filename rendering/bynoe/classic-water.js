@@ -1,6 +1,7 @@
 import * as T from '../../vendor/three.module.js';
 import {Reflector} from '../../vendor/addons/objects/Reflector.js';
-import {riverBank,MAP} from './config.js';
+import {classic,MAP} from './config.js';
+const {riverBank}=classic;
 
 // One small planar capture, refreshed by the classic reflection scheduler.
 // Bank distance drives the silt tint. No framebuffer copy or depth prepass.

@@ -29,6 +29,17 @@ test('updated colors reach catches, inventory, help and guide without changing f
   }
 });
 
+test('all pink catches use the vivid pink swatch in the inventory, help and guide',()=>{
+  const pink=FISH_DATA.filter(f=>f.quality==='pink');
+  assert.ok(pink.length>0);
+  for(const f of pink){
+    assert.equal(FISH_CATALOG.byId[f.id].catchColor,'#ff3898');
+    assert.equal(FISH_ITEMS[f.name].color,'#ff3898');
+    assert.equal(buildFishGuide([f]).fish[0].inventoryColor,'#ff3898');
+    assert.ok(buildFishHelp([f]).profiles[0].lines.at(-1).includes('背包底色：粉色'));
+  }
+});
+
 test('existing saved fish retain their names, positions and dimensions while using the new colors',()=>{
   const saved={version:1,items:[{id:'1',name:'红鳍狗鱼',x:0,y:0},{id:'2',name:'长吻雀鳝',x:0,y:1},{id:'3',name:'长吻雀鳝',x:null,y:null}]};
   const bag=new FishInventory(saved);assert.deepEqual(bag.serialize(),saved);
@@ -36,8 +47,8 @@ test('existing saved fish retain their names, positions and dimensions while usi
   assert.deepEqual([FISH_ITEMS['长吻雀鳝'].h,FISH_ITEMS['长吻雀鳝'].w],[1,4]);
 });
 
-test('future indigo and violet inputs use the new colors while blue keeps its existing color',async()=>{
-  for(const [color,expected] of [['indigo','#00008b'],['violet','#4b0082'],['blue','#0000ff']]){
+test('future indigo, violet and pink inputs use the new colors while blue keeps its existing color',async()=>{
+  for(const [color,expected] of [['indigo','#00008b'],['violet','#4b0082'],['pink','#ff3898'],['blue','#0000ff']]){
     const input={'标识':'PALETTE_TEST','名称':'配色测试鱼','品质':color,'售价金币':7,'颜色':color,
       '力量':{'间隔秒':0.2,'降低韧性':2},'速度米每秒':4,'耐力':40,'休息秒':3,
       '挣扎':{'最小角度':30,'最大角度':40,'每段秒':[4],'换边停顿秒':0},

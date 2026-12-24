@@ -1,12 +1,13 @@
 import * as T from '../../vendor/three.module.js';
 import {ResourceScope} from '../resources.js';
 import {grove,terrain} from './terrain.js';
-import {rng,riverBank,elevation,MAP} from './config.js';
+import {rng,classic,classicElevation as elevation,MAP} from './config.js';
 import {models,local,station} from './classic-models.js';
 import {makeTide} from './classic-water.js';
 
 const V=T.Vector3,TAU=2*Math.PI;
 const offset=(p,a,d,h)=>new V(p.x+Math.sin(a)*d,p.y+h,p.z+Math.cos(a)*d);
+const {riverBank}=classic;
 const ground=(x,z,buried=0)=>new V(x,elevation(x,z)-buried,z);
 const fromSeat=p=>Math.hypot(p.x-MAP.spawn.position[0],p.z-MAP.spawn.position[2]);
 
@@ -76,7 +77,7 @@ function mangroves({stick,add}){
     }
   }
   let trees=0;
-  const sites=grove().filter(([x,z])=>fromSeat({x,z})<62),fringe=[];
+  const sites=grove(classic).filter(([x,z])=>fromSeat({x,z})<62),fringe=[];
   for(const [z,s,h] of [[18.1,1,8.3],[16.4,-1,10.2],[17.5,-1,8.4],[25.85,1,7.4]]){
     sites.push([riverBank(z,s)+s*.24,z,h,1.12,true]);
   }

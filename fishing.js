@@ -55,7 +55,26 @@ export function createFishing({scene,camera,player,mapContext,isDiscovered,owner
  function project(node,point){projected.copy(point).project(camera);const visible=projected.z>=-1&&projected.z<=1&&Math.abs(projected.x)<.98&&Math.abs(projected.y)<.98;if(visible){setStyle(node,'left',(projected.x+1)*50+'%');setStyle(node,'top',(1-projected.y)*50+'%');}hide(node,!visible);}
  function updateDistanceLabel(){if(disposed)return;for(let i=0;i<3;i++){const r=round.rods.find(r=>r.slot===i),b=buttons[i];if(!r||r.session.state==='casting'){hide(b,true);continue;}props.projectedPoint(i,target);project(b,target);const bite=r.session.state==='bite';b.classList.toggle('biting',bite);b.setAttribute('aria-label','鱼竿'+(i+1)+(bite?(dry?'上钩，点击开始收线':'咬钩，点击开始拉鱼'):'等待咬钩'));text(b,'竿'+(i+1)+(bite?' · '+Math.max(0,r.session.hookDeadline-now()).toFixed(1)+'秒':' · 静候'));}if(round.net?.state==='net-ready')project(netSpot,surface());else hide(netSpot,true);const distanceSession=round.state==='fighting'?session:!round.selected?round.rods.filter(r=>['waiting','bite'].includes(r.session.state)).at(-1)?.session:null;if(distanceSession){project(distanceLabel,surface(distanceSession));text(distanceLabel,distanceSession.distance.toFixed(1)+' 米');}else hide(distanceLabel,true);}
  function updateMeters(resource){hide(meters,round.state!=='fighting');setStyle(meters,'--line-color',resource.lineColor);const values=[['line',resource.durability,resource.durabilityMaximum],['stamina',resource.fishStamina,resource.fishStaminaMaximum]];for(const [id,value,max]of values){setStyle(doc.querySelector('#'+id+'-fill'),'width',value/max*100+'%');text(doc.querySelector('#'+id+'-value'),value.toFixed(1)+' / '+max);const meter=doc.querySelector('#'+id+'-meter');for(const [key,v]of [['aria-valuemax',max],['aria-valuenow',value.toFixed(1)]])if(meter.getAttribute(key)!==String(v))meter.setAttribute(key,String(v));}if(session.struggling)text(phaseLabel,(resource.lastBurstActive?'最后挣扎 · ':resource.turnSpecialActive?'特殊挣扎 · ':'')+(session.phaseSide>0?'← 向左挣扎':'向右挣扎 →')+' · 削耐方向差 '+resource.struggleAngle.toFixed(0)+'° · '+resource.phaseRemaining.toFixed(1)+' 秒');else text(phaseLabel,session.fishPhase==='exhausted'?(session.profile.behavior?.lastBurst&&!resource.lastBurstUsed?'耐力耗尽 · 收至'+session.profile.behavior.lastBurst.distance+'米触发最后挣扎':'耐力耗尽 · 永久休息'):session.fishPhase==='switch-pause'?'换边停顿 · '+resource.phaseRemaining.toFixed(1)+' 秒':session.fishPhase==='rest'?'休息中 · '+resource.phaseRemaining.toFixed(1)+' 秒':'收竿中');}
- function update(t){if(disposed)return;round.advance(t);session=round.session;
+ let activeWater=mapContext.water;
+ function fitToWater(s){
+  if(isWater(s.fishX,s.fishZ)||s.distance<=FISHING.landGraceDistance)return;
+  // Search the same line-length arc in both directions, nearest angles first.
+  const yaw=s.fishYaw,d=s.distance;
+  for(let i=1;i<=180;i++)for(const side of [-1,1]){
+   const a=yaw+side*i*Math.PI/180,x=player.x-Math.sin(a)*d,z=player.z-Math.cos(a)*d;
+   if(isWater(x,z,.96)){s.fishX=x;s.fishZ=z;return;}
+  }
+ }
+ function update(t){
+  if(disposed)return;
+  // A narrower view can put a live cast behind the bank. Re-seat only those
+  // endpoints before the next simulation step, without a synthetic shore hit.
+  if(activeWater!==mapContext.water){
+   activeWater=mapContext.water;lastShoreYaw=null;
+   for(const rod of round.rods)fitToWater(rod.session);
+   if(round.state==='fighting')fitToWater(round.session);
+  }
+  round.advance(t);session=round.session;
   const events=round.drainEvents(),lossMessages=events.length?[]:null;
   let lingering=false,missed=false;
   for(const e of events){

@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.js';
-import {riverBank,riverCenter,elevation,rng} from './config.js';
-export function grove(){
+import {MAP,classic,riverBank,riverCenter,elevation,rng} from './config.js';
+export function grove({riverBank}=MAP.water){
  const r=rng(831),points=[];
  for(const s of [-1,1])for(let j=0;j<4;j++){
   for(let z=-93;z<84;z+=2.6+r()*5.1){
@@ -13,6 +13,7 @@ export function grove(){
  return points;
 }
 export function terrain(scope,ground,low=false){
+ const water=low?classic:MAP.water,{riverBank,riverCenter}=water;
  const root=new T.Group(),r=rng(83);
  ground.vertexColors=true;
  if(!low){ground.normalScale.setScalar(.65);ground.roughness=.88;}
@@ -24,7 +25,7 @@ export function terrain(scope,ground,low=false){
    const z=T.MathUtils.lerp(stops[k],stops[k+1],i/n),edge=riverBank(z,s),center=riverCenter(z);
    for(let j=-m;j<=m;j++){
     const u=j/m,x=j<0?T.MathUtils.lerp(edge,center,u*u):edge+s*(u*1.75+22*u**3);
-    const y=elevation(x,z),shade=(.82+.18*Math.sin(z*.8+x*1.3)+.06*r())*(.49+.51*T.MathUtils.smoothstep(y,0,.54));
+    const y=elevation(x,z,water),shade=(.82+.18*Math.sin(z*.8+x*1.3)+.06*r())*(.49+.51*T.MathUtils.smoothstep(y,0,.54));
     p.push(x,y,z);uv.push((x*.92+z*.38)/2.3,(z*.92-x*.38)/2.3);
     colors.push(shade,shade*.95,shade*.87);
     if(i&&j>-m){const a=i*N+j+m;if(s>0)idx.push(a-N-1,a-1,a,a-N-1,a,a-N);else idx.push(a-N-1,a,a-1,a-N-1,a-N,a);}
@@ -49,7 +50,7 @@ export async function props({scope,assets,profile}){
  }
  for(const {x,z,h,angle,width,shrub} of stands(profile)){
    const dist=Math.hypot(x-9.35,z-25);
-   if(shrub||dist>37||Math.abs(x-riverCenter(z))>12.5)continue;
+   if(shrub||dist>37||Math.abs(x-riverBank(z,x<riverCenter(z)?-1:1))>4.5)continue;
    const near=dist<15,base=elevation(x,z)-.07;
    const count=near?(profile.high?11:8):5;
    for(let i=0;i<count;i++){

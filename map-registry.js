@@ -39,9 +39,10 @@ export function getMapFishPool(id=DEFAULT_MAP_ID){
   return getMapDefinition(id).encounters.fishPool;
 }
 export function getMapEncounterTable(id=DEFAULT_MAP_ID){return getMapDefinition(id).encounters;}
-export function getMapContext(id=DEFAULT_MAP_ID){
+export function getMapContext(id=DEFAULT_MAP_ID,getQuality=()=>'high'){
   const {config,isWater,encounters}=getMapDefinition(id);
+  const water=()=>config.classicWater&&getQuality()==='low'?config.classicWater:config.water;
   return Object.freeze({id:config.id,name:config.name,entryFee:mapEntryFee(config.id),spawn:config.spawn,waterLevel:config.water.level,
-    labels:config.labels,isWater:(x,z,margin)=>isWater(x,z,margin,config.water),fishPool:getMapFishPool(id),encounters});
+    labels:config.labels,get water(){return water();},isWater:(x,z,margin)=>isWater(x,z,margin,water()),fishPool:getMapFishPool(id),encounters});
 }
 export function listMaps(){return Object.values(definitions).filter(d=>!d.hidden).map(d=>({id:d.config.id,name:d.config.name}));}

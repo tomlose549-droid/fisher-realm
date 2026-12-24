@@ -7,7 +7,9 @@ export const PROFILES={
 };
 export function rng(seed=937){return()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)}
 export const nearStation=(x,z)=>Math.hypot(x-9.35,z-25)<1.7;
-export function elevation(x,z){
+export const classic=MAP.classicWater;
+export const classicElevation=(x,z)=>elevation(x,z,classic);
+export function elevation(x,z,{riverCenter,riverBank}=MAP.water){
  const s=x<riverCenter(z)?-1:1,d=(x-riverBank(z,s))*s;
  const rough=.084*Math.sin(2.3*x+.44*z)*Math.sin(z*1.41)+.026*Math.cos(x*7-z*4)+.014*Math.cos(x*12+z*13);
  if(d===0)return 0;

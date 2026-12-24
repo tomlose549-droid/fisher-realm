@@ -12,8 +12,8 @@ const port='bynoe-harbour',table=getMapEncounterTable(port);
 const specs=[
   ['黑棘鲷','green',2,3,.11,5.2,54,4.4,35,43,[4,2.1,1.4]],
   ['红树林笛鲷','pink',3,3,.1,5.5,89,4.6,36,48,[4.5,2.9,2.9]],
-  ['王马鲅','yellow',4,6,.18,6.6,107,4.6,28,33,[6,4.2,2.8,4.5]],
-  ['金目鲈','orange',4,5,.2,7,122,4.3,34,40,[.3,.6,.7,.6,.5,1.5,.6,1.8]]
+  ['王马鲅','yellow',4,6,.19,6.5,107,4.6,28,32,[6,4.2,2.8,4.4]],
+  ['金目鲈','orange',4,5,.2,7.1,122,4.3,34,40,[.3,.6,.7,.6,.5,1.5,.6,1.8,1.9],.2]
 ];
 const names=specs.map(([name])=>name);
 test('Bynoe uses four exact quarters and applies normal lure modifiers',()=>{
@@ -39,13 +39,14 @@ test('Bynoe uses four exact quarters and applies normal lure modifiers',()=>{
     assert.ok(Math.abs(adjusted.ranges.reduce((sum,r)=>sum+r.percent,0)-100)<1e-8);
   }
 });
-for(const [name,quality,w,amount,interval,speed,stamina,rest,min,max,durations] of specs){
+for(const [name,quality,w,amount,interval,speed,stamina,rest,min,max,durations,pause] of specs){
   test(name+' keeps the requested profile and cannot be sold until priced',()=>{
     const f=FISH_DATA.find(f=>f.name===name);
     assert.deepEqual([f.quality,f.inventory.w,f.inventory.h,f.strength.amount,f.strength.interval,
       f.speed,f.stamina,f.restDuration,f.struggle.minAngle,f.struggle.maxAngle,f.struggle.durations],
       [quality,w,2,amount,interval,speed,stamina,rest,min,max,durations]);
-    assert.deepEqual(f.specials,[]);
+    assert.equal(f.struggle.switchPause,pause);
+    assert.deepEqual(f.specials,pause?['换边前停顿0.2秒']:[]);
     assert.equal(f.behavior,undefined);
     assert.equal(f.inventory.image,'cutouts/'+name+'.png');
     assert.equal(f.sellPrice,null);
@@ -56,24 +57,34 @@ for(const [name,quality,w,amount,interval,speed,stamina,rest,min,max,durations] 
     assert.deepEqual(restored.serialize(),before);
   });
 }
-test('金目鲈 moves and drains line and stamina on leg eight before resting',()=>{
+test('金目鲈 pauses before eight turns, drains line and stamina on leg nine, then rests',()=>{
   const f=new FishingSession(()=>0,{fish:table.pick(1)});
   f.cast(0,0,{equipment:{lineMaximum:100,reelBaseSpeed:3.75,fishSpeedScale:.65}});
   const start=f.biteAt;
   assert.ok(f.hook(start));
-  f.advance(start+4.8);
-  assert.equal(f.fishPhase,'eighth');
-  assert.equal(f.phaseSide,-1);
+  for(const end of [.3,1.1,2,2.8,3.5,5.2,6,8]){
+    f.advance(start+end-.001);
+    assert.ok(f.struggling);
+    const side=f.phaseSide;
+    f.advance(start+end);
+    assert.equal(f.fishPhase,'switch-pause');
+    const position=[f.fishX,f.fishZ];
+    f.advance(start+end+.2);
+    assert.deepEqual([f.fishX,f.fishZ],position);
+    assert.ok(f.struggling);
+    assert.equal(f.phaseSide,-side);
+  }
+  assert.equal(f.fishPhase,'ninth');
   const x=f.fishX;
-  f.setRodYaw(f.struggleYaw,start+4.8);
-  f.setReeling(true,start+4.8);
-  f.advance(start+5.1);
+  f.setRodYaw(f.struggleYaw,start+8.2);
+  f.setReeling(true,start+8.2);
+  f.advance(start+8.5);
   assert.notEqual(f.fishX,x);
   assert.equal(f.durability,95);
   assert.ok(f.fishStamina<122);
-  f.advance(start+6.6);
+  f.advance(start+10.1);
   assert.equal(f.fishPhase,'rest');
-  assert.ok(Math.abs(f.phaseEndsAt-start-10.9)<1e-7);
+  assert.ok(Math.abs(f.phaseEndsAt-start-14.4)<1e-7);
 });
 test('local gift and command allowlist includes all four harbour fish',async t=>{
   const {db}=await cloudDatabase();t.after(()=>db.close());

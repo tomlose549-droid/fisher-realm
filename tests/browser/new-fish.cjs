@@ -106,6 +106,7 @@ async function main() {
             else assert.equal(await cards.nth(i).locator('img').count(), 0);
           }
           const bag = page.locator('#inventory-grid [data-fish-id="1"]');
+          if(fish.salePending)assert.match(await bag.getAttribute('title'),/暂未定价 · 不可出售/);
           assert.deepEqual(await bag.evaluate(e => [getComputedStyle(e).gridColumnEnd, getComputedStyle(e).gridRowEnd]),
             ['span ' + fish.inventory.w, 'span ' + fish.inventory.h]);
           assert.ok(await cards.evaluateAll((cards, color) => cards.every(card => {

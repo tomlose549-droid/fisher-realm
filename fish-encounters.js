@@ -21,11 +21,11 @@ export function createEncounterTable(probabilities,{entries=FISH_DATA,requireAll
 }
 
 // Separate explicit equal-share mode: never round 1/N to a two-decimal percentage.
-export function createEqualEncounterTable(ids,{entries=FISH_DATA}={}){
+export function createEqualEncounterTable(ids,{entries=FISH_DATA,mapId}={}){
   if(!Array.isArray(ids)||!ids.length)throw new TypeError('Expected a nonempty equal-share fish list');
   const known=new Set(entries.map(f=>f.id)),selected=new Set();
   for(const id of ids){if(!known.has(id)||selected.has(id))throw new TypeError('Unknown or duplicate equal-share fish: '+id);selected.add(id);}
-  return compileTable(entries,new Map(entries.map(f=>[f.id,selected.has(f.id)?1:0])),ids.length);
+  return compileTable(entries,new Map(entries.map(f=>[f.id,selected.has(f.id)?1:0])),ids.length,mapId);
 }
 
 function compileTable(entries,weights,totalWeight,mapId){

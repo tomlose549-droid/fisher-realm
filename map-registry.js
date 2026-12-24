@@ -12,6 +12,7 @@ import {SAC_ACTUN,isSacActunWater} from './maps/sac-actun.js';
 import {SAC_ACTUN_ENCOUNTERS} from './maps/sac-actun-fish.js';
 
 import {INDIAN_ISLAND,isIslandWater} from './maps/indian-island.js';
+import {BYNOE_HARBOUR_ENCOUNTERS} from './maps/bynoe-harbour-fish.js';
 import {BYNOE_HARBOUR,isBynoeWater} from './maps/bynoe-harbour.js';
 
 export const DEFAULT_MAP_ID=SUMMER_POND.id;
@@ -25,7 +26,7 @@ const definitions=Object.freeze({[ROOM_ID]:SNACK_ROOM,[DEFAULT_MAP_ID]:Object.fr
     renderDpr:{low:1,medium:1,high:1.15}
   }),
   [BYNOE_HARBOUR.id]:Object.freeze({
-    config:BYNOE_HARBOUR,isWater:isBynoeWater,encounters:SUMMER_POND_ENCOUNTERS,
+    config:BYNOE_HARBOUR,isWater:isBynoeWater,encounters:BYNOE_HARBOUR_ENCOUNTERS,
     load:()=>import('./rendering/bynoe/classic.js'),loadRealistic:()=>import('./rendering/bynoe/scene.js'),
     renderDpr:{low:1,medium:1,high:1.35}
   }),

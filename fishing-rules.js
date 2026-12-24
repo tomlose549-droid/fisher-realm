@@ -1,4 +1,4 @@
-import {FISH_CATALOG,DEFAULT_CATCH_COLOR} from './fish-data.js';
+import {FISH_CATALOG,DEFAULT_CATCH_COLOR,STRUGGLE_PHASES as PHASES} from './fish-data.js';
 import {getMapEncounterTable} from './map-registry.js';
 // Meters, radians, monotonic seconds; resource ticks are independent of rendering.
 export const FISHING=Object.freeze({distance:23,flight:.8,minWait:15,maxWait:60,hookWindow:3.7,baseSpeed:3.75,catchDistance:1.25,recastDelay:.8,noticeDelay:.3,noticeFadeAt:4.5,noticeFadeDuration:.6,maxDistance:50,landGraceDistance:10,shoreHitDamage:15,shoreHitInterval:.1,shoreStaminaGrace:.5,lineMaximum:100,regenDelay:.95,regenInterval:.1,regenAmount:2.5});
@@ -11,7 +11,6 @@ export function pickFish(unit,pool=getMapEncounterTable().fishPool,encounters=po
   const selected=encounters.pick(unit);
   return pool.find(f=>f.name===selected.name);
 }
-const PHASES=['first','second','third','fourth','fifth','sixth','seventh','eighth'];
 const EPS=1e-9,STEP=.01;
 export function signedAngle(a){return Math.atan2(Math.sin(a),Math.cos(a));}
 export function reelEfficiency(a){a=Math.abs(a);return a<=3+EPS?1.2:a<=30+EPS?1:a<=90+EPS?.75:.2;}

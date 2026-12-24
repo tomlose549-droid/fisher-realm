@@ -126,7 +126,9 @@ export class PlayerStorage{
   sell(id,index){
     const box=this.boxes[index],item=box?.unlocked?box.items.find(i=>i.id===id):null;
     if(!item)return {ok:false,error:'这条鱼已不在仓库中'};
-    const quantity=quantityOf(item),unitPrice=itemUnitSalePrice(item),price=unitPrice*quantity;
+    const quantity=quantityOf(item),unitPrice=itemUnitSalePrice(item);
+    if(unitPrice===null)return {ok:false,error:'这条鱼尚未定价，暂时不能出售'};
+    const price=unitPrice*quantity;
     if(!validCoins(price)||!validCoins(this.coins+price))return {ok:false,error:'金币金额超出可保存范围'};
     box.items.splice(box.items.indexOf(item),1);this.coins+=price;return {ok:true,name:item.name,price,quantity};
   }

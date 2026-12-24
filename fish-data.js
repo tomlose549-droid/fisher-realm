@@ -1,4 +1,5 @@
 export const FISH_QUALITIES=Object.freeze(["grey", "white", "light green", "green", "turquoise", "blue", "indigo", "dark purple", "violet", "pink", "yellow", "orange", "red", "dark red"]);
+export const STRUGGLE_PHASES=Object.freeze(['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth']);
 export const DEFAULT_CATCH_COLOR='#d3d3d3';
 // The only editable catalog for ordinary fish. Existing IDs/names are save/API identities.
 // Keep encounter order stable. Inventory dimensions are width (w), then height (h).
@@ -17,7 +18,8 @@ export function createFishCatalog(entries){
     if(!e||typeof e.id!=='string'||!(/^[A-Z][A-Z0-9_]*$/).test(e.id)||ids.has(e.id))fail(label,'invalid or duplicate id');
     if(typeof e.name!=='string'||!e.name.trim()||e.name!==e.name.trim()||names.has(e.name))fail(label,'invalid or duplicate name');
     ids.add(e.id);names.add(e.name);
-    if(!Number.isSafeInteger(e.sellPrice)||e.sellPrice<0)fail(label,'sellPrice must be an explicit nonnegative safe integer');
+    const pending=e.salePending===true&&e.sellPrice===null;
+    if(!pending&&(e.salePending!==undefined||!Number.isSafeInteger(e.sellPrice)||e.sellPrice<0))fail(label,'sellPrice must be an explicit nonnegative safe integer or explicitly pending');
     if(e.quality!==undefined&&!FISH_QUALITIES.includes(e.quality))fail(label,'invalid quality');
     if(e.commandOnly!==undefined&&typeof e.commandOnly!=='boolean')fail(label,'invalid commandOnly flag');
     if(e.naturalMap!==undefined&&(e.commandOnly||typeof e.naturalMap!=='string'||!e.naturalMap.trim()))fail(label,'invalid natural map restriction');
@@ -27,7 +29,7 @@ export function createFishCatalog(entries){
     const s=e.struggle;
     if(!s||!Number.isFinite(s.minAngle)||!Number.isFinite(s.maxAngle)||s.minAngle<0||s.maxAngle>90||s.minAngle>s.maxAngle)fail(label,'invalid lateral angles');
     const durations=s.durations??[s.firstDuration,s.secondDuration];
-    if(!Array.isArray(durations)||durations.length<1||durations.length>8||!durations.every(positive))fail(label,'expected 1–8 positive struggle durations');
+    if(!Array.isArray(durations)||durations.length<1||durations.length>STRUGGLE_PHASES.length||!durations.every(positive))fail(label,`expected 1–${STRUGGLE_PHASES.length} positive struggle durations`);
     if(s.switchPause!==undefined&&(!Number.isFinite(s.switchPause)||s.switchPause<0))fail(label,'invalid switchPause');
     if(!Array.isArray(e.specials)||!e.specials.every(v=>typeof v==='string'))fail(label,'invalid specials');
     if(e.behavior!==undefined){
@@ -40,7 +42,7 @@ export function createFishCatalog(entries){
     if(!color(item.color))fail(label,'invalid inventory color');
     if(item.image!==null&&(typeof item.image!=='string'||!item.image||item.image.startsWith('/')||item.image.includes('..')||/[\\:?#]/.test(item.image)))fail(label,'image must be null or a relative asset path');
   }
-  const profiles=entries.map(({id,quality,sellPrice,inventory,...profile})=>freeze(structuredClone(profile)));
+  const profiles=entries.map(({id,quality,sellPrice,salePending,inventory,...profile})=>freeze(structuredClone(profile)));
   return Object.freeze({
     profiles:Object.freeze(profiles),
     byId:Object.freeze(Object.fromEntries(entries.map((e,i)=>[e.id,profiles[i]]))),
@@ -122,7 +124,11 @@ export const FISH_DATA=freeze([
   {"id":"MEGHALAYA_GIANT_CAVEFISH","name":"梅加拉亚巨型洞穴鱼","quality":"pink","sellPrice":203,"catchColor":"#ffc0cb","strength":{"amount":6,"interval":0.14},"restDuration":2,"speed":4.1,"stamina":51,"struggle":{"minAngle":31,"maxAngle":35,"durations":[2.4,2.1,2.8]},"specials":[],"inventory":{"w":3,"h":2,"color":"#ffc0cb","image":"cutouts/meghalaya-giant-cavefish.png"},"naturalMap":"sac-actun"},
   {"id":"RHINO_HORN_GOLDEN_LINE_BARB","name":"犀角金线鲃","quality":"yellow","sellPrice":49,"catchColor":"#ffff00","strength":{"amount":2,"interval":0.2},"restDuration":1.9,"speed":4.4,"stamina":40,"struggle":{"minAngle":31,"maxAngle":40,"durations":[0.3,0.2,1,0.5]},"specials":[],"inventory":{"w":1,"h":1,"color":"#ffff00","image":"cutouts/rhino-horn-golden-line-barb.png"},"naturalMap":"sac-actun"},
   {"id":"OLM","name":"洞螈","quality":"red","sellPrice":224,"catchColor":"#ff0000","strength":{"amount":2,"interval":0.12},"restDuration":1.5,"speed":6.4,"stamina":65,"struggle":{"minAngle":37,"maxAngle":47,"durations":[1.3,1.7,1.4,1.5,1.2]},"specials":[],"inventory":{"w":3,"h":1,"color":"#ff0000","image":"cutouts/olm.png"},"naturalMap":"sac-actun"},
-  {"id":"DEVILS_HOLE_PUPFISH","name":"魔鬼洞鳉鱼","quality":"dark red","sellPrice":199,"catchColor":"#8b0000","strength":{"amount":2,"interval":0.2},"restDuration":1.9,"speed":8,"stamina":35,"struggle":{"minAngle":38,"maxAngle":48,"durations":[0.3,0.2,0.8,0.5,0.4,0.1,0.9,0.7]},"specials":[],"inventory":{"w":1,"h":1,"color":"#8b0000","image":"cutouts/devils-hole-pupfish.png"},"naturalMap":"sac-actun"}
+  {"id":"DEVILS_HOLE_PUPFISH","name":"魔鬼洞鳉鱼","quality":"dark red","sellPrice":199,"catchColor":"#8b0000","strength":{"amount":2,"interval":0.2},"restDuration":1.9,"speed":8,"stamina":35,"struggle":{"minAngle":38,"maxAngle":48,"durations":[0.3,0.2,0.8,0.5,0.4,0.1,0.9,0.7]},"specials":[],"inventory":{"w":1,"h":1,"color":"#8b0000","image":"cutouts/devils-hole-pupfish.png"},"naturalMap":"sac-actun"},
+  {"id":"BLACK_BREAM","name":"黑棘鲷","quality":"green","sellPrice":null,"salePending":true,"catchColor":"#008000","strength":{"amount":3,"interval":0.11},"restDuration":4.4,"speed":5.2,"stamina":54,"struggle":{"minAngle":35,"maxAngle":43,"durations":[4,2.1,1.4]},"specials":[],"inventory":{"w":2,"h":2,"color":"#008000","image":"cutouts/黑棘鲷.png"},"naturalMap":"bynoe-harbour"},
+  {"id":"MANGROVE_JACK","name":"红树林笛鲷","quality":"pink","sellPrice":null,"salePending":true,"catchColor":"#ffc0cb","strength":{"amount":3,"interval":0.1},"restDuration":4.6,"speed":5.5,"stamina":89,"struggle":{"minAngle":36,"maxAngle":48,"durations":[4.5,2.9,2.9]},"specials":[],"inventory":{"w":3,"h":2,"color":"#ffc0cb","image":"cutouts/红树林笛鲷.png"},"naturalMap":"bynoe-harbour"},
+  {"id":"KING_THREADFIN","name":"王马鲅","quality":"yellow","sellPrice":null,"salePending":true,"catchColor":"#ffff00","strength":{"amount":6,"interval":0.15},"restDuration":4.2,"speed":7,"stamina":120,"struggle":{"minAngle":28,"maxAngle":33,"durations":[6,4.2,2.8,4.5]},"specials":[],"inventory":{"w":4,"h":2,"color":"#ffff00","image":"cutouts/王马鲅.png"},"naturalMap":"bynoe-harbour"},
+  {"id":"BARRAMUNDI","name":"金目鲈","quality":"orange","sellPrice":null,"salePending":true,"catchColor":"#ffa500","strength":{"amount":5,"interval":0.19},"restDuration":4.3,"speed":6.8,"stamina":122,"struggle":{"minAngle":34,"maxAngle":40,"durations":[0.3,0.6,0.7,0.6,0.5,1.5,0.6,1.9,1.3]},"specials":[],"inventory":{"w":4,"h":2,"color":"#ffa500","image":"cutouts/金目鲈.png"},"naturalMap":"bynoe-harbour"}
 ]);
 
 export const FISH_CATALOG=createFishCatalog(FISH_DATA);

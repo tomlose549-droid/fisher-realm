@@ -12,14 +12,14 @@ import {PROFILES} from '../rendering/island/config.js';
 import {FILES} from '../rendering/asset-catalog.js';
 
 const id='indian-island',island=getMapContext(id);
-test('Indian Island is free and open, with the same temporary pool as Bynoe Harbour',()=>{
- const port=getMapContext(BYNOE_LOCATION.id);
+test('Indian Island is free and open, and keeps the original lake pool after the Bynoe change',()=>{
+ const lake=getMapContext('summer-pond');
  assert.equal(island.name,ISLAND_LOCATION.name);
  assert.equal(mapUnlocked(undefined,id),true);
  assert.equal(island.entryFee,0);
  assert.equal(ISLAND_LOCATION.entryFee,0);
- assert.equal(island.encounters,port.encounters);
- assert.equal(island.fishPool,port.fishPool);
+ assert.equal(island.encounters,lake.encounters);
+ assert.equal(island.fishPool,lake.fishPool);
  assert.ok(ISLAND_LOCATION.latitude>BYNOE_LOCATION.latitude&&ISLAND_LOCATION.longitude<BYNOE_LOCATION.longitude);
  assert.ok(ISLAND_LOCATION.x<BYNOE_LOCATION.x&&ISLAND_LOCATION.y<BYNOE_LOCATION.y);
 });

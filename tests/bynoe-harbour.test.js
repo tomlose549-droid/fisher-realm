@@ -14,15 +14,15 @@ import {readFile} from 'node:fs/promises';
 import {Scene,Color,Fog,Matrix4,Vector3} from '../vendor/three.module.js';
 
 const id='bynoe-harbour',context=getMapContext(id);
-test('Bynoe is immediately free and follows the entire original lake encounter distribution',()=>{
+test('Bynoe is immediately free and has a separate, equal four-species pool',()=>{
  const loc=WORLD_LOCATIONS.find(m=>m.id===id);
  assert.equal(loc.name,context.name);
  assert.deepEqual([loc.latitude,loc.longitude],[-12.6821,130.5582]);
  assert.deepEqual([Math.round(loc.x*1672),Math.round(loc.y*941)],[1407,611]);
  assert.equal(mapUnlocked(undefined,id),true);
  assert.equal(loc.entryFee,0);assert.equal(context.entryFee,0);
- assert.equal(context.encounters,getMapContext('summer-pond').encounters);
- assert.equal(context.fishPool,getMapContext('summer-pond').fishPool);
+ assert.notEqual(context.encounters,getMapContext('summer-pond').encounters);
+ assert.deepEqual(context.fishPool.map(f=>f.name),['黑棘鲷','红树林笛鲷','王马鲅','金目鲈']);
  assert.equal(new Set(WORLD_LOCATIONS.map(l=>l.markerId)).size,WORLD_LOCATIONS.length);
 });
 test('Bynoe banks meet water level, remain navigable and allow the initial 23 m cast',()=>{

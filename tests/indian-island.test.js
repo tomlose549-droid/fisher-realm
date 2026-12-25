@@ -24,7 +24,7 @@ test('Indian Island is free and open, and keeps the original lake pool after the
  assert.ok(ISLAND_LOCATION.x<BYNOE_LOCATION.x&&ISLAND_LOCATION.y<BYNOE_LOCATION.y);
 });
 
-test('Only classic retains the two bars, all tiers preserve the strand and distant island',()=>{
+test('All tiers keep both former sandbars submerged and preserve the strand and distant island',()=>{
  const [x,,z]=island.spawn.position;
  assert.equal(island.isWater(x,z),false);
  for(let d=5;d<=23;d+=.25)assert.ok(island.isWater(x,z-d,.98));
@@ -32,7 +32,7 @@ test('Only classic retains the two bars, all tiers preserve the strand and dista
  const {isWater}=getMapContext(id,()=>tier);
  for(tier of ['low','medium','high','low']){
    for(const [px,pz] of [[-14,9],[20,3]]){
-     assert.equal(isWater(px,pz,.98),tier!=='low');
+     assert.ok(isWater(px,pz,.98),tier);
      assert.ok(height(px,pz)<-.4);
    }
    assert.ok(!isWater(-48,-72)&&!isWater(x,z)&&isWater(x,z-23,.98));
@@ -65,6 +65,10 @@ test('Classic island has one reflecting water, bounded geometry and reversible s
    if(o.userData.weatherWater)waters++;
  });
  assert.equal(waters,1);assert.ok(triangles<140000);
+ const {bed}=parent.getObjectByName('island-tide').geometry.attributes;
+ for(let j=0;j<Z.length;j++)for(let i=0;i<X.length;i++){
+   assert.equal(bed.getX(j*X.length+i),-sample(i,j));
+ }
  assert.equal(scene.getDiagnostics().decorationColliders,0);
  const meshes=['wood','canopy','understory','leaves','fans','grassPool'].map(key=>parent.getObjectByName('island-'+key));
  let freed=0;

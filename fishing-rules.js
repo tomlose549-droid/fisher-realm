@@ -1,3 +1,4 @@
+import {shoreRoute} from './shore-retrieval.js';
 import {FISH_CATALOG,DEFAULT_CATCH_COLOR,STRUGGLE_PHASES as PHASES} from './fish-data.js';
 import {getMapEncounterTable} from './map-registry.js';
 // Meters, radians, monotonic seconds; resource ticks are independent of rendering.
@@ -32,7 +33,7 @@ export class FishingSession{
     this.encounters=encounters;
     if(randomSpecies)pickFish(0,this.fishPool,encounters);
     this.timing=timing;this.requireNet=requireNet;this.random=random;this.randomSpecies=randomSpecies;this.profile=fish;this.player={x:player.x,z:player.z};this.isWater=isWater;
-    this.lastBurstUsed=false;this.turnDebuffActive=false;this.shoreContact=false;this.nextShoreHitAt=-Infinity;this.staminaBlockedUntil=-Infinity;
+    this.lastBurstUsed=false;this.turnDebuffActive=false;this.resetShore();
     this.phaseIndex=0;this.lastCatchName=null;this.lastCatchColor=DEFAULT_CATCH_COLOR;
     this.forcedFish=null;this.forcedRemaining=0;this.forcedCastFish=null;
     this.state='idle';this.fishX=player.x;this.fishZ=player.z;this.castYaw=0;this.rodYaw=0;
@@ -83,7 +84,7 @@ export class FishingSession{
     this.catchAt=null;this.reeling=false;this.outcome=null;this.failure=null;
     this.durability=this.lineMaximum;this.fishStamina=this.profile.stamina;this.fishPhase=null;this.phaseEndsAt=Infinity;this.round=0;
     this.damageClock=0;this.staminaClock=0;this.lastDamageAt=null;this.nextRegenAt=Infinity;
-    this.lastBurstUsed=false;this.turnDebuffActive=false;this.shoreContact=false;this.nextShoreHitAt=-Infinity;this.staminaBlockedUntil=-Infinity;
+    this.lastBurstUsed=false;this.turnDebuffActive=false;this.resetShore();
     this.events.push({type:'cast',at:now});return true;
   }
   hook(now){this.advance(now);if(this.state!=='bite')return false;this.state='fighting';this.reeling=false;this.beginRound(now);this.events.push({type:'hooked',at:now});return true;}
@@ -103,8 +104,18 @@ export class FishingSession{
   chooseDirection(){const s=this.profile.struggle,sideAngle=s.minAngle+this.randomUnit()*(s.maxAngle-s.minAngle);this.struggleYaw=this.roundYaw+this.phaseSide*(90-sideAngle)*Math.PI/180;}
   turnDirection(){this.phaseSide*=-1;this.chooseDirection();const special=this.profile.behavior?.turnDebuff;this.turnDebuffActive=!!special&&this.randomUnit()<special.chance;}
   nextLeg(t){this.fishPhase=PHASES[this.phaseIndex];this.turnDirection();this.phaseEndsAt=t+this.struggleDurations[this.phaseIndex];}
+  resetShore(){
+    this.shoreContact=false;this.exhaustedHit=false;this.retrieval=null;
+    this.nextShoreHitAt=-Infinity;this.staminaBlockedUntil=-Infinity;
+  }
   hitShore(t){
-    this.nextShoreHitAt=t+FISHING.shoreHitInterval;this.staminaBlockedUntil=t+FISHING.shoreStaminaGrace;
+    this.nextShoreHitAt=t+FISHING.shoreHitInterval;
+    if(this.fishStamina<=EPS){
+      // A special last burst may still need to turn, but cannot charge a second hit.
+      if(this.exhaustedHit){if(this.struggling)this.turnDirection();return;}
+      this.exhaustedHit=true;
+    }
+    this.staminaBlockedUntil=t+FISHING.shoreStaminaGrace;
     this.durability=Math.max(0,this.durability-FISHING.shoreHitDamage);this.lastDamageAt=t;this.nextRegenAt=t+FISHING.regenDelay;
     this.events.push({type:'shore-hit',at:t,amount:FISHING.shoreHitDamage});
     if(this.durability<=EPS){this.durability=0;this.fail('line-broken',t);return;}
@@ -138,7 +149,7 @@ export class FishingSession{
     if(this.durability===this.lineMaximum)this.nextRegenAt=Infinity;
   }
   fail(reason,t){
-    this.turnDebuffActive=false;this.shoreContact=false;this.nextShoreHitAt=-Infinity;this.staminaBlockedUntil=-Infinity;
+    this.turnDebuffActive=false;this.resetShore();
     this.failure={reason,at:t,distance:this.distance,position:{x:this.fishX,z:this.fishZ}};
     this.state='idle';this.reeling=false;this.outcome=reason;this.fishPhase=null;this.phaseEndsAt=Infinity;
     this.fishX=this.player.x;this.fishZ=this.player.z;this.events.push({type:reason==='missed'?'missed':'failed',reason,at:t});
@@ -157,7 +168,24 @@ export class FishingSession{
     const d=this.distance;this.fishX=this.player.x+(this.fishX-this.player.x)*FISHING.catchDistance/d;this.fishZ=this.player.z+(this.fishZ-this.player.z)*FISHING.catchDistance/d;
     this.catchAt=t;this.lastCatchAt=t;this.state='caught';this.reeling=false;this.catches++;this.outcome='caught';this.fishPhase=null;this.phaseEndsAt=Infinity;this.events.push({type:'caught',at:t});
   }
+  followShore(step){
+    const grace=FISHING.landGraceDistance;
+    this.retrieval??=shoreRoute({x:this.fishX,z:this.fishZ},this.player,this.isWater,this.maxDistance,grace);
+    const target=this.retrieval.at(-1);
+    if(!target)return {event:null,fraction:1};
+    const dx=target.x-this.fishX,dz=target.z-this.fishZ,length=Math.hypot(dx,dz);
+    const scale=Math.min(1,step/length),x=this.fishX+dx*scale,z=this.fishZ+dz*scale;
+    if(Math.hypot(x-this.player.x,z-this.player.z)>grace&&!this.isWater(x,z)){
+      this.retrieval=null;
+      return {event:null,fraction:1};
+    }
+    this.fishX=x;this.fishZ=z;this.shoreContact=false;
+    if(scale===1)this.retrieval.pop();
+    if(this.distance<=grace)this.retrieval=null;
+    return {event:null,fraction:Math.min(1,length/step)};
+  }
   move(dt,t){
+    if(this.retrieval&&this.fishPhase==='exhausted'&&this.reeling)return this.followShore(dt*this.speed);
     const x=this.fishX-this.player.x,z=this.fishZ-this.player.z,d=Math.hypot(x,z);
     let vx=0,vz=0;if(this.struggling){vx=-Math.sin(this.struggleYaw)*this.fishMoveSpeed;vz=-Math.cos(this.struggleYaw)*this.fishMoveSpeed;}
     if(this.reeling){const speed=this.speed;vx-=x/d*speed;vz-=z/d*speed;}
@@ -168,6 +196,7 @@ export class FishingSession{
     if(nd>this.maxDistance+EPS){const u=circleCrossing(x,z,dx,dz,this.maxDistance,false)??1;if(u<=fraction){event='escaped';fraction=u;}}
     const isLand=u=>Math.hypot(x+dx*u,z+dz*u)>FISHING.landGraceDistance+EPS&&!this.isWater(this.player.x+x+dx*u,this.player.z+z+dz*u);
     if(isLand(1)){
+      if(this.fishPhase==='exhausted'&&this.exhaustedHit)return this.followShore(dt*this.speed);
       let low=0,high=1;for(let i=0;i<26;i++){const mid=(low+high)/2;if(isLand(mid))high=mid;else low=mid;}
       if(high<=fraction){
         travelFraction=low;

@@ -47,6 +47,24 @@ for(const quality of ['medium','high'])test(quality+' waiting rods share held ta
     assert.equal(wire.geometry,props.ground[0].detail.getObjectByProperty('isLine',true).geometry);
     assert.notEqual(wire.geometry,pose.rig.getObjectByProperty('isLine',true).geometry);
   }
+  // The hoop rolls independently of the right hand, including on a long reach.
+  camera.position.copy(player);
+  camera.rotation.set(-.38,.45,0);
+  const anchor=camera.localToWorld(new T.Vector3(.204,-.17,-.53));
+  const net=props.net.getObjectByName('woven-landing-net');
+  assert.ok(net&&props.detailedNet);
+  assert.equal(net.getObjectByName('Grip_skin').geometry,pose.rig.getObjectByName('Grip_skin').geometry);
+  const pocket=net.getObjectByName('net-wet-braid');
+  assert.ok(pocket.layers.isEnabled(1)&&!pocket.material.wireframe);
+  assert.ok(pocket.geometry.attributes.position.array.every(Number.isFinite));
+  const target=new T.Vector3(-1.8,.06,28);
+  props.updateNet.startedAt=2;
+  for(const t of [2,2.17,2.35,2.61,2.7]){
+    props.updateNet('net-scooping',target,.45,t);
+    pose(t,{props});
+    const grip=net.getObjectByName('net-grip').getWorldPosition(new T.Vector3());
+    assert.ok(grip.distanceTo(anchor)<1e-6);
+  }
   // The three slots share the view-owned post, shaft and wire buffers.
   const releases=new Map();
   props.ground[0].detail.traverse(o=>{
@@ -54,7 +72,11 @@ for(const quality of ['medium','high'])test(quality+' waiting rods share held ta
     releases.set(o.geometry,0);
     o.geometry.addEventListener('dispose',()=>releases.set(o.geometry,releases.get(o.geometry)+1));
   });
-  scope.dispose();
+  let freed=0;pocket.geometry.addEventListener('dispose',()=>freed++);
+  scope.dispose();scope.dispose();
+  assert.equal(freed,1);
+  assert.equal(props.detailedNet,false);
+  assert.equal(net.parent,null);
   assert.ok(releases.size>20);
   for(const count of releases.values())assert.equal(count,1);
   props.updateGround(rods,1);

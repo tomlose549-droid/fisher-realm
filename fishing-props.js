@@ -33,10 +33,37 @@ export function createFishingProps(root,{player,waterLevel,groundYaw=0}){
      if(p.marker.visible)connectLine(p);
    }
  }
- const net=new THREE.Group();net.name='landing-net';root.add(net);const rim=add(new THREE.TorusGeometry(.62,.026,6,32),metal,net);rim.rotation.x=Math.PI/2;
- const mesh=add(new THREE.ConeGeometry(.61,.52,16,5,true),new THREE.MeshBasicMaterial({color:'#b4c8a3',wireframe:true,transparent:true,opacity:.58,depthWrite:false}),net,[0,-.26,0]);mesh.rotation.z=Math.PI;
- beam([0,0,.6],[0,.14,2.1],.028,carbon,net);beam([0,.14,1.7],[0,.14,2.2],.04,cork,net);
- const bubbleData=new Float32Array(24*3),bubbleGeometry=new THREE.BufferGeometry();bubbleGeometry.setAttribute('position',new THREE.BufferAttribute(bubbleData,3).setUsage(THREE.DynamicDrawUsage));const bubbles=new THREE.Points(bubbleGeometry,new THREE.ShaderMaterial({transparent:true,depthWrite:false,vertexShader:'void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(60./max(1.,-mv.z),2.,8.);}',fragmentShader:'void main(){float r=length(gl_PointCoord-.5)*2.;float a=smoothstep(.35,.72,r)*(1.-smoothstep(.76,1.,r))*.65;gl_FragColor=vec4(.91,.96,.89,a);}'}));bubbles.frustumCulled=false;bubbles.name='net-ready-bubbles';root.add(bubbles);
+ const net=new THREE.Group();net.name='landing-net';root.add(net);
+ const classicNet=new THREE.Group();net.add(classicNet);
+ let detailNet=null;
+ function setNetModel(model=null){
+   detailNet?.removeFromParent();detailNet=model;classicNet.visible=!model;
+   if(model)net.add(model);
+   bubbles.material.uniforms.detail.value=!!model;
+ }
+ const rim=add(new THREE.TorusGeometry(.62,.026,6,32),metal,classicNet);rim.rotation.x=Math.PI/2;
+ const mesh=add(new THREE.ConeGeometry(.61,.52,16,5,true),new THREE.MeshBasicMaterial({color:'#b4c8a3',wireframe:true,transparent:true,opacity:.58,depthWrite:false}),classicNet,[0,-.26,0]);mesh.rotation.z=Math.PI;
+ beam([0,0,.6],[0,.14,2.1],.028,carbon,classicNet);beam([0,.14,1.7],[0,.14,2.2],.04,cork,classicNet);
+ const bubbleData=new Float32Array(24*3),bubbleGeometry=new THREE.BufferGeometry();bubbleGeometry.setAttribute('position',new THREE.BufferAttribute(bubbleData,3).setUsage(THREE.DynamicDrawUsage));const bubbles=new THREE.Points(bubbleGeometry,new THREE.ShaderMaterial({transparent:true,depthWrite:false,
+   uniforms:{detail:{value:false}},
+   vertexShader:`uniform bool detail;
+     void main(){
+       vec4 mv=modelViewMatrix*vec4(position,1.);
+       gl_Position=projectionMatrix*mv;
+       gl_PointSize=clamp(60./max(1.,-mv.z),2.,8.);
+       if(detail)gl_PointSize*=.4+.8*fract(float(gl_VertexID)*.382);
+     }`,
+   fragmentShader:`uniform bool detail;
+     void main(){
+       vec2 q=2.*(gl_PointCoord-.5);
+       float r=length(q);
+       float a=smoothstep(.35,.72,r)*(1.-smoothstep(.76,1.,r))*.65;
+       if(detail){
+         float glint=1.-smoothstep(.08,.43,length(q+vec2(.32,.4)));
+         a=.58*a+glint+.23*(1.-smoothstep(.0,.96,r));
+       }
+       gl_FragColor=vec4(.91,.96,.89,a);
+     }`}));bubbles.frustumCulled=false;bubbles.name='net-ready-bubbles';root.add(bubbles);
  const tip=new THREE.Vector3(),offset=new THREE.Vector3(),side=new THREE.Vector3();
  function drawLine(prop,from,target,sag=.25){for(let i=0;i<25;i++){const u=i/24,k=i*3;prop.data[k]=THREE.MathUtils.lerp(from.x,target.x,u);prop.data[k+1]=THREE.MathUtils.lerp(from.y,target.y,u)-Math.sin(u*Math.PI)*sag;prop.data[k+2]=THREE.MathUtils.lerp(from.z,target.z,u);}prop.line.geometry.attributes.position.needsUpdate=true;}
  function connectLine(p){
@@ -58,9 +85,11 @@ export function createFishingProps(root,{player,waterLevel,groundYaw=0}){
    }
  }
  function updateHeld(s,t){held.visible=mainLine.line.visible=true;offset.set(.34,-.47,-.12).applyAxisAngle(up,s.castYaw);held.position.copy(player).add(offset);held.rotation.set(.025,s.rodYaw,0);if(s.state==='casting')held.rotation.x+=Math.sin(Math.min(1,(t-s.castAt)/FISHING.flight)*Math.PI)*.7;held.updateMatrixWorld(true);return tip.set(...points.at(-1)).applyMatrix4(held.matrixWorld);}
- function updateNet(state,position,yaw,t){net.visible=['net-ready','net-scooping','net-struggling','caught'].includes(state);bubbles.visible=['net-ready','net-scooping','net-struggling'].includes(state);if(!net.visible)return;side.set(Math.cos(yaw),0,-Math.sin(yaw));let x=.85,roll=0,y=.1;if(state==='net-scooping'){const p=THREE.MathUtils.clamp((t-updateNet.startedAt)/.7,0,1);x=.85*(1-p);roll=-Math.sin(p*Math.PI)*Math.PI/2;y=.1-Math.sin(p*Math.PI)*.18+p*.3;}if(state==='net-struggling'||state==='caught'){x=0;y=.4+(state==='net-struggling'?Math.sin(t*24)*.025:0);}net.position.copy(position).addScaledVector(side,x);net.position.y+=y;net.rotation.set(0,yaw,roll);for(let i=0;i<24;i++){const a=i*2.399963,r=.1+(i%5)*.045,k=i*3,life=(t*(.5+(i%3)*.1)+i/24)%1;bubbleData[k]=position.x+Math.cos(a)*r;bubbleData[k+1]=waterLevel+.015+life*.16;bubbleData[k+2]=position.z+Math.sin(a)*r;}bubbleGeometry.attributes.position.needsUpdate=true;}
+ function updateNet(state,position,yaw,t){net.visible=['net-ready','net-scooping','net-struggling','caught'].includes(state);bubbles.visible=['net-ready','net-scooping','net-struggling'].includes(state);if(!net.visible)return;side.set(Math.cos(yaw),0,-Math.sin(yaw));let x=.85,roll=0,y=.1;if(state==='net-scooping'){const p=THREE.MathUtils.clamp((t-updateNet.startedAt)/.7,0,1);x=.85*(1-p);roll=-Math.sin(p*Math.PI)*Math.PI/2;y=.1-Math.sin(p*Math.PI)*.18+p*.3;}if(state==='net-struggling'||state==='caught'){x=0;y=.4+(state==='net-struggling'?Math.sin(t*24)*.025:0);}net.position.copy(position).addScaledVector(side,x);net.position.y+=y;net.rotation.set(0,yaw,roll);
+   net.userData.stage=state;net.userData.time=t;
+   for(let i=0;i<24;i++){const a=i*2.399963,r=.1+(i%5)*.045,k=i*3,life=(t*(.5+(i%3)*.1)+i/24)%1;bubbleData[k]=position.x+Math.cos(a)*r;bubbleData[k+1]=waterLevel+.015+life*(detailNet?.057:.16);bubbleData[k+2]=position.z+Math.sin(a)*r;}bubbleGeometry.attributes.position.needsUpdate=true;}
  function hide(){held.visible=mainLine.line.visible=net.visible=bubbles.visible=false;for(const p of ground)p.rod.visible=p.line.visible=p.marker.visible=false;}
- return {held,mainLine,ground,net,bubbles,drawLine,setWaitingModel,updateGround,updateHeld,updateNet,hide,projectedPoint(slot,target){
+ return {held,mainLine,ground,net,bubbles,drawLine,setWaitingModel,setNetModel,get detailedNet(){return !!detailNet;},updateGround,updateHeld,updateNet,hide,projectedPoint(slot,target){
    const p=ground[slot];p.rod.updateMatrixWorld(true);
    if(p.detail)target.copy(p.tip);else target.set(0,.5,-2.6);
    return target.applyMatrix4(p.rod.matrixWorld);

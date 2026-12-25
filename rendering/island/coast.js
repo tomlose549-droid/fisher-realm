@@ -5,10 +5,10 @@ import {ownTree} from '../resources.js';
 
 // Consume the same grid for both passes. Drop submerged bottom beyond sight
 // and dry water triangles; mixed shoreline triangles meet the plane at y=0.
-export function grid(scope,sea){
+export function grid(scope,sea,read=sample){
  const p=[],depth=[],uv=[],color=[],idx=[],n=X.length;
  for(let j=0;j<Z.length;j++)for(let i=0;i<n;i++){
-   const x=X[i],z=Z[j],y=sample(i,j),k=j*n+i;
+   const x=X[i],z=Z[j],y=read(i,j),k=j*n+i;
    p.push(x,sea?0:y,z);
    depth.push(-y);
    if(!sea){

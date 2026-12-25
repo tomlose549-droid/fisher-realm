@@ -24,11 +24,19 @@ test('Indian Island is free and open, and keeps the original lake pool after the
  assert.ok(ISLAND_LOCATION.x<BYNOE_LOCATION.x&&ISLAND_LOCATION.y<BYNOE_LOCATION.y);
 });
 
-test('Both sandbars are dry and leave an open 23 m channel in front of the beach',()=>{
+test('Only classic retains the two bars, all tiers preserve the strand and distant island',()=>{
  const [x,,z]=island.spawn.position;
  assert.equal(island.isWater(x,z),false);
  for(let d=5;d<=23;d+=.25)assert.ok(island.isWater(x,z-d,.98));
- for(const [x,z] of [[-14,9],[20,3],[-48,-72]])assert.equal(island.isWater(x,z),false);
+ let tier='low';
+ const {isWater}=getMapContext(id,()=>tier);
+ for(tier of ['low','medium','high','low']){
+   for(const [px,pz] of [[-14,9],[20,3]]){
+     assert.equal(isWater(px,pz,.98),tier!=='low');
+     assert.ok(height(px,pz)<-.4);
+   }
+   assert.ok(!isWater(-48,-72)&&!isWater(x,z)&&isWater(x,z-23,.98));
+ }
  for(let j=1;j<Z.length;j+=3)for(let i=1;i<X.length;i+=3){
    for(const t of [.2,.8]){
      const px=X[i-1]*(1-t)+X[i]*t,pz=Z[j-1]*(1-t)+Z[j]*t;

@@ -21,9 +21,13 @@ export function opticalWater(scope,profile,g,level,riverColor,glare='1.',surface
  const reflector=scope.own(new Reflector(scope.own(new THREE.PlaneGeometry(1,1)),{textureWidth:profile.reflection[0],textureHeight:profile.reflection[1],multisample:0,clipBias:.002}));reflector.rotation.x=-Math.PI/2;reflector.position.y=level;reflector.updateMatrixWorld(true);const reflect=reflector.onBeforeRender.bind(reflector);reflector.onBeforeRender=()=>{};
  const refraction=scope.own(new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true}));refraction.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
  const inversePlane=reflector.matrixWorld.clone().invert();const u={time:{value:0},reflection:{value:reflector.getRenderTarget().texture},mirrorMatrix:{value:new THREE.Matrix4()},sceneColor:{value:refraction.texture},sceneDepth:{value:refraction.depthTexture},resolution:{value:new THREE.Vector2(1,1)},vp:{value:new THREE.Matrix4()},invVP:{value:new THREE.Matrix4()},entry:{value:Array.from({length:4},()=>new THREE.Vector3(999,0,999))},daylight:{value:1},sunTint:{value:new THREE.Vector3(1,.9,.75)},high:{value:profile===undefined?0:profile.refractionScale>.7?1:0},sunDirection:{value:new THREE.Vector3(-.42,.82,.37)}};
+ u.splashFronts={value:Array.from({length:4},()=>new THREE.Vector4())};
+ u.splashCount={value:0};
  const vertex=`attribute float bed;varying float depth;varying vec3 world;varying vec4 mirror;uniform mat4 mirrorMatrix;void main(){depth=bed;vec4 p=modelMatrix*vec4(position,1.);world=p.xyz;mirror=mirrorMatrix*p;gl_Position=projectionMatrix*viewMatrix*p;}`;
  const fragment=`
  uniform float time,high,daylight;
+ uniform vec4 splashFronts[4];
+ uniform int splashCount;
  uniform sampler2D reflection,sceneColor,sceneDepth;
  uniform vec2 resolution;
  uniform vec3 sunDirection,sunTint,entry[4];
@@ -51,6 +55,17 @@ export function opticalWater(scope,profile,g,level,riverColor,glare='1.',surface
    for(int i=0;i<4;i++){
       vec2 r=p-entry[i].xz;float l=length(r);
       d+=r/max(.01,l)*sin(86.*l-time*6.)*.024*(1.-smoothstep(.02,.31,l));
+   }
+   // Displace both optical paths, including the dark trough behind a crest.
+   for(int i=0;i<4;i++){
+     if(i>=splashCount)break;
+     vec4 front=splashFronts[i];
+     vec2 off=p-front.xy;
+     float r=length(off),gap=r-front.z;
+     if(gap<.22&&gap>-.58){
+       float a=gap+.026*sin(13.*off.x+time*3.)+.031*sin(17.*off.y);
+       d+=off/max(.04,r)*sin(32.*a)*front.w*exp(-abs(a)*6.);
+     }
    }
    ${surface.slope??''}
    vec3 n=normalize(vec3(d.x,1.,d.y));

@@ -3,7 +3,7 @@ import {ResourceScope,ownTree} from '../resources.js';
 import {classicPools,classicGrass,classicSky} from '../classic-outdoors.js';
 import {classicGrove} from '../pond-grove.js';
 import {bladeGeometry} from '../amazon/classic-grove.js';
-import {MAP,height,rng} from './config.js';
+import {MAP,classicHeight as height,classicSample,rng} from './config.js';
 import {grid} from './coast.js';
 import {classicWater} from './water.js';
 
@@ -13,7 +13,7 @@ const ground=(x,z,dy=0)=>new T.Vector3(x,height(x,z)+dy,z);
 const mat=(color,extra={})=>new T.MeshStandardMaterial({color,roughness:.91,...extra});
 
 function beach(scope,range){
-  const g=grid(scope,false),{position:p,color:c}=g.attributes;
+  const g=grid(scope,false,classicSample),{position:p,color:c}=g.attributes;
   const sand=new T.Color(0xe4c89c),grass=new T.Color(0x76a032),tint=new T.Color();
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);

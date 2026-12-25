@@ -14,11 +14,18 @@ export const WATER_EFFECT_PRESETS=Object.freeze(Object.fromEntries(Object.entrie
 // All casts and continuous splashes reuse these meshes/particles, including at the 6/10m/s tiers.
 export function createWaterEffects(scene,{waterLevel=0}={}){
  const root=new THREE.Group();root.name='fishing-water-ripples';scene.add(root);
+ const classic=new THREE.Group();root.add(classic);
+ let detail=null;
+ function setDetail(next){
+  detail?.root.removeFromParent();detail=next;
+  classic.visible=!detail;
+  if(detail)root.add(detail.root);
+ }
  const geometry=new THREE.RingGeometry(.82,1,48),pool=[];
  const bright=new THREE.Color('#eefaff'),quiet=new THREE.Color('#d0e8cb');
  const counts=Object.fromEntries(Object.keys(WATER_EFFECT_PRESETS).map(kind=>[kind,0])),last={};let cursor=0;
  for(let i=0;i<POOL_SIZE;i++){
-  const group=new THREE.Group();group.visible=false;root.add(group);const rings=[];
+  const group=new THREE.Group();group.visible=false;classic.add(group);const rings=[];
   for(let j=0;j<3;j++){
    const material=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,
     uniforms:{tint:{value:bright},alpha:{value:0},inner:{value:.82},phase:{value:0},quiet:{value:0}},
@@ -45,17 +52,19 @@ export function createWaterEffects(scene,{waterLevel=0}={}){
    #include <colorspace_fragment>
   }`,
  }));
- drops.frustumCulled=false;drops.name='fishing-splash-droplets';drops.visible=false;drops.renderOrder=3;root.add(drops);
+ drops.frustumCulled=false;drops.name='fishing-splash-droplets';drops.visible=false;drops.renderOrder=3;classic.add(drops);
  const resources=createResourceScope(root);
- function pulse(kind,position,time,strength=1){
+ function pulse(kind,position,time,strength=1,yaw=0){
   const settings=WATER_EFFECT_PRESETS[kind];if(resources.disposed||!settings||!Number.isFinite(strength)||strength<=0)return;
   const slot=pool[cursor];cursor=(cursor+1)%pool.length;
-  Object.assign(slot,{at:time,kind,settings,strength,particles:Math.min(PARTICLES_PER_PULSE,Math.ceil(settings.drops*strength))});
+  Object.assign(slot,{at:time,kind,settings,strength,yaw,particles:Math.min(PARTICLES_PER_PULSE,Math.ceil(settings.drops*strength))});
   slot.group.position.set(position.x,waterLevel+.012,position.z);slot.group.visible=true;
   counts[kind]++;last[kind]={at:time,position:[position.x,waterLevel+.012,position.z],radius:settings.radius*strength,height:settings.height*strength,particles:slot.particles};
  }
  function update(time){
-  if(resources.disposed)return;let particleCount=0;
+  if(resources.disposed)return;
+  if(detail){detail.update(pool,time,waterLevel);return;}
+  let particleCount=0;
   for(const slot of pool){
    if(!slot.settings)continue;const age=time-slot.at,s=slot.settings;
    slot.group.visible=age>=0&&age<s.life+.24;
@@ -76,5 +85,5 @@ export function createWaterEffects(scene,{waterLevel=0}={}){
   dropGeometry.setDrawRange(0,particleCount);drops.visible=particleCount>0;
   for(const attribute of Object.values(dropGeometry.attributes))attribute.needsUpdate=true;
  }
- return {pulse,update,dispose:()=>resources.dispose(),hide(){root.visible=false;},show(){root.visible=true;},snapshot(){return {emitted:{...counts},last:{...last},active:pool.filter(slot=>slot.group.visible).length,poolSize:POOL_SIZE,activeParticles:dropGeometry.drawRange.count,particleCapacity:capacity};}};
+ return {pulse,update,setDetail,dispose(){setDetail(null);resources.dispose();},hide(){root.visible=false;},show(){root.visible=true;},snapshot(){return {emitted:{...counts},last:{...last},active:pool.filter(slot=>slot.group.visible).length,poolSize:POOL_SIZE,detailed:!!detail,activeParticles:detail?detail.particles:dropGeometry.drawRange.count,particleCapacity:capacity};}};
 }

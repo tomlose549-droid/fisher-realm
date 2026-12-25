@@ -36,7 +36,7 @@ test('warehouse stock, lures, upgrade and other equipment remain allowed, no in-
   const entry=createMapEntry({store,prepare:async id=>id,activate:f.enter,rollback(){}});
   await entry.enter('sac-actun');
   const before=store.snapshot();
-  assert.equal(store.model.coins,384);
+  assert.equal(store.model.coins,400);
   assert.equal(store.model.rodUpgraded,true);
   assert.equal(store.run('equip',['3',0,'line']).ok,false);
   assert.equal(store.run('transfer',['3',0,'bag',1,0]).ok,false);

@@ -11,6 +11,14 @@ export function mustStruggleInNet(name){const fish=FISH_DATA.find(f=>f.name===na
 const species=new Map(FISH_DATA.map(f=>[f.name,f]));
 const rank=fish=>FISH_QUALITIES.indexOf(fish.quality);
 
+export function lingerChance(fish,isDiscovered){
+ if(!fish)return 0;
+ const yellow=rank(fish)>=FISH_QUALITIES.indexOf('yellow');
+ if(fish.seaFish)return yellow ? .4 : 0;
+ if(yellow)return .22;
+ return rank(fish)>=FISH_QUALITIES.indexOf('dark purple')&&!isDiscovered(fish.id) ? .22 : 0;
+}
+
 // A failed return roll must not get a second chance in the normal fish pool.
 // Keep the relative weights of the other species, including this cast's lure.
 function pickOther(sample,table,name){
@@ -38,9 +46,8 @@ export class ThreeRodSession{
  tryLinger(rod){
   if(rod.returning||rod.session.forcedCastFish||this.encounters?.exclusive)return false;
   const fish=species.get(rod.session.profile.name);
-  if(!fish||rank(fish)<FISH_QUALITIES.indexOf('dark purple'))return false;
-  if(rank(fish)<FISH_QUALITIES.indexOf('yellow')&&this.isDiscovered(fish.id))return false;
-  if(unit(this.random)>=.22)return false;
+  const chance=lingerChance(fish,this.isDiscovered);
+  if(!chance||unit(this.random)>=chance)return false;
   this.lingering={fish,chance:60};
   return true;
  }

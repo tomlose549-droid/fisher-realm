@@ -1,7 +1,7 @@
 import {FISH_CATALOG,DEFAULT_CATCH_COLOR,STRUGGLE_PHASES as PHASES} from './fish-data.js';
 import {getMapEncounterTable} from './map-registry.js';
 // Meters, radians, monotonic seconds; resource ticks are independent of rendering.
-export const FISHING=Object.freeze({distance:23,flight:.8,minWait:15,maxWait:60,hookWindow:3.7,baseSpeed:3.75,catchDistance:1.25,recastDelay:.8,noticeDelay:.3,noticeFadeAt:4.5,noticeFadeDuration:.6,maxDistance:50,landGraceDistance:10,shoreHitDamage:15,shoreHitInterval:.1,shoreStaminaGrace:.5,lineMaximum:100,regenDelay:.95,regenInterval:.1,regenAmount:2.5});
+export const FISHING=Object.freeze({distance:23,flight:.8,minWait:15,maxWait:60,hookWindow:3.7,baseSpeed:3.75,catchDistance:1.25,recastDelay:.8,noticeDelay:.3,noticeFadeAt:4.5,noticeFadeDuration:.6,maxDistance:50,seaMaxDistance:75,landGraceDistance:10,shoreHitDamage:15,shoreHitInterval:.1,shoreStaminaGrace:.5,lineMaximum:100,regenDelay:.95,regenInterval:.1,regenAmount:2.5});
 export const FISH_SPECIES=FISH_CATALOG.profiles;
 // Preserve named exports consumed by existing callers and species-specific tests.
 export const {TILAPIA,BLUEGILL,REDEAR,BLACKBERRY_BASS,GOLDEN_SHINER,NILE_TILAPIA,COMMON_CARP,EUROPEAN_PERCH,WHITE_CATFISH,CHANNEL_CATFISH,LARGEMOUTH_BASS,CHAIN_PICKEREL,LEOPARD_PLECO,LONGNOSE_GAR,MAYAN_CICHLID,OSCAR,FLORIDA_GAR,YELLOW_BULLHEAD,BOWFIN}=FISH_CATALOG.byId;
@@ -41,6 +41,7 @@ export class FishingSession{
     this.regenAmount=FISHING.regenAmount;this.lineMaximum=100;this.reelBaseSpeed=3.75;this.fishSpeedScale=1;this.durability=100;this.fishStamina=fish.stamina;this.fishPhase=null;this.phaseEndsAt=Infinity;this.round=0;this.roundYaw=0;this.phaseSide=0;this.struggleYaw=0;
     this.damageClock=0;this.staminaClock=0;this.lastDamageAt=null;this.nextRegenAt=Infinity;
   }
+  get maxDistance(){return this.profile.seaFish?FISHING.seaMaxDistance:FISHING.maxDistance;}
   get distance(){return Math.hypot(this.fishX-this.player.x,this.fishZ-this.player.z);}
   get fishYaw(){return this.distance>EPS?Math.atan2(this.player.x-this.fishX,this.player.z-this.fishZ):this.castYaw;}
   get angle(){return Math.abs(signedAngle(this.rodYaw-this.fishYaw))*180/Math.PI;}
@@ -164,7 +165,7 @@ export class FishingSession{
     if(nd<=FISHING.catchDistance+EPS&&this.reeling){event='caught';fraction=circleCrossing(x,z,dx,dz,FISHING.catchDistance,true)??1;}
     const burst=this.profile.behavior?.lastBurst;
     if(this.fishPhase==='exhausted'&&!this.lastBurstUsed&&burst&&this.reeling&&d>burst.distance&&nd<=burst.distance+EPS){const u=circleCrossing(x,z,dx,dz,burst.distance,true)??1;if(u<=fraction){event='last-burst';fraction=u;}}
-    if(nd>FISHING.maxDistance+EPS){const u=circleCrossing(x,z,dx,dz,FISHING.maxDistance,false)??1;if(u<=fraction){event='escaped';fraction=u;}}
+    if(nd>this.maxDistance+EPS){const u=circleCrossing(x,z,dx,dz,this.maxDistance,false)??1;if(u<=fraction){event='escaped';fraction=u;}}
     const isLand=u=>Math.hypot(x+dx*u,z+dz*u)>FISHING.landGraceDistance+EPS&&!this.isWater(this.player.x+x+dx*u,this.player.z+z+dz*u);
     if(isLand(1)){
       let low=0,high=1;for(let i=0;i<26;i++){const mid=(low+high)/2;if(isLand(mid))high=mid;else low=mid;}

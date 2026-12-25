@@ -22,8 +22,12 @@ export function wearFields(raw){
   if(!Number.isInteger(lineWear)||lineWear<1||lineWear>config.maxWear)throw Error('鱼线耐久资料异常，已停止加载以保护存档。');
   return {lineWear};
 }
-export function tackleStats(equipment={},upgraded=false){
-  const line=tackleFor(equipment.line?.name),reel=tackleFor(equipment.reel?.name);
+// Legacy saves keep their original reel in the freshwater slot.
+export const reelSlot=water=>water==='sea'?'seaReel':'reel';
+export const slotKind=slot=>slot==='seaReel'?'reel':slot;
+export const tackleSlots=Object.freeze(['line','reel','seaReel']);
+export function tackleStats(equipment={},upgraded=false,water='fresh'){
+  const line=tackleFor(equipment.line?.name),reel=tackleFor(equipment[reelSlot(water)]?.name);
   return Object.freeze({
     lineMaximum:100+(upgraded?ROD_UPGRADE.lineBonus:0)+(line?.lineBonus??0)+(reel?.lineBonus??0),
     reelBaseSpeed:3.75+(upgraded?ROD_UPGRADE.reelBonus:0)+(line?.reelBonus??0)+(reel?.reelBonus??0),

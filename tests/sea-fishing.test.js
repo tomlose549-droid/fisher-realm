@@ -26,6 +26,28 @@ test('the batfish has an equal island share, cannot be sold and never lingers',(
   assert.equal(round.lingering,null);
 });
 
+const islandAdditions=['平头鲻','沙鲈','条纹笛鲷','印度尼西亚笛鲷','澳洲海滩鲑'];
+test('new island species use equal sea shares and cannot be sold before pricing',()=>{
+  for(const name of islandAdditions){
+    const fish=FISH_DATA.find(f=>f.name===name);
+    assert.equal(fish.seaFish,true);
+    assert.equal(fish.naturalMap,'indian-island');
+    assert.equal(island.encounters.probabilityFor(fish.id),100/island.fishPool.length);
+    assert.equal(lingerChance(fish,()=>false),0);
+    const model=new PlayerStorage(),gift=model.giveFish(name);
+    assert.ok(gift.ok);
+    const saved=model.serialize();
+    assert.match(model.sell(gift.item.id,gift.box).error,/未定价/);
+    assert.deepEqual(model.serialize(),saved);
+  }
+});
+
+test('new island species are available to gifts and commands in the isolated database',async t=>{
+  const {db}=await cloudDatabase();t.after(()=>db.close());
+  const result=await db.query('select name from fr_private.gift_fish_names where name = any($1::text[])',[islandAdditions]);
+  assert.deepEqual(new Set(result.rows.map(r=>r.name)),new Set(islandAdditions));
+});
+
 test('sea fish require yellow even when undiscovered and keep the same chance after discovery',()=>{
   for(const known of [true,false]){
     for(const quality of ['turquoise','dark purple','violet','pink','yellow','orange','red','dark red']){

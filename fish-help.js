@@ -8,7 +8,7 @@ const colorText=value=>colors[value.toLowerCase()]??value;
 // Pure formatting makes additions and tuning use the same data as the game.
 export function buildFishHelp(entries=FISH_DATA,encounters=getMapEncounterTable()){
   const count=entries.length;
-  const summary=count?`目前有${count}种鱼：${entries.map(f=>f.name).join('、')}。普通抛竿按当前地图的鱼池独立随机遇鱼。错过咬钩、拉鱼或抄网失败时，黄色及以上的鱼，以及图鉴未解锁的深紫色及以上的鱼，有22%概率在四周徘徊。本次留在钓点期间，接下来六竿的重遇概率依次为60%、50%、40%、30%、20%、10%。重遇时鱼恢复全部耐力，徘徊结束。无论是否钓获，下次抽到同品质或更高品质的鱼时，都会从当前地图全鱼池重抽一次，可能抽到更低品质。`:'目前暂无鱼种。';
+  const summary=count?`目前有${count}种鱼：${entries.map(f=>f.name).join('、')}。普通抛竿按当前地图的鱼池独立随机遇鱼。错过咬钩、拉鱼或抄网失败时，淡水鱼中，黄色及以上的鱼，以及图鉴未解锁的深紫色及以上的鱼，有22%概率在四周徘徊。海鱼只有黄色及以上才有40%概率徘徊，低于黄色即使图鉴未解锁也不会徘徊。本次留在钓点期间，接下来六竿的重遇概率依次为60%、50%、40%、30%、20%、10%。重遇时鱼恢复全部耐力，徘徊结束。无论是否钓获，下次抽到同品质或更高品质的鱼时，都会从当前地图全鱼池重抽一次，可能抽到更低品质。`:'目前暂无鱼种。';
   const profiles=entries.map(f=>{
     const s=f.struggle,times=s.durations??[s.firstDuration,s.secondDuration];
     const angle=s.minAngle===s.maxAngle?`${s.minAngle}°`:`${s.minAngle}°–${s.maxAngle}°`;
@@ -20,7 +20,7 @@ export function buildFishHelp(entries=FISH_DATA,encounters=getMapEncounterTable(
       `力量：挣扎中收线时，每${f.strength.interval}秒降低${f.strength.amount}点线韧性。休息：每轮${f.restDuration}秒。速度：挣扎时每秒${f.speed}米。耐力：${f.stamina}。`,
       `挣扎：每轮随机先左或右，从横向朝本轮正前方转${angle}，${movement}${pause}全部挣扎结束后休息${f.restDuration}秒。`,
       `特殊属性：${f.specials.length?f.specials.join('；'):'无'}。背包：高${f.inventory.h}格×宽${f.inventory.w}格，不支持旋转。`,
-      `当前地图遇鱼概率：${probabilityText}。`,
+      `当前地图遇鱼概率：${probabilityText}。${f.seaFish?`海鱼，超过${FISHING.seaMaxDistance}米时逃脱。`:''}`,
       `钓获文字色：${colorText(f.catchColor??DEFAULT_CATCH_COLOR)}；背包底色：${colorText(f.inventory.color)}。`
     ]};
   });
@@ -40,5 +40,5 @@ export function renderFishHelp(doc=document,entries=FISH_DATA,encounters=getMapE
   // Cached entries predate this slot but keep the resource paragraph directly
   // after the generated profiles. Update that paragraph too, without a reload.
   const rules=doc.querySelector('#help-resource-rules')??doc.querySelector('#help-fish-profiles').nextElementSibling;
-  if(rules?.tagName==='P'){rules.id='help-resource-rules';rules.textContent=`通常鱼耐力为零后永久休息；具有特殊属性的鱼以鱼种说明为准。鱼挣扎且收线时扣线韧性并削减鱼耐力；离玩家大于${FISHING.landGraceDistance}米撞岸还会独立扣${FISHING.shoreHitDamage}点线韧性，立即正常换边，保留当前段剩余时间，不跳段、不插入停顿。转向后仍持续撞岸时，每${FISHING.shoreHitInterval}秒可再次扣除并换边；每次撞岸后的${FISHING.shoreStaminaGrace}秒内收线不削减鱼耐力，再次撞岸会重新计时。松开左键或鱼休息时可等待线韧性恢复。线韧性为零或鱼超过${FISHING.maxDistance}米仍会失败。`;}
+  if(rules?.tagName==='P'){rules.id='help-resource-rules';rules.textContent=`通常鱼耐力为零后永久休息；具有特殊属性的鱼以鱼种说明为准。鱼挣扎且收线时扣线韧性并削减鱼耐力；离玩家大于${FISHING.landGraceDistance}米撞岸还会独立扣${FISHING.shoreHitDamage}点线韧性，立即正常换边，保留当前段剩余时间，不跳段、不插入停顿。转向后仍持续撞岸时，每${FISHING.shoreHitInterval}秒可再次扣除并换边；每次撞岸后的${FISHING.shoreStaminaGrace}秒内收线不削减鱼耐力，再次撞岸会重新计时。松开左键或鱼休息时可等待线韧性恢复。线韧性为零、淡水鱼超过${FISHING.maxDistance}米或海鱼超过${FISHING.seaMaxDistance}米时钓鱼失败。`;}
 }

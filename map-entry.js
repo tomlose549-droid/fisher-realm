@@ -1,5 +1,8 @@
 import {SHOP_BY_NAME} from './item-data.js';
 
+import {reelSlot} from './equipment-rules.js';
+
+export const waterForMap=id=>id==='indian-island'?'sea':'fresh';
 const restrictedMaps=new Set(['summer-pond','amazon-confluence','amazon-flooded-forest','sac-actun','bynoe-harbour']);
 export function restrictedTackle(id,name){
  const product=SHOP_BY_NAME[name];
@@ -7,7 +10,7 @@ export function restrictedTackle(id,name){
 }
 export function blockedCarry(id,model){
  if(!restrictedMaps.has(id))return [];
- return [...Object.values(model.equipment??{}),...(model.inventory?.items??[])]
+ return [model.equipment?.line,model.equipment?.[reelSlot(waterForMap(id))],...(model.inventory?.items??[])]
    .filter(item=>item&&restrictedTackle(id,item.name));
 }
 function checkCarry(id,model){

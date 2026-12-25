@@ -22,6 +22,7 @@ export function createFishCatalog(entries){
     if(!pending&&(e.salePending!==undefined||!Number.isSafeInteger(e.sellPrice)||e.sellPrice<0))fail(label,'sellPrice must be an explicit nonnegative safe integer or explicitly pending');
     if(e.quality!==undefined&&!FISH_QUALITIES.includes(e.quality))fail(label,'invalid quality');
     if(e.commandOnly!==undefined&&typeof e.commandOnly!=='boolean')fail(label,'invalid commandOnly flag');
+    if(e.seaFish!==undefined&&typeof e.seaFish!=='boolean')fail(label,'invalid sea fish flag');
     if(e.naturalMap!==undefined&&(e.commandOnly||typeof e.naturalMap!=='string'||!e.naturalMap.trim()))fail(label,'invalid natural map restriction');
     if(!positive(e.strength?.amount)||!positive(e.strength?.interval))fail(label,'strength amount/interval must be positive');
     if(!positive(e.restDuration)||!positive(e.speed)||!positive(e.stamina))fail(label,'restDuration/speed/stamina must be positive');
@@ -128,7 +129,8 @@ export const FISH_DATA=freeze([
   {"id":"BLACK_BREAM","name":"黑棘鲷","quality":"green","sellPrice":null,"salePending":true,"catchColor":"#008000","strength":{"amount":3,"interval":0.11},"restDuration":4.4,"speed":5.2,"stamina":54,"struggle":{"minAngle":35,"maxAngle":43,"durations":[4,2.1,1.4]},"specials":[],"inventory":{"w":2,"h":2,"color":"#008000","image":"cutouts/黑棘鲷.png"},"naturalMap":"bynoe-harbour"},
   {"id":"MANGROVE_JACK","name":"红树林笛鲷","quality":"pink","sellPrice":null,"salePending":true,"catchColor":"#ff3898","strength":{"amount":3,"interval":0.1},"restDuration":4.6,"speed":5.5,"stamina":89,"struggle":{"minAngle":36,"maxAngle":48,"durations":[4.5,2.9,2.9]},"specials":[],"inventory":{"w":3,"h":2,"color":"#ff3898","image":"cutouts/红树林笛鲷.png"},"naturalMap":"bynoe-harbour"},
   {"id":"KING_THREADFIN","name":"王马鲅","quality":"yellow","sellPrice":null,"salePending":true,"catchColor":"#ffff00","strength":{"amount":4,"interval":0.19},"restDuration":4.6,"speed":6.3,"stamina":98,"struggle":{"minAngle":29,"maxAngle":32,"durations":[6,4.2,2.8,4.4]},"specials":[],"inventory":{"w":4,"h":2,"color":"#ffff00","image":"cutouts/王马鲅.png"},"naturalMap":"bynoe-harbour"},
-  {"id":"BARRAMUNDI","name":"金目鲈","quality":"orange","sellPrice":null,"salePending":true,"catchColor":"#ffa500","strength":{"amount":5,"interval":0.2},"restDuration":4.3,"speed":7.1,"stamina":122,"struggle":{"minAngle":35,"maxAngle":44,"durations":[0.3,0.6,0.7,0.6,0.5,1.5,0.6,1.8,1.9],"switchPause":0.2},"specials":["换边前停顿0.2秒"],"inventory":{"w":4,"h":2,"color":"#ffa500","image":"cutouts/金目鲈.png"},"naturalMap":"bynoe-harbour"}
+  {"id":"BARRAMUNDI","name":"金目鲈","quality":"orange","sellPrice":null,"salePending":true,"catchColor":"#ffa500","strength":{"amount":5,"interval":0.2},"restDuration":4.3,"speed":7.1,"stamina":122,"struggle":{"minAngle":35,"maxAngle":44,"durations":[0.3,0.6,0.7,0.6,0.5,1.5,0.6,1.8,1.9],"switchPause":0.2},"specials":["换边前停顿0.2秒"],"inventory":{"w":4,"h":2,"color":"#ffa500","image":"cutouts/金目鲈.png"},"naturalMap":"bynoe-harbour"},
+  {"id":"SHORTFIN_BATFISH","name":"短鳍蝙蝠鱼","quality":"turquoise","sellPrice":null,"salePending":true,"catchColor":"#40e0d0","strength":{"amount":7,"interval":0.25},"restDuration":5,"speed":7.5,"stamina":77,"struggle":{"minAngle":30,"maxAngle":51,"durations":[3,2,2,1]},"specials":[],"inventory":{"w":2,"h":2,"color":"#40e0d0","image":"cutouts/短鳍蝙蝠鱼.png"},"naturalMap":"indian-island","seaFish":true}
 ]);
 
 export const FISH_CATALOG=createFishCatalog(FISH_DATA);

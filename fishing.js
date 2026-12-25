@@ -81,7 +81,7 @@ export function createFishing({scene,camera,player,mapContext,isDiscovered,owner
    if(e.type==='hooked'){sounds.play('hooked');pointerX=null;lastTrailAt=-Infinity;waves?.pulse('hook',surface(),e.at,hookScale(session.profile.name));onHook();toast('已提竿 · 移动鼠标转竿，按住左键收线');}
    if(e.type==='missed'){missed=true;lingering||=e.lingering;lossMessages.push('竿'+(e.slot+1)+'错过咬钩');}
    if(e.type==='shore-hit')toast((dry?'撞到袋壁':'鱼撞岸')+' · 线韧性 -'+e.amount);
-   if(e.type==='failed'){if(e.reason==='line-broken')sounds.play('broken');const messages=dry?{'line-broken':'鱼线断了',escaped:'薯片超出50米',landed:'薯片落在袋口外','net-timeout':'未及时抄起薯片','net-escaped':'薯片掉出抄网'}:{'line-broken':'鱼线断了',escaped:'鱼跑出50米',landed:'鱼跑到了10米外陆地','net-timeout':'未及时抄鱼，鱼逃走了','net-escaped':'未及时确认，鱼从网中逃走了'};if(e.reason!=='interrupted'){lingering||=e.lingering;lossMessages.push(messages[e.reason]||'钓鱼失败');}onReady(session.castYaw);}
+   if(e.type==='failed'){if(e.reason==='line-broken')sounds.play('broken');const messages=dry?{'line-broken':'鱼线断了',escaped:'薯片超出50米',landed:'薯片落在袋口外','net-timeout':'未及时抄起薯片','net-escaped':'薯片掉出抄网'}:{'line-broken':'鱼线断了',escaped:`鱼跑出${session.maxDistance}米`,landed:'鱼跑到了10米外陆地','net-timeout':'未及时抄鱼，鱼逃走了','net-escaped':'未及时确认，鱼从网中逃走了'};if(e.reason!=='interrupted'){lingering||=e.lingering;lossMessages.push(messages[e.reason]||'钓鱼失败');}onReady(session.castYaw);}
    if(e.type==='net-ready'){leftHeld=false;lastNetWave=-Infinity;waves?.pulse('catch',surface(),e.at);toast(dry?'换上抄网 · 10秒内点击标记抄起薯片':'换上抄网 · 10秒内点击水波气泡处');}
    if(e.type==='scoop')props.updateNet.startedAt=e.at;
    if(e.type==='net-struggling')toast(dry?'薯片快掉了 · 2.6秒内再点击一下':'鱼在网里挣扎 · 2.6秒内再点击一下');

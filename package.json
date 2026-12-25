@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.110.1",
+  "version": "0.111.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -171,6 +171,7 @@
       "rendering/bynoe/water.js",
       "rendering/waiting-pond.js",
       "maps/indian-island.js",
+      "maps/indian-island-fish.js",
       "rendering/island/classic.js",
       "rendering/island/coast.js",
       "rendering/island/config.js",

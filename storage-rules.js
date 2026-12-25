@@ -2,7 +2,7 @@ import {blockedCarry} from './map-entry.js';
 import {REDEEM_CODES,restoreRedemptions} from './redeem-codes.js';
 import {productUnlocked,restoreShopProgress,findShopQuest,activeShopQuest,shopGiftRequirement,SHOP_TRACKS} from './shop-progression.js';
 import {restoreQuests,hasQuestProgress,currentQuest,giftRequirement,questReward,SIDE_QUEST,MAIN_QUESTS,rewardedMain,setMainProgress,sideQuestUnlocked} from './quest-rules.js';
-import {ROD_UPGRADE,tackleFor,tackleStats,wearRoll} from './equipment-rules.js';
+import {ROD_UPGRADE,tackleFor,tackleStats,tackleSlots,slotKind,wearRoll} from './equipment-rules.js';
 import {BACKPACK_LEVELS} from './backpack-upgrades.js';
 import {FishInventory} from './inventory-rules.js';
 import {ITEMS,SHOP_BY_NAME,isFishName,isCatchName,isShopName,isRewardName,knownItem,quantityOf,quantityFields,stackLimit,itemUnitSalePrice,bestLure} from './item-data.js';
@@ -53,9 +53,9 @@ export class PlayerStorage{
       if(Number.isInteger(storage.activeBox)&&this.boxes[storage.activeBox]?.unlocked)this.activeBox=storage.activeBox;
     }
     if(storage){
-      for(const slot of ['line','reel']){
+      for(const slot of tackleSlots){
         const raw=storage.equipment?.[slot];if(raw==null)continue;
-        if(tackleFor(raw.name)?.slot!==slot||used.has(String(raw.id)))throw Error('已装备物品资料异常，已停止加载以保护存档。');
+        if(tackleFor(raw.name)?.slot!==slotKind(slot)||used.has(String(raw.id)))throw Error('已装备物品资料异常，已停止加载以保护存档。');
         this.equipment[slot]=restore(raw);
       }
       if(Number.isSafeInteger(storage.castSequence)&&storage.castSequence>=0)this.castSequence=storage.castSequence;
@@ -262,14 +262,14 @@ export class PlayerStorage{
     this.boxes=boxes;
     const stored=new Set(items);
     this.inventory.items=this.inventory.items.filter(item=>!stored.has(item));
-    for(const slot of ['line','reel'])if(stored.has(this.equipment[slot]))this.equipment[slot]=null;
+    for(const slot of tackleSlots)if(stored.has(this.equipment[slot]))this.equipment[slot]=null;
     return {ok:true,count:items.length};
   }
   equip(id,source,slot){
     if(this.pendingCast)return {ok:false,error:'本轮钓鱼结束后才能装卸装备。'};
-    if(!['line','reel'].includes(slot))return {ok:false,error:'无效装备槽。'};
+    if(!tackleSlots.includes(slot))return {ok:false,error:'无效装备槽。'};
     const from=source==='bag'?this.inventory.items:this.boxes[source]?.unlocked?this.boxes[source].items:null,item=from?.find(i=>i.id===id&&i.x!==null);
-    if(!item||tackleFor(item.name)?.slot!==slot)return {ok:false,error:'请选择对应类型的装备。'};
+    if(!item||tackleFor(item.name)?.slot!==slotKind(slot))return {ok:false,error:'请选择对应类型的装备。'};
     const old=this.equipment[slot];
     if(old){
       const w=source==='bag'?this.inventory.width:BOX_SIZE,h=source==='bag'?this.inventory.height:BOX_SIZE;
@@ -280,7 +280,7 @@ export class PlayerStorage{
   }
   unequip(slot){
     if(this.pendingCast)return {ok:false,error:'本轮钓鱼结束后才能装卸装备。'};
-    if(!['line','reel'].includes(slot)||!this.equipment[slot])return {ok:false,error:'此槽位没有装备。'};
+    if(!tackleSlots.includes(slot)||!this.equipment[slot])return {ok:false,error:'此槽位没有装备。'};
     const item=this.equipment[slot],targets=[this.activeBox,...this.boxes.map((_,i)=>i).filter(i=>i!==this.activeBox)].filter(i=>this.boxes[i].unlocked);
     for(const source of [...targets,'bag']){
       const to=source==='bag'?this.inventory.items:this.boxes[source].items,w=source==='bag'?this.inventory.width:BOX_SIZE,h=source==='bag'?this.inventory.height:BOX_SIZE;
@@ -290,14 +290,14 @@ export class PlayerStorage{
     }
     return {ok:false,error:'背包与已解锁仓库没有足够空位，无法卸下。'};
   }
-  tackleStats(){return tackleStats(this.equipment,this.rodUpgraded);}
-  beginCast(lureId,unit){
+  tackleStats(water){return tackleStats(this.equipment,this.rodUpgraded,water);}
+  beginCast(lureId,unit,water){
     if(this.pendingCast)return {ok:false,error:'上一竿耐久尚未结算，请先重试保存。'};
     if(!this.equipment.line)return {ok:false,error:'没有需要结算的鱼线。'};
     const loss=wearRoll(unit);if(!Number.isSafeInteger(this.castSequence+1))return {ok:false,error:'存档轮次超出范围。'};
     if(lureId){const debit=this.consumeLure(lureId);if(!debit.ok)return debit;}
     this.castSequence++;this.pendingCast={id:this.castSequence,lineId:this.equipment.line.id,...loss};
-    return {ok:true,castId:this.castSequence,equipment:this.tackleStats()};
+    return {ok:true,castId:this.castSequence,equipment:this.tackleStats(water)};
   }
   settleCast(id,outcome){
     const pending=this.pendingCast;
@@ -334,5 +334,5 @@ export class PlayerStorage{
   payMapEntry(cost){if(!validCoins(cost))return {ok:false,error:'入场费无效。'};if(this.coins<cost)return {ok:false,error:`金币不足，需要 ${cost} 金币。`};this.coins-=cost;return {ok:true,cost};}
   setCoins(value){if(!validCoins(value))return {ok:false,error:'请输入非负整数，且不超过 9007199254740991。'};this.coins=value;return {ok:true};}
   clearAll(){const removed=this.inventory.items.reduce((sum,item)=>sum+quantityOf(item),0);this.inventory.items=[];this.coins=0;this.rodUpgraded=false;return {ok:true,removed};}
-  serialize(){return {...this.inventory.serialize(),storage:{version:1,...(this.rodUpgraded?{rodUpgraded:true}:{}),...(this.redemptions.codes.length?{redemptions:structuredClone(this.redemptions)}:{}),...(hasQuestProgress(this.quests)?{quests:structuredClone(this.quests)}:{}),coins:this.coins,activeBox:this.activeBox,boxes:structuredClone(this.boxes),...((this.equipment.line||this.equipment.reel||this.castSequence)?{equipment:structuredClone(this.equipment),castSequence:this.castSequence,pendingCast:this.pendingCast?{...this.pendingCast}:null}:{})}};}
+  serialize(){return {...this.inventory.serialize(),storage:{version:1,...(this.rodUpgraded?{rodUpgraded:true}:{}),...(this.redemptions.codes.length?{redemptions:structuredClone(this.redemptions)}:{}),...(hasQuestProgress(this.quests)?{quests:structuredClone(this.quests)}:{}),coins:this.coins,activeBox:this.activeBox,boxes:structuredClone(this.boxes),...((this.equipment.line||this.equipment.reel||this.equipment.seaReel||this.castSequence)?{equipment:structuredClone(this.equipment),castSequence:this.castSequence,pendingCast:this.pendingCast?{...this.pendingCast}:null}:{})}};}
 }

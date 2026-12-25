@@ -195,6 +195,11 @@ dialog:has(>.coin-balance){position:fixed;padding-top:53px}
 .shop-picture[data-image-state=loading]:after{content:'图片加载中…';position:absolute;font-size:11px;color:#5e3b20}
 .shop-picture[data-image-state=error]:after{content:'图片暂未加载';position:absolute;font-size:11px;color:#7b3728}
 #refit-heading{margin:4px 0 10px;font-size:23px;color:#442711}
+.refit-waters{display:inline-flex;gap:4px;padding:4px;border-radius:10px;background:#76512b24;border:1px solid #77532f55}
+.refit-waters button{min-width:88px;padding:7px 18px;border:0;border-radius:7px;background:transparent;font:inherit;font-size:14px;font-weight:700;color:#543719;cursor:pointer}
+.refit-waters button[aria-pressed=true]{background:#405640;color:#fff9e8;box-shadow:0 1px 4px #44271140}
+.refit-waters button[data-water=sea][aria-pressed=true]{background:#165663}
+.refit-waters button:focus-visible{outline:2px solid #80572f;outline-offset:2px}
 #refit-stats{padding:12px;border:1px solid #77532f77;border-radius:7px;background:#ead0a177;font-size:13px;line-height:1.8;color:#432711}
 #refit-lock{font-size:12px;line-height:1.7;color:#614024}
 .refit-layout{display:grid;grid-template-columns:minmax(250px,.8fr) minmax(300px,1fr);gap:20px}

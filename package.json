@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.109.4",
+  "version": "0.110.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -106,6 +106,8 @@
       "rendering/vegetation.js",
       "rendering/water.js",
       "rendering/lake-tackle.js",
+      "rendering/landing-net.js",
+      "rendering/splash.js",
       "rendering/lake-film.js",
       "rendering/lake-woodland.js",
       "rendering/lake-meadow.js",

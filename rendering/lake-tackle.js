@@ -1,6 +1,8 @@
 import * as T from '../vendor/three.module.js';
 import {DRACOLoader} from '../vendor/addons/loaders/DRACOLoader.js';
 import {ownTree} from './resources.js';
+import {landingNet} from './landing-net.js';
+import {splash} from './splash.js';
 
 async function loadTackle(assets,quality){
  const path='vendor/addons/libs/draco/gltf/';
@@ -114,8 +116,13 @@ export async function tackle({assets,scope,camera,quality,water}){
  collar.position.set(0,-.01,.107);collar.rotation.x=waiting.rotation.x;
  stand.add(post,socket,collar);
  for(const piece of [post,socket,collar])scope.own(piece.geometry);
- let mounted;
- scope.own({dispose(){mounted?.setWaitingModel();}});
+ const net=landingNet(scope,quality==='high',model);
+ const spray=water?.uniforms?.daylight?splash(scope,quality==='high',water.uniforms):null;
+ let mounted,mountedWaves;
+ function detach(){
+   mounted?.setWaitingModel();mounted?.setNetModel();mountedWaves?.setDetail(null);
+ }
+ scope.own({dispose:detach});
  function update(t,gear){
    const {props,s}=gear??{},active=props?.held.visible??false;
    const parent=active?camera:idle??camera;
@@ -138,10 +145,12 @@ export async function tackle({assets,scope,camera,quality,water}){
    if(entries)for(const p of entries)p.set(999,0,999);
    if(!props)return;
    if(mounted!==props){
-     mounted?.setWaitingModel();
-     mounted=props;
+     detach();
+     mounted=props;mountedWaves=gear.waves;
+     mounted.setNetModel(net.head);mountedWaves?.setDetail(spray);
      mounted.setWaitingModel(stand,lastEye);
    }
+   if(props.net.visible)net.pose(camera);
    if(entries)props.ground.forEach((p,i)=>{if(p.marker.visible)entries[i].copy(p.marker.position);});
    if(active){
      props.held.visible=false;

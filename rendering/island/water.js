@@ -2,6 +2,7 @@ import * as T from '../../vendor/three.module.js';
 import {Reflector} from '../../vendor/addons/objects/Reflector.js';
 import {opticalWater} from '../water.js';
 import {classicRipples} from '../classic-outdoors.js';
+import {classicSample} from './config.js';
 import {grid} from './coast.js';
 
 // Turquoise channel, amber tidal flats and a narrow line of broken wavelets.
@@ -59,7 +60,7 @@ export function classicWater(scope,scene,camera,renderer,details){
      #include <colorspace_fragment>
    }`
  }));
- const mesh=new T.Mesh(grid(scope,true),mat);
+ const mesh=new T.Mesh(grid(scope,true,classicSample),mat);
  mesh.name='island-tide';mesh.userData.weatherWater=true;
  const hidden=[mesh,...details],saved=new Array(hidden.length);
  return {mesh,update(t){uniforms.time.value=t;},renderReflection({before,after}={}){

@@ -55,6 +55,9 @@ for(const location of WORLD_LOCATIONS){
   marker.addEventListener('click',()=>{if(marker.hidden||marker.disabled)return;if(selected?.id!==location.id){select(location);say('再次点击同一个白色光点进入钓点');}else void run('enter');});
 }
 document.querySelector('#world-version').textContent='V'+releaseVersion();
+const fishTypes=document.createElement('p');
+fishTypes.id='world-fish-types';
+document.querySelector('#world-preview-fallback').after(fishTypes);
 const storeGear=document.createElement('button');
 storeGear.type='button';storeGear.id='world-store-tackle';storeGear.hidden=true;
 storeGear.textContent='将受限装备存入仓库';
@@ -77,6 +80,12 @@ function select(location){
   for(const [id,marker]of markers){const active=id===location?.id;marker.setAttribute('aria-expanded',String(active));marker.classList.toggle('selected',active);}
   if(!location)return;
   document.querySelector('#world-location-name').textContent=location.name;document.querySelector('#world-region').textContent=location.region;document.querySelector('#world-entry-fee').textContent=location.entryFee?`入场费：${location.entryFee} 金币`:'免费入场';
+  fishTypes.replaceChildren('可钓鱼类',...location.fishTypes.map(type=>{
+    const tag=document.createElement('span');
+    tag.dataset.type=type;
+    tag.textContent=type;
+    return tag;
+  }));
   preview.alt=location.name+' 3D场景预览';preview.hidden=false;document.querySelector('#world-preview-fallback').hidden=true;
   const source=assetUrl(location.preview);if(preview.src!==source)preview.src=source;
 }

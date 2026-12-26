@@ -1,5 +1,5 @@
 export const FISH_QUALITIES=Object.freeze(["grey", "white", "light green", "green", "turquoise", "blue", "indigo", "dark purple", "violet", "pink", "yellow", "orange", "red", "dark red"]);
-export const STRUGGLE_PHASES=Object.freeze(['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth']);
+export const STRUGGLE_PHASES=Object.freeze(['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth','eleventh','twelfth']);
 export const DEFAULT_CATCH_COLOR='#d3d3d3';
 // The only editable catalog for ordinary fish. Existing IDs/names are save/API identities.
 // Keep encounter order stable. Inventory dimensions are width (w), then height (h).
@@ -34,7 +34,21 @@ export function createFishCatalog(entries){
     if(s.switchPause!==undefined&&(!Number.isFinite(s.switchPause)||s.switchPause<0))fail(label,'invalid switchPause');
     if(!Array.isArray(e.specials)||!e.specials.every(v=>typeof v==='string'))fail(label,'invalid specials');
     if(e.behavior!==undefined){
-      const b=e.behavior;if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!['lastBurst','turnDebuff'].includes(k)))fail(label,'invalid behavior');
+      const b=e.behavior;if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!['lastBurst','turnDebuff','turnBoost','initialHold','restDash'].includes(k)))fail(label,'invalid behavior');
+      const chance=p=>Number.isFinite(p)&&p>=0&&p<=1;
+      if(b.turnBoost!==undefined){
+        const d=b.turnBoost;
+        if(!d||b.turnDebuff||!chance(d.chance)||!positive(d.fishSpeedScale)||d.fishSpeedScale<=1||!positive(d.duration)||
+          !Number.isFinite(d.minAngle)||!Number.isFinite(d.maxAngle)||d.minAngle<0||d.maxAngle>90||d.minAngle>d.maxAngle)fail(label,'invalid turnBoost');
+      }
+      if(b.initialHold!==undefined){
+        const h=b.initialHold;
+        if(!h||!positive(h.duration)||!positive(h.reelSpeedScale)||h.reelSpeedScale>1)fail(label,'invalid initialHold');
+      }
+      if(b.restDash!==undefined){
+        const d=b.restDash;
+        if(!d||!chance(d.chance)||!positive(d.distance)||!positive(d.damage))fail(label,'invalid restDash');
+      }
       if(b.lastBurst!==undefined&&(!b.lastBurst||!positive(b.lastBurst.distance)||!positive(b.lastBurst.duration)))fail(label,'invalid lastBurst');
       if(b.turnDebuff!==undefined){const d=b.turnDebuff;if(!d||!Number.isFinite(d.chance)||d.chance<0||d.chance>1||!positive(d.fishSpeedScale)||d.fishSpeedScale>1||!positive(d.reelSpeedScale)||d.reelSpeedScale>1||!positive(d.damageRateScale))fail(label,'invalid turnDebuff');}
     }
@@ -135,7 +149,12 @@ export const FISH_DATA=freeze([
   {"id":"SAND_PERCH","name":"沙鲈","quality":"blue","sellPrice":null,"salePending":true,"catchColor":"#0000ff","strength":{"amount":8,"interval":0.2},"restDuration":4.7,"speed":7.7,"stamina":99,"struggle":{"minAngle":33,"maxAngle":41,"durations":[4.9,6.1,1.4,1.5]},"specials":[],"inventory":{"w":3,"h":2,"color":"#0000ff","image":"cutouts/沙鲈.png"},"naturalMap":"indian-island","seaFish":true},
   {"id":"STRIPED_SNAPPER","name":"条纹笛鲷","quality":"blue","sellPrice":null,"salePending":true,"catchColor":"#0000ff","strength":{"amount":5,"interval":0.16},"restDuration":5,"speed":7.8,"stamina":58,"struggle":{"minAngle":30,"maxAngle":43,"durations":[3.6,3,3.6,2.4]},"specials":[],"inventory":{"w":2,"h":1,"color":"#0000ff","image":"cutouts/条纹笛鲷.png"},"naturalMap":"indian-island","seaFish":true},
   {"id":"INDONESIAN_SNAPPER","name":"印度尼西亚笛鲷","quality":"indigo","sellPrice":null,"salePending":true,"catchColor":"#00008b","strength":{"amount":5,"interval":0.15},"restDuration":5.1,"speed":8.1,"stamina":56,"struggle":{"minAngle":35,"maxAngle":42,"durations":[3.5,2.8,3.4,2.3]},"specials":[],"inventory":{"w":2,"h":1,"color":"#00008b","image":"cutouts/印度尼西亚笛鲷.png"},"naturalMap":"indian-island","seaFish":true},
-  {"id":"AUSTRALIAN_BEACH_SALMON","name":"澳洲海滩鲑","quality":"indigo","sellPrice":null,"salePending":true,"catchColor":"#00008b","strength":{"amount":7,"interval":0.21},"restDuration":5.3,"speed":8.5,"stamina":94,"struggle":{"minAngle":33,"maxAngle":41,"durations":[4.8,4.8,4.8,1.3,1.3]},"specials":[],"inventory":{"w":3,"h":2,"color":"#00008b","image":"cutouts/澳洲海滩鲑.png"},"naturalMap":"indian-island","seaFish":true}
+  {"id":"AUSTRALIAN_BEACH_SALMON","name":"澳洲海滩鲑","quality":"indigo","sellPrice":null,"salePending":true,"catchColor":"#00008b","strength":{"amount":7,"interval":0.21},"restDuration":5.3,"speed":8.5,"stamina":94,"struggle":{"minAngle":33,"maxAngle":41,"durations":[4.8,4.8,4.8,1.3,1.3]},"specials":[],"inventory":{"w":3,"h":2,"color":"#00008b","image":"cutouts/澳洲海滩鲑.png"},"naturalMap":"indian-island","seaFish":true},
+  {"id":"BLUE_THREADFIN","name":"蓝马鲅","quality":"dark purple","sellPrice":null,"salePending":true,"catchColor":"#301934","strength":{"amount":7,"interval":0.23},"restDuration":5.1,"speed":9,"stamina":123,"struggle":{"minAngle":34,"maxAngle":42,"durations":[3,2.4,2.7,7,6.5]},"specials":["每次换边有15%概率移速翻倍，角度改为20°–30°，触发时该段持续8秒。下次换边重新抽取"],"inventory":{"w":3,"h":2,"color":"#301934","image":"cutouts/蓝马鲅.png"},"naturalMap":"indian-island","seaFish":true,"behavior":{"turnBoost":{"chance":0.15,"fishSpeedScale":2,"minAngle":20,"maxAngle":30,"duration":8}}},
+  {"id":"LONGTAIL_HALFBEAK","name":"长尾鱵","quality":"violet","sellPrice":null,"salePending":true,"catchColor":"#4b0082","strength":{"amount":4,"interval":0.14},"restDuration":5.4,"speed":12.7,"stamina":35,"struggle":{"minAngle":36,"maxAngle":43,"durations":[0.5,0.5,0.5,0.3,1,0.6,0.9,0.7,0.9,0.9,1,0.4]},"specials":[],"inventory":{"w":2,"h":1,"color":"#4b0082","image":"cutouts/长尾鱵.png"},"naturalMap":"indian-island","seaFish":true},
+  {"id":"GOLDEN_SNAPPER","name":"黄金笛鲷","quality":"violet","sellPrice":null,"salePending":true,"catchColor":"#4b0082","strength":{"amount":7,"interval":0.21},"restDuration":5,"speed":7.9,"stamina":109,"struggle":{"minAngle":33,"maxAngle":42,"durations":[4.6,3.1,3.9,2.8]},"specials":[],"inventory":{"w":3,"h":2,"color":"#4b0082","image":"cutouts/黄金笛鲷.png"},"naturalMap":"indian-island","seaFish":true},
+  {"id":"ORANGE_SPOTTED_GROUPER","name":"斜带石斑鱼","quality":"pink","sellPrice":null,"salePending":true,"catchColor":"#ff3898","strength":{"amount":5,"interval":0.05},"restDuration":3.8,"speed":4.4,"stamina":59,"struggle":{"minAngle":25,"maxAngle":36,"durations":[3.7,4.6,1.1,6]},"specials":["上钩后先不主动移动，连续收线1.75秒才开始挣扎，松开重新计时。期间收线速度为正常的2%，照常扣线韧性，不消耗鱼的耐力"],"inventory":{"w":3,"h":2,"color":"#ff3898","image":"cutouts/斜带石斑鱼.png"},"naturalMap":"indian-island","seaFish":true,"behavior":{"initialHold":{"duration":1.75,"reelSpeedScale":0.02}}},
+  {"id":"GOLDEN_TREVALLY","name":"黄金鲹","quality":"pink","sellPrice":null,"salePending":true,"catchColor":"#ff3898","strength":{"amount":6,"interval":0.2},"restDuration":4.9,"speed":8.6,"stamina":104,"struggle":{"minAngle":32,"maxAngle":41,"durations":[1.1,1.9,2.1,2,1.7,1.2,1.4]},"specials":["每轮休息期间每满1秒有1%概率朝随机方向移动2米，同时扣除10点战斗线韧性"],"inventory":{"w":3,"h":2,"color":"#ff3898","image":"cutouts/黄金鲹.png"},"naturalMap":"indian-island","seaFish":true,"behavior":{"restDash":{"chance":0.01,"distance":2,"damage":10}}}
 ]);
 
 export const FISH_CATALOG=createFishCatalog(FISH_DATA);

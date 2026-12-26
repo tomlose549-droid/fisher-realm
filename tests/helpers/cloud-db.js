@@ -19,5 +19,6 @@ export async function cloudDatabase(){
   await db.exec(await readFile(new URL('../../cloud/migrations/012_bynoe_fish.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../../cloud/migrations/013_indian_island_fish.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../../cloud/migrations/014_indian_island_five_fish.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../../cloud/migrations/015_island_special_fish.sql',import.meta.url),'utf8'));
   return {db,async call(action,p={}){return (await db.query('select public.fr_account($1,$2::jsonb) result',[action,JSON.stringify(p)])).rows[0].result;}};
 }

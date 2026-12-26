@@ -33,7 +33,7 @@ export class FishingSession{
     this.encounters=encounters;
     if(randomSpecies)pickFish(0,this.fishPool,encounters);
     this.timing=timing;this.requireNet=requireNet;this.random=random;this.randomSpecies=randomSpecies;this.profile=fish;this.player={x:player.x,z:player.z};this.isWater=isWater;
-    this.lastBurstUsed=false;this.turnDebuffActive=false;this.resetShore();
+    this.lastBurstUsed=false;this.resetSpecials();this.resetShore();
     this.phaseIndex=0;this.lastCatchName=null;this.lastCatchColor=DEFAULT_CATCH_COLOR;
     this.forcedFish=null;this.forcedRemaining=0;this.forcedCastFish=null;
     this.state='idle';this.fishX=player.x;this.fishZ=player.z;this.castYaw=0;this.rodYaw=0;
@@ -48,10 +48,19 @@ export class FishingSession{
   get angle(){return Math.abs(signedAngle(this.rodYaw-this.fishYaw))*180/Math.PI;}
   get struggleAngle(){return this.struggling?Math.abs(signedAngle(this.rodYaw-this.struggleYaw))*180/Math.PI:null;}
   get efficiency(){return reelEfficiency(this.angle);}
-  get speed(){return this.reelBaseSpeed*this.efficiency*(this.turnSpecialActive?this.profile.behavior.turnDebuff.reelSpeedScale:1);}
-  get turnSpecialActive(){return this.turnDebuffActive&&this.struggling;}
-  get damageRateScale(){return this.turnSpecialActive?this.profile.behavior.turnDebuff.damageRateScale:1;}
-  get fishMoveSpeed(){return this.profile.speed*this.fishSpeedScale*(this.turnSpecialActive?this.profile.behavior.turnDebuff.fishSpeedScale:1);}
+  resetSpecials(){this.turnDebuffActive=false;this.turnBoostActive=false;this.nextDashAt=Infinity;}
+  get turnEffect(){
+    if(!this.struggling)return null;
+    if(this.turnBoostActive)return this.profile.behavior.turnBoost;
+    return this.turnDebuffActive?this.profile.behavior.turnDebuff:null;
+  }
+  get turnSpecialActive(){return !!this.turnEffect;}
+  get speed(){
+    const scale=this.fishPhase==='initial-hold'?this.profile.behavior.initialHold.reelSpeedScale:this.turnEffect?.reelSpeedScale??1;
+    return this.reelBaseSpeed*this.efficiency*scale;
+  }
+  get damageRateScale(){return this.turnEffect?.damageRateScale??1;}
+  get fishMoveSpeed(){return this.profile.speed*this.fishSpeedScale*(this.turnEffect?.fishSpeedScale??1);}
   get active(){return this.state!=='idle';}
   get struggling(){return PHASES.includes(this.fishPhase)||this.fishPhase==='last-burst';}
   get struggleDurations(){const s=this.profile.struggle;return s.durations??[s.firstDuration,s.secondDuration];}
@@ -84,26 +93,41 @@ export class FishingSession{
     this.catchAt=null;this.reeling=false;this.outcome=null;this.failure=null;
     this.durability=this.lineMaximum;this.fishStamina=this.profile.stamina;this.fishPhase=null;this.phaseEndsAt=Infinity;this.round=0;
     this.damageClock=0;this.staminaClock=0;this.lastDamageAt=null;this.nextRegenAt=Infinity;
-    this.lastBurstUsed=false;this.turnDebuffActive=false;this.resetShore();
+    this.lastBurstUsed=false;this.resetSpecials();this.resetShore();
     this.events.push({type:'cast',at:now});return true;
   }
-  hook(now){this.advance(now);if(this.state!=='bite')return false;this.state='fighting';this.reeling=false;this.beginRound(now);this.events.push({type:'hooked',at:now});return true;}
+  hook(now){
+    this.advance(now);if(this.state!=='bite')return false;
+    this.state='fighting';this.reeling=false;
+    if(this.profile.behavior?.initialHold&&this.fishStamina>EPS)this.fishPhase='initial-hold';
+    else this.beginRound(now);
+    this.events.push({type:'hooked',at:now});return true;
+  }
   tryLastBurst(t){
     const b=this.profile.behavior?.lastBurst;
     if(!b||this.lastBurstUsed||this.state!=='fighting'||this.fishPhase!=='exhausted'||this.fishStamina>EPS||this.distance>b.distance+EPS)return false;
-    this.lastBurstUsed=true;this.turnDebuffActive=false;this.fishPhase='last-burst';this.roundYaw=this.fishYaw;this.phaseSide=this.randomUnit()<.5?1:-1;this.chooseDirection();this.phaseEndsAt=t+b.duration;
+    this.lastBurstUsed=true;this.resetSpecials();this.fishPhase='last-burst';this.roundYaw=this.fishYaw;this.phaseSide=this.randomUnit()<.5?1:-1;this.chooseDirection();this.phaseEndsAt=t+b.duration;
     this.events.push({type:'last-burst',at:t});return true;
   }
   beginRound(t){
-    this.turnDebuffActive=false;
+    this.resetSpecials();
     if(this.fishStamina<=EPS){this.fishStamina=0;this.fishPhase='exhausted';this.phaseEndsAt=Infinity;return;}
     this.round++;this.roundYaw=this.fishYaw;this.phaseSide=this.randomUnit()<.5?1:-1;
     this.phaseIndex=0;this.fishPhase=PHASES[0];this.chooseDirection();this.phaseEndsAt=t+this.struggleDurations[0];
   }
   // Species angles start at the left/right lateral axis and turn toward forward.
-  chooseDirection(){const s=this.profile.struggle,sideAngle=s.minAngle+this.randomUnit()*(s.maxAngle-s.minAngle);this.struggleYaw=this.roundYaw+this.phaseSide*(90-sideAngle)*Math.PI/180;}
-  turnDirection(){this.phaseSide*=-1;this.chooseDirection();const special=this.profile.behavior?.turnDebuff;this.turnDebuffActive=!!special&&this.randomUnit()<special.chance;}
-  nextLeg(t){this.fishPhase=PHASES[this.phaseIndex];this.turnDirection();this.phaseEndsAt=t+this.struggleDurations[this.phaseIndex];}
+  chooseDirection(s=this.profile.struggle){const sideAngle=s.minAngle+this.randomUnit()*(s.maxAngle-s.minAngle);this.struggleYaw=this.roundYaw+this.phaseSide*(90-sideAngle)*Math.PI/180;}
+  turnDirection(){
+    this.phaseSide*=-1;
+    const {turnBoost,turnDebuff}=this.profile.behavior??{};
+    this.turnBoostActive=!!turnBoost&&this.randomUnit()<turnBoost.chance;
+    this.chooseDirection(this.turnBoostActive?turnBoost:this.profile.struggle);
+    this.turnDebuffActive=!!turnDebuff&&this.randomUnit()<turnDebuff.chance;
+  }
+  nextLeg(t){
+    this.fishPhase=PHASES[this.phaseIndex];this.turnDirection();
+    this.phaseEndsAt=t+(this.turnEffect?.duration??this.struggleDurations[this.phaseIndex]);
+  }
   resetShore(){
     this.shoreContact=false;this.exhaustedHit=false;this.retrieval=null;
     this.nextShoreHitAt=-Infinity;this.staminaBlockedUntil=-Infinity;
@@ -123,24 +147,37 @@ export class FishingSession{
     if(this.struggling)this.turnDirection();
   }
   transition(t){
-    while(this.state==='fighting'&&t>=this.phaseEndsAt-EPS){
+    while(this.state==='fighting'&&t>=Math.min(this.nextDashAt,this.phaseEndsAt)-EPS){
+      if(this.nextDashAt<=this.phaseEndsAt&&this.fishPhase==='rest'){
+        const at=this.nextDashAt;this.nextDashAt+=1;this.restDash(at);continue;
+      }
       const end=this.phaseEndsAt;
-      if(this.fishPhase==='last-burst'){this.fishPhase='exhausted';this.phaseEndsAt=Infinity;this.turnDebuffActive=false;}
+      if(this.fishPhase==='initial-hold')this.beginRound(end);
+      else if(this.fishPhase==='last-burst'){this.fishPhase='exhausted';this.phaseEndsAt=Infinity;this.resetSpecials();}
       else if(this.struggling){
         this.phaseIndex++;
         if(this.phaseIndex<this.struggleDurations.length){
           const pause=this.profile.struggle.switchPause||0;
-          if(pause>0){this.turnDebuffActive=false;this.fishPhase='switch-pause';this.phaseEndsAt=end+pause;}
+          if(pause>0){this.resetSpecials();this.fishPhase='switch-pause';this.phaseEndsAt=end+pause;}
           else this.nextLeg(end);
         }
-        else{this.turnDebuffActive=false;this.fishPhase='rest';this.phaseEndsAt=end+this.profile.restDuration;}
+        else{
+          this.resetSpecials();this.fishPhase='rest';this.phaseEndsAt=end+this.profile.restDuration;
+          if(this.profile.behavior?.restDash)this.nextDashAt=end+1;
+        }
       }
       else if(this.fishPhase==='switch-pause')this.nextLeg(end);
       else if(this.fishPhase==='rest')this.beginRound(end);else break;
     }
   }
   setRodYaw(yaw,now){this.advance(now);if(this.state==='fighting')this.rodYaw=yaw;}
-  setReeling(v,now){this.advance(now);this.reeling=v&&this.state==='fighting';}
+  setReeling(v,now){
+    this.advance(now);
+    const next=!!v&&this.state==='fighting';
+    if(this.fishPhase==='initial-hold'&&next!==this.reeling)
+      this.phaseEndsAt=next?now+this.profile.behavior.initialHold.duration:Infinity;
+    this.reeling=next;
+  }
   restore(t){
     if(this.durability>=this.lineMaximum-EPS){this.durability=this.lineMaximum;this.nextRegenAt=Infinity;return;}
     if(t+EPS<this.nextRegenAt)return;
@@ -149,13 +186,13 @@ export class FishingSession{
     if(this.durability===this.lineMaximum)this.nextRegenAt=Infinity;
   }
   fail(reason,t){
-    this.turnDebuffActive=false;this.resetShore();
+    this.resetSpecials();this.resetShore();
     this.failure={reason,at:t,distance:this.distance,position:{x:this.fishX,z:this.fishZ}};
     this.state='idle';this.reeling=false;this.outcome=reason;this.fishPhase=null;this.phaseEndsAt=Infinity;
     this.fishX=this.player.x;this.fishZ=this.player.z;this.events.push({type:reason==='missed'?'missed':'failed',reason,at:t});
   }
   caught(t){
-    if(this.requireNet){this.turnDebuffActive=false;this.state='net-ready';this.reeling=false;this.fishPhase=null;this.phaseEndsAt=Infinity;this.catchAt=t;this.events.push({type:'net-ready',at:t});return;}
+    if(this.requireNet){this.resetSpecials();this.state='net-ready';this.reeling=false;this.fishPhase=null;this.phaseEndsAt=Infinity;this.catchAt=t;this.events.push({type:'net-ready',at:t});return;}
     this.confirmCatch(t);
   }
   confirmCatch(t){
@@ -163,9 +200,17 @@ export class FishingSession{
       this.forcedRemaining--;if(this.forcedRemaining===0)this.forcedFish=null;
       this.forcedCastFish=null;
     }
-    this.turnDebuffActive=false;
+    this.resetSpecials();
     this.lastCatchName=this.profile.name;this.lastCatchColor=this.profile.catchColor||DEFAULT_CATCH_COLOR;
-    const d=this.distance;this.fishX=this.player.x+(this.fishX-this.player.x)*FISHING.catchDistance/d;this.fishZ=this.player.z+(this.fishZ-this.player.z)*FISHING.catchDistance/d;
+    const d=this.distance;
+    if(d<=EPS){
+      // A rest dash can end exactly on the player before reeling resumes.
+      this.fishX=this.player.x-Math.sin(this.castYaw)*FISHING.catchDistance;
+      this.fishZ=this.player.z-Math.cos(this.castYaw)*FISHING.catchDistance;
+    }else{
+      this.fishX=this.player.x+(this.fishX-this.player.x)*FISHING.catchDistance/d;
+      this.fishZ=this.player.z+(this.fishZ-this.player.z)*FISHING.catchDistance/d;
+    }
     this.catchAt=t;this.lastCatchAt=t;this.state='caught';this.reeling=false;this.catches++;this.outcome='caught';this.fishPhase=null;this.phaseEndsAt=Infinity;this.events.push({type:'caught',at:t});
   }
   followShore(step){
@@ -184,19 +229,41 @@ export class FishingSession{
     if(this.distance<=grace)this.retrieval=null;
     return {event:null,fraction:Math.min(1,length/step)};
   }
+  restDash(t){
+    const dash=this.profile.behavior.restDash;
+    if(this.randomUnit()>=dash.chance)return;
+    const yaw=this.randomUnit()*2*Math.PI;
+    this.durability=Math.max(0,this.durability-dash.damage);this.lastDamageAt=t;this.nextRegenAt=t+FISHING.regenDelay;
+    this.events.push({type:'rest-dash',at:t,amount:dash.damage});
+    if(this.durability<=EPS){this.fail('line-broken',t);return;}
+    // Keep the instantaneous displacement inside the same shoreline and distance limits.
+    const steps=Math.ceil(dash.distance/.05),step=dash.distance/steps;
+    const dx=Math.sin(yaw)*step,dz=Math.cos(yaw)*step;
+    for(let i=0;i<steps;i++){
+      const {event}=this.displace(dx,dz,t);
+      if(event==='shore-hit'){this.hitShore(t);break;}
+      if(event==='caught'){this.caught(t);break;}
+      if(event==='escaped'){this.fail(event,t);break;}
+      if(this.shoreContact)break;
+    }
+  }
   move(dt,t){
     if(this.retrieval&&this.fishPhase==='exhausted'&&this.reeling)return this.followShore(dt*this.speed);
     const x=this.fishX-this.player.x,z=this.fishZ-this.player.z,d=Math.hypot(x,z);
     let vx=0,vz=0;if(this.struggling){vx=-Math.sin(this.struggleYaw)*this.fishMoveSpeed;vz=-Math.cos(this.struggleYaw)*this.fishMoveSpeed;}
-    if(this.reeling){const speed=this.speed;vx-=x/d*speed;vz-=z/d*speed;}
-    const dx=vx*dt,dz=vz*dt,nd=Math.hypot(x+dx,z+dz);let event=null,fraction=1,travelFraction=null;
+    if(this.reeling&&d>EPS){const speed=this.speed;vx-=x/d*speed;vz-=z/d*speed;}
+    return this.displace(vx*dt,vz*dt,t);
+  }
+  displace(dx,dz,t){
+    const x=this.fishX-this.player.x,z=this.fishZ-this.player.z,d=Math.hypot(x,z);
+    const nd=Math.hypot(x+dx,z+dz);let event=null,fraction=1,travelFraction=null;
     if(nd<=FISHING.catchDistance+EPS&&this.reeling){event='caught';fraction=circleCrossing(x,z,dx,dz,FISHING.catchDistance,true)??1;}
     const burst=this.profile.behavior?.lastBurst;
     if(this.fishPhase==='exhausted'&&!this.lastBurstUsed&&burst&&this.reeling&&d>burst.distance&&nd<=burst.distance+EPS){const u=circleCrossing(x,z,dx,dz,burst.distance,true)??1;if(u<=fraction){event='last-burst';fraction=u;}}
     if(nd>this.maxDistance+EPS){const u=circleCrossing(x,z,dx,dz,this.maxDistance,false)??1;if(u<=fraction){event='escaped';fraction=u;}}
     const isLand=u=>Math.hypot(x+dx*u,z+dz*u)>FISHING.landGraceDistance+EPS&&!this.isWater(this.player.x+x+dx*u,this.player.z+z+dz*u);
     if(isLand(1)){
-      if(this.fishPhase==='exhausted'&&this.exhaustedHit)return this.followShore(dt*this.speed);
+      if(this.fishPhase==='exhausted'&&this.exhaustedHit)return this.followShore(Math.hypot(dx,dz));
       let low=0,high=1;for(let i=0;i<26;i++){const mid=(low+high)/2;if(isLand(mid))high=mid;else low=mid;}
       if(high<=fraction){
         travelFraction=low;
@@ -211,18 +278,20 @@ export class FishingSession{
   }
   drainStamina(t,amount){
     this.staminaClock=Math.max(0,this.staminaClock-1);this.fishStamina=Math.max(0,this.fishStamina-amount);
-    if(this.fishStamina<=EPS){this.fishStamina=0;this.fishPhase='exhausted';this.phaseEndsAt=Infinity;this.turnDebuffActive=false;this.events.push({type:'exhausted',at:t});this.tryLastBurst(t);}
+    if(this.fishStamina<=EPS){this.fishStamina=0;this.fishPhase='exhausted';this.phaseEndsAt=Infinity;this.resetSpecials();this.events.push({type:'exhausted',at:t});this.tryLastBurst(t);}
   }
   simulate(from,to){
     let cursor=from;
     while(this.state==='fighting'&&cursor<to-EPS){
       this.transition(cursor);this.tryLastBurst(cursor);
+      if(this.state!=='fighting')break;
       if(this.fishPhase==='exhausted'&&!this.reeling){this.restore(to);break;}
-      const active=this.struggling&&this.reeling,band=active&&cursor+EPS>=this.staminaBlockedUntil&&this.fishPhase!=='last-burst'?staminaDrain(this.struggleAngle):null,damageRate=this.damageRateScale;
+      const active=(this.struggling||this.fishPhase==='initial-hold')&&this.reeling;
+      const band=active&&this.struggling&&cursor+EPS>=this.staminaBlockedUntil&&this.fishPhase!=='last-burst'?staminaDrain(this.struggleAngle):null,damageRate=this.damageRateScale;
       // Freeze partial drain progress during the grace window, including
       // a tick coincident with impact; resume only after the window ends.
       if(band&&this.staminaClock>=1-EPS){this.drainStamina(cursor,band.amount);continue;}
-      let dt=Math.min(STEP,to-cursor,this.phaseEndsAt-cursor);
+      let dt=Math.min(STEP,to-cursor,this.phaseEndsAt-cursor,this.nextDashAt-cursor);
       if(this.nextShoreHitAt>cursor+EPS)dt=Math.min(dt,this.nextShoreHitAt-cursor);
       if(this.staminaBlockedUntil>cursor+EPS)dt=Math.min(dt,this.staminaBlockedUntil-cursor);
       if(active)dt=Math.min(dt,(this.profile.strength.interval-this.damageClock)/damageRate);

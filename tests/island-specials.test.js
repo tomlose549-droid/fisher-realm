@@ -27,12 +27,12 @@ test('11 equal island shares include all five new profiles with the requested qu
     ['黄金鲹','pink',3,2,.2,6,8.8,104,4.9,32,41,[1.1,1.9,2.1,2,1.7,1.2,1.4]]
   ]);
 });
-test('blue threadfin rerolls a 10% chance on turns, boosts adjusted speed by 45% and resets on a miss',()=>{
+test('blue threadfin rerolls an 8% chance on turns, boosts adjusted speed by 45% and resets on a miss',()=>{
   const s=hook(BLUE_THREADFIN);
   assert.equal(s.turnSpecialActive,false);close(s.phaseEndsAt,18);
-  assert.match(s.profile.specials[0],/10%概率移速增加45%.*20°–27°.*7\.5秒/);
+  assert.match(s.profile.specials[0],/8%概率移速增加45%.*20°–27°.*7\.5秒/);
   s.fishSpeedScale=.96;
-  const rolls=[.09999,0,.10,1,0,1,0,0];s.random=()=>rolls.shift();
+  const rolls=[.07999,0,.08,1,0,1,0,0];s.random=()=>rolls.shift();
   s.transition(18);
   const boostEnd=18+7.5;
   close(s.fishMoveSpeed,12.615*.96);close(s.phaseEndsAt,boostEnd);

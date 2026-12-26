@@ -20,9 +20,9 @@ test('11 equal island shares include all five new profiles with the requested qu
   const rows=active.slice(-5).map(r=>FISH_DATA.find(f=>f.id===r.id)).map(f=>[f.name,f.quality,f.inventory.w,f.inventory.h,f.strength.interval,f.strength.amount,
     f.speed,f.stamina,f.restDuration,f.struggle.minAngle,f.struggle.maxAngle,f.struggle.durations]);
   assert.deepEqual(rows,[
-    ['蓝马鲅','dark purple',3,2,.24,6,8.9,123,5.1,34,42,[3,2.4,2.7,7,6.5]],
+    ['蓝马鲅','dark purple',3,2,.24,6,8.7,123,5.1,34,42,[3,2.4,2.7,7,6.5]],
     ['长尾鱵','violet',2,1,.14,4,13,35,5.4,36,43,[.5,.5,.5,.3,1,.6,.9,.7,.9,.9,1,.4]],
-    ['黄金笛鲷','violet',3,2,.21,7,8,109,5,33,42,[4.6,3.2,3.9,2.8]],
+    ['黄金笛鲷','violet',3,2,.2,7,8,109,5,33,42,[4.6,3.2,3.9,2.8]],
     ['斜带石斑鱼','pink',3,2,.05,5,4.1,59,3.9,25,36,[3.7,4.6,1.1,6]],
     ['黄金鲹','pink',3,2,.2,6,8.8,104,4.9,32,41,[1.1,1.9,2.1,2,1.7,1.2,1.4]]
   ]);
@@ -30,19 +30,26 @@ test('11 equal island shares include all five new profiles with the requested qu
 test('blue threadfin rolls only on turns, adds 50% to adjusted speed and resets angle and duration on a miss',()=>{
   const s=hook(BLUE_THREADFIN);
   assert.equal(s.turnSpecialActive,false);close(s.phaseEndsAt,18);
-  assert.match(s.profile.specials[0],/15%概率移速增加50%/);
+  assert.match(s.profile.specials[0],/15%概率移速增加50%.*20°–29°.*7\.8秒/);
   s.fishSpeedScale=.96;
   const rolls=[.14999,0,.15,1,0,1,0,0];s.random=()=>rolls.shift();
   s.transition(18);
-  close(s.fishMoveSpeed,13.35*.96);close(s.phaseEndsAt,26);
+  close(s.fishMoveSpeed,13.05*.96);close(s.phaseEndsAt,25.8);
   close(s.struggleAngle,70);close(s.speed,4.5);close(s.damageRateScale,1);
-  s.transition(26);
-  close(s.fishMoveSpeed,8.9*.96);close(s.struggleAngle,48);close(s.phaseEndsAt,28.7);
-  s.hitShore(26.1);close(s.struggleAngle,60);close(s.phaseEndsAt,28.7);
-  s.transition(28.7);close(s.phaseEndsAt,36.7);
-  s.random=()=>0;s.transition(44.7);
+  s.transition(25.8);
+  close(s.fishMoveSpeed,8.7*.96);close(s.struggleAngle,48);close(s.phaseEndsAt,28.5);
+  s.hitShore(25.9);close(s.struggleAngle,61);close(s.phaseEndsAt,28.5);
+  s.transition(28.5);close(s.phaseEndsAt,36.3);
+  s.random=()=>0;s.transition(44.1);
   assert.equal(s.fishPhase,'rest');assert.equal(s.turnSpecialActive,false);
-  s.transition(49.8);assert.equal(s.round,2);close(s.fishMoveSpeed,8.9*.96);
+  s.transition(49.2);assert.equal(s.round,2);close(s.fishMoveSpeed,8.7*.96);
+});
+test('golden snapper removes seven line points every 0.2 seconds of reeling',()=>{
+  const s=hook(FISH_CATALOG.byId.GOLDEN_SNAPPER);
+  s.setReeling(true,15);
+  s.advance(15.199);close(s.durability,200);
+  s.advance(15.2);close(s.durability,193);
+  s.advance(15.4);close(s.durability,186);
 });
 test('halfbeak completes the twelfth alternating leg before its rest',()=>{
   const s=hook(LONGTAIL_HALFBEAK);

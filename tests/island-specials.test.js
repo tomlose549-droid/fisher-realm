@@ -20,28 +20,29 @@ test('11 equal island shares include all five new profiles with the requested qu
   const rows=active.slice(-5).map(r=>FISH_DATA.find(f=>f.id===r.id)).map(f=>[f.name,f.quality,f.inventory.w,f.inventory.h,f.strength.interval,f.strength.amount,
     f.speed,f.stamina,f.restDuration,f.struggle.minAngle,f.struggle.maxAngle,f.struggle.durations]);
   assert.deepEqual(rows,[
-    ['蓝马鲅','dark purple',3,2,.23,7,9,123,5.1,34,42,[3,2.4,2.7,7,6.5]],
-    ['长尾鱵','violet',2,1,.14,4,12.7,35,5.4,36,43,[.5,.5,.5,.3,1,.6,.9,.7,.9,.9,1,.4]],
-    ['黄金笛鲷','violet',3,2,.21,7,7.9,109,5,33,42,[4.6,3.1,3.9,2.8]],
-    ['斜带石斑鱼','pink',3,2,.05,5,4.4,59,3.8,25,36,[3.7,4.6,1.1,6]],
-    ['黄金鲹','pink',3,2,.2,6,8.6,104,4.9,32,41,[1.1,1.9,2.1,2,1.7,1.2,1.4]]
+    ['蓝马鲅','dark purple',3,2,.24,6,8.9,123,5.1,34,42,[3,2.4,2.7,7,6.5]],
+    ['长尾鱵','violet',2,1,.14,4,13,35,5.4,36,43,[.5,.5,.5,.3,1,.6,.9,.7,.9,.9,1,.4]],
+    ['黄金笛鲷','violet',3,2,.21,7,8,109,5,33,42,[4.6,3.2,3.9,2.8]],
+    ['斜带石斑鱼','pink',3,2,.05,5,4.1,59,3.9,25,36,[3.7,4.6,1.1,6]],
+    ['黄金鲹','pink',3,2,.2,6,8.8,104,4.9,32,41,[1.1,1.9,2.1,2,1.7,1.2,1.4]]
   ]);
 });
-test('blue threadfin rolls only on turns, doubles adjusted speed and resets angle and duration on a miss',()=>{
+test('blue threadfin rolls only on turns, adds 50% to adjusted speed and resets angle and duration on a miss',()=>{
   const s=hook(BLUE_THREADFIN);
   assert.equal(s.turnSpecialActive,false);close(s.phaseEndsAt,18);
+  assert.match(s.profile.specials[0],/15%概率移速增加50%/);
   s.fishSpeedScale=.96;
   const rolls=[.14999,0,.15,1,0,1,0,0];s.random=()=>rolls.shift();
   s.transition(18);
-  close(s.fishMoveSpeed,18*.96);close(s.phaseEndsAt,26);
+  close(s.fishMoveSpeed,13.35*.96);close(s.phaseEndsAt,26);
   close(s.struggleAngle,70);close(s.speed,4.5);close(s.damageRateScale,1);
   s.transition(26);
-  close(s.fishMoveSpeed,9*.96);close(s.struggleAngle,48);close(s.phaseEndsAt,28.7);
+  close(s.fishMoveSpeed,8.9*.96);close(s.struggleAngle,48);close(s.phaseEndsAt,28.7);
   s.hitShore(26.1);close(s.struggleAngle,60);close(s.phaseEndsAt,28.7);
   s.transition(28.7);close(s.phaseEndsAt,36.7);
   s.random=()=>0;s.transition(44.7);
   assert.equal(s.fishPhase,'rest');assert.equal(s.turnSpecialActive,false);
-  s.transition(49.8);assert.equal(s.round,2);close(s.fishMoveSpeed,9*.96);
+  s.transition(49.8);assert.equal(s.round,2);close(s.fishMoveSpeed,8.9*.96);
 });
 test('halfbeak completes the twelfth alternating leg before its rest',()=>{
   const s=hook(LONGTAIL_HALFBEAK);
@@ -50,20 +51,24 @@ test('halfbeak completes the twelfth alternating leg before its rest',()=>{
   const end=s.phaseEndsAt;s.transition(end);
   assert.equal(s.fishPhase,'rest');close(s.phaseEndsAt,end+5.4);
 });
-test('grouper hold has no autonomous movement or stamina loss, requires continuous input and costs 175',()=>{
+test('grouper hold has no autonomous movement or stamina loss, requires continuous input and costs 165',()=>{
   const s=hook(ORANGE_SPOTTED_GROUPER,250);
   s.advance(19);close(s.distance,23);close(s.durability,250);
   s.setReeling(true,19);s.setReeling(false,19.5);
   close(s.distance,23-4.5*.02*.5);close(s.durability,200);
   s.setReeling(true,20);s.setReeling(true,21);
-  s.advance(21.749);assert.equal(s.fishPhase,'initial-hold');close(s.durability,30);
-  s.advance(21.75);close(s.durability,25);close(s.fishStamina,59);
-  close(s.distance,23-4.5*.02*2.25);assert.equal(s.fishPhase,'first');close(s.phaseEndsAt,25.45);
-  s.setReeling(false,21.75);s.transition(21.75+3.7+4.6+1.1+6+3.8);
+  s.advance(21.649);assert.equal(s.fishPhase,'initial-hold');close(s.durability,40);
+  s.advance(21.65);close(s.durability,35);close(s.fishStamina,59);
+  close(s.distance,23-4.5*.02*2.15);assert.equal(s.fishPhase,'first');close(s.phaseEndsAt,25.35);
+  s.setReeling(false,21.65);s.transition(21.65+3.7+4.6+1.1+6+3.9);
   assert.equal(s.round,2);assert.equal(s.fishPhase,'first');
-  const weak=hook(ORANGE_SPOTTED_GROUPER,175);
-  weak.setReeling(true,15);weak.advance(16.75);
-  assert.equal(weak.failure.reason,'line-broken');close(weak.failure.at,16.75);
+  const weak=hook(ORANGE_SPOTTED_GROUPER,165);
+  weak.setReeling(true,15);weak.advance(16.65);
+  assert.equal(weak.failure.reason,'line-broken');close(weak.failure.at,16.65);
+  const enough=hook(ORANGE_SPOTTED_GROUPER,166);
+  enough.setReeling(true,15);enough.advance(16.65);
+  assert.equal(enough.fishPhase,'first');close(enough.durability,1);
+  assert.match(enough.profile.specials[0],/连续收线1\.65秒/);
 });
 function resting(){
   const s=hook(GOLDEN_TREVALLY);

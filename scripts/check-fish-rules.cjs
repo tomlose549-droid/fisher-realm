@@ -44,17 +44,32 @@ async function checkFish(selector) {
   const owner=new FishingSession(()=>0);
   assert.equal(owner.setForcedFish(data.name),true);owner.cast(0,0);
   assert.equal(owner.profile,profile);assert.equal(owner.fishStamina,data.stamina);
-  const fight=(fish,random=()=>0)=>{const f=new FishingSession(random,{fish,timing:{minWait:6,maxWait:13,hookWindow:1.45}});f.cast(0,0);assert.equal(f.hook(6),true);return f;};
+  const fight=(fish,random=()=>0)=>{
+    const f=new FishingSession(random,{fish,timing:{minWait:6,maxWait:13,hookWindow:1.45}});
+    const hold=fish.behavior?.initialHold;
+    f.cast(0,0,hold?{equipment:{lineMaximum:300,reelBaseSpeed:FISHING.baseSpeed,fishSpeedScale:1}}:{});
+    assert.equal(f.hook(6),true);
+    if(hold&&fish.stamina>0){
+      assert.equal(f.fishPhase,'initial-hold');
+      f.setReeling(true,6);f.setReeling(false,6+hold.duration);
+      assert.equal(f.struggling,true);assert.equal(f.fishStamina,fish.stamina);
+    }
+    return f;
+  };
   const durations=data.struggle.durations??[data.struggle.firstDuration,data.struggle.secondDuration];
   for(const side of [0,1])for(const sample of [0,1]) {
     const rolls=[0,side,sample],moving=fight(profile,()=>rolls.shift()??0);
-    const dt=Math.min(.01,durations[0]/10,.1/Math.max(1,data.speed));moving.advance(6+dt);
+    const dt=Math.min(.01,durations[0]/10,.1/Math.max(1,data.speed)),z=moving.fishZ;moving.advance(moving.lastTime+dt);
     const angle=(sample?data.struggle.maxAngle:data.struggle.minAngle)*Math.PI/180;
     close(moving.fishX,(side?1:-1)*data.speed*Math.cos(angle)*dt);
-    close(moving.fishZ,-FISHING.distance-data.speed*Math.sin(angle)*dt);
+    close(moving.fishZ,z-data.speed*Math.sin(angle)*dt);
   }
   // Check timing transitions without simulating an escape during a full struggle.
-  const phases=fight({...profile,speed:0});let time=6;
+  const phases=fight({...profile,speed:0});let time=phases.lastTime;
+  // Exercise the normal schedule here. The special roll is covered separately.
+  if(profile.behavior?.turnBoost){
+    let roll=true;phases.random=()=>{roll=!roll;return roll?0:1;};
+  }
   for(let i=0;i<durations.length;i++) {
     assert.equal(phases.phaseIndex,i);assert.equal(phases.struggling,true);
     assert.equal(phases.phaseSide,i%2?-1:1);close(phases.phaseEndsAt,time+durations[i]);
@@ -68,10 +83,11 @@ async function checkFish(selector) {
   assert.equal(phases.fishPhase,'rest');close(phases.phaseEndsAt,time+data.restDuration);
   phases.transition(time+data.restDuration);assert.equal(phases.round,2);
   const tension=fight({...profile,speed:0,stamina:Math.max(10000,data.stamina)});
-  tension.setRodYaw(tension.struggleYaw,6);tension.setReeling(true,6);
+  const start=tension.lastTime,before=tension.durability;
+  tension.setRodYaw(tension.struggleYaw,start);tension.setReeling(true,start);
   const tick=Math.min(.001,data.strength.interval/2,durations[0]/2);
-  tension.damageClock=data.strength.interval-tick/2;tension.advance(6+tick);
-  close(tension.durability,Math.max(0,100-data.strength.amount));
+  tension.damageClock=data.strength.interval-tick/2;tension.advance(start+tick);
+  close(tension.durability,Math.max(0,before-data.strength.amount));
   const caught=fight({...profile,speed:0,stamina:0});caught.setRodYaw(caught.fishYaw,6);caught.setReeling(true,6);
   caught.advance(6+(FISHING.distance-FISHING.catchDistance)/(FISHING.baseSpeed*1.2)+.1);
   assert.equal(caught.lastCatchName,data.name);assert.equal(caught.lastCatchColor,data.catchColor??DEFAULT_CATCH_COLOR);

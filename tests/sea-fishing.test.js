@@ -43,7 +43,7 @@ test('six island profiles use the updated fight parameters',()=>{
   }
 });
 
-const islandAdditions=['平头鲻','沙鲈','条纹笛鲷','印度尼西亚笛鲷','澳洲海滩鲑'];
+const islandAdditions=['平头鲻','沙鲈','条纹笛鲷','印度尼西亚笛鲷','澳洲海滩鲑','蓝马鲅','长尾鱵','黄金笛鲷','斜带石斑鱼','黄金鲹'];
 test('new island species use equal sea shares and cannot be sold before pricing',()=>{
   for(const name of islandAdditions){
     const fish=FISH_DATA.find(f=>f.name===name);

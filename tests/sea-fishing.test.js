@@ -26,6 +26,23 @@ test('the batfish has an equal island share, cannot be sold and never lingers',(
   assert.equal(round.lingering,null);
 });
 
+test('six island profiles use the updated fight parameters',()=>{
+  const expected=[
+    ["短鳍蝙蝠鱼",0.25,7,7.7,77,5,30,51,[3.5,2.5,2,1.5]],
+    ["平头鲻",0.21,8,7.4,69,4.8,31,45,[3.5,2.7,2.5,2.1]],
+    ["沙鲈",0.2,8,7.7,79,4.7,33,41,[4.9,6.1,1.4,1.5]],
+    ["条纹笛鲷",0.16,5,7.7,58,5,30,43,[3.6,3,3.6,2.4]],
+    ["印度尼西亚笛鲷",0.15,5,8,56,5.2,35,42,[3.5,2.8,3.4,2.3]],
+    ["澳洲海滩鲑",0.21,7,8.5,74,5.3,33,41,[4.8,4.8,4.8,1.3,1.3]]
+  ];
+  for(const spec of expected){
+    const fish=island.fishPool.find(f=>f.name===spec[0]);
+    const {strength,struggle}=fish;
+    assert.deepEqual([fish.name,strength.interval,strength.amount,fish.speed,fish.stamina,fish.restDuration,
+      struggle.minAngle,struggle.maxAngle,struggle.durations],spec);
+  }
+});
+
 const islandAdditions=['平头鲻','沙鲈','条纹笛鲷','印度尼西亚笛鲷','澳洲海滩鲑'];
 test('new island species use equal sea shares and cannot be sold before pricing',()=>{
   for(const name of islandAdditions){

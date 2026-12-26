@@ -15,6 +15,64 @@ test('a bank hit costs 15 even with the mouse released, reverses normally, and p
  const s=fight(),ends=s.phaseEndsAt,base=s.roundYaw;s.advance(15.6);const events=hits(s);assert.equal(events.length,1);close(events[0].at,15.5);assert.equal(events[0].amount,15);assert.equal(s.durability,85);assert.equal(s.state,'fighting');assert.equal(s.failure,null);assert.equal(s.phaseSide,-1);close(s.struggleYaw,-Math.PI/2);assert.equal(s.phaseIndex,0);assert.equal(s.fishPhase,'first');assert.equal(s.phaseEndsAt,ends);assert.equal(s.roundYaw,base);assert.equal(s.fishStamina,100);assert.ok(s.fishX>-.5);assert.ok(s.isWater(s.fishX,s.fishZ));
 });
 
+test('exhausted retrieve rounds a headland in water and charges just one hit, even across releases',()=>{
+ for(const fps of [25,50,100]){
+  const isWater=(x,z)=>z<-21||z>-14||Math.abs(x)>2;
+  const s=fight({fish:profile({stamina:0}),isWater});
+  s.requireNet=true;s.setReeling(true,15);
+  let paused=false,detour=false;
+  for(let i=1;i<=fps*15&&s.state==='fighting';i++){
+   const now=15+i/fps,prev={x:s.fishX,z:s.fishZ};
+   const holding=s.reeling;
+   s.advance(now);
+   if(!holding)assert.deepEqual([s.fishX,s.fishZ],[prev.x,prev.z]);
+   if(s.distance>10)assert.ok(isWater(s.fishX,s.fishZ),'never drag the fish onto land');
+   assert.ok(Math.hypot(s.fishX-prev.x,s.fishZ-prev.z)<=s.reelBaseSpeed*1.2/fps+1e-7);
+   if(Math.abs(s.fishX)>2)detour=true;
+   if(!paused&&s.durability<100){
+    assert.equal(s.durability,85);s.setReeling(false,now);paused=true;
+   }
+   if(paused&&!s.reeling&&now>=16)s.setReeling(true,now);
+  }
+  assert.ok(paused&&detour);
+  assert.equal(hits(s).length,1);assert.equal(s.state,'net-ready');close(s.distance,1.25);
+ }
+});
+
+test('first exhausted impact still breaks a weak line and a new cast gets a new penalty',()=>{
+ const s=fight({fish:profile({stamina:0}),isWater:(x,z)=>z<-22||Math.abs(x)>1});
+ s.durability=15;s.setReeling(true,15);s.advance(16);
+ assert.equal(hits(s).length,1);assert.equal(s.failure.reason,'line-broken');
+ s.cast(17,0);s.hook(32);s.setReeling(true,32);s.advance(32.7);
+ assert.equal(hits(s).length,1);assert.equal(s.durability,85);
+});
+
+test('exhausted fish reach the net around actual bends at different stations',()=>{
+ for(const [id,r,degrees,tier] of [
+  ['indian-island',20,208],['amazon-flooded-forest',20,88],['sac-actun',18,244],
+  ['bynoe-harbour',44,256,'low'],['bynoe-harbour',44,256,'high']
+ ]){
+  const c=getMapContext(id,()=>tier),[x,,z]=c.spawn.position,a=degrees*Math.PI/180;
+  const s=fight({fish:profile({stamina:0}),isWater:c.isWater,player:{x,z}});
+  s.requireNet=true;s.fishX=x+r*Math.cos(a);s.fishZ=z+r*Math.sin(a);
+  assert.ok(c.isWater(s.fishX,s.fishZ),id);s.setReeling(true,15);
+  for(let i=1;i<=750&&s.state==='fighting';i++){
+   s.rodYaw=s.fishYaw;s.advance(15+i/25);
+   if(s.distance>10)assert.ok(c.isWater(s.fishX,s.fishZ),id);
+  }
+  assert.equal(hits(s).length,1,id);assert.equal(s.state,'net-ready',id);
+ }
+});
+
+test('zero stamina keeps a final burst turning without charging more shore damage',()=>{
+ const s=fight({isWater:(x,z)=>z>-23.01});
+ s.fishStamina=0;s.fishPhase='last-burst';s.phaseEndsAt=16;s.lastBurstUsed=true;
+ s.struggleYaw=0;s.profile=profile({struggle:{minAngle:90,maxAngle:90,durations:[1]}});
+ s.advance(15.8);
+ assert.equal(hits(s).length,1);assert.equal(s.durability,85);
+ assert.equal(s.phaseEndsAt,16);assert.equal(s.state,'fighting');
+});
+
 test('collision rerolls the species angle without invoking its normal turn pause or advancing its final leg',()=>{
  const s=fight({fish:profile({speed:3,struggle:{minAngle:30,maxAngle:60,durations:[4,3],switchPause:.3}}),isWater:x=>x>-.1});s.phaseIndex=1;s.fishPhase='second';s.phaseEndsAt=15.5;s.random=()=>.5;s.advance(15.1);assert.equal(hits(s).length,1);assert.equal(s.phaseSide,-1);close(s.struggleYaw,-Math.PI/4);assert.equal(s.fishPhase,'second');assert.equal(s.phaseIndex,1);assert.equal(s.phaseEndsAt,15.5);s.advance(15.5);assert.equal(s.fishPhase,'rest');assert.equal(s.phaseEndsAt,18.5);
 });

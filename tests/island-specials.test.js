@@ -27,22 +27,25 @@ test('11 equal island shares include all five new profiles with the requested qu
     ['黄金鲹','pink',3,2,.2,6,8.8,104,4.9,32,41,[1.1,1.9,2.1,2,1.7,1.2,1.4]]
   ]);
 });
-test('blue threadfin rolls only on turns, adds 50% to adjusted speed and resets angle and duration on a miss',()=>{
+test('blue threadfin rerolls a 10% chance on turns, boosts adjusted speed by 45% and resets on a miss',()=>{
   const s=hook(BLUE_THREADFIN);
   assert.equal(s.turnSpecialActive,false);close(s.phaseEndsAt,18);
-  assert.match(s.profile.specials[0],/15%概率移速增加50%.*20°–29°.*7\.8秒/);
+  assert.match(s.profile.specials[0],/10%概率移速增加45%.*20°–27°.*7\.5秒/);
   s.fishSpeedScale=.96;
-  const rolls=[.14999,0,.15,1,0,1,0,0];s.random=()=>rolls.shift();
+  const rolls=[.09999,0,.10,1,0,1,0,0];s.random=()=>rolls.shift();
   s.transition(18);
-  close(s.fishMoveSpeed,13.05*.96);close(s.phaseEndsAt,25.8);
+  const boostEnd=18+7.5;
+  close(s.fishMoveSpeed,12.615*.96);close(s.phaseEndsAt,boostEnd);
   close(s.struggleAngle,70);close(s.speed,4.5);close(s.damageRateScale,1);
-  s.transition(25.8);
-  close(s.fishMoveSpeed,8.7*.96);close(s.struggleAngle,48);close(s.phaseEndsAt,28.5);
-  s.hitShore(25.9);close(s.struggleAngle,61);close(s.phaseEndsAt,28.5);
-  s.transition(28.5);close(s.phaseEndsAt,36.3);
-  s.random=()=>0;s.transition(44.1);
+  s.transition(boostEnd);
+  const normalEnd=boostEnd+2.7;
+  close(s.fishMoveSpeed,8.7*.96);close(s.struggleAngle,48);close(s.phaseEndsAt,normalEnd);
+  s.hitShore(boostEnd+.1);close(s.struggleAngle,63);close(s.phaseEndsAt,normalEnd);
+  s.transition(normalEnd);close(s.phaseEndsAt,normalEnd+7.5);
+  const restStart=normalEnd+2*7.5;
+  s.random=()=>0;s.transition(restStart);
   assert.equal(s.fishPhase,'rest');assert.equal(s.turnSpecialActive,false);
-  s.transition(49.2);assert.equal(s.round,2);close(s.fishMoveSpeed,8.7*.96);
+  s.transition(restStart+5.1);assert.equal(s.round,2);close(s.fishMoveSpeed,8.7*.96);
 });
 test('golden snapper removes seven line points every 0.2 seconds of reeling',()=>{
   const s=hook(FISH_CATALOG.byId.GOLDEN_SNAPPER);

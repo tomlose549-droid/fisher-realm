@@ -54,7 +54,7 @@ async function main(){
     }
     await page.goto('http://127.0.0.1:'+server.address().port+'/');await ready();
     assert.ok(!requests.some(url=>url.includes('/aquarium.js')));
-    const before=await save();
+    let before=await save();
     // An unavailable context must not leave an invisible room over the map.
     await page.evaluate(()=>{
       const getContext=HTMLCanvasElement.prototype.getContext;
@@ -68,6 +68,69 @@ async function main(){
     assert.equal((await world()).screen,'world');assert.equal(await page.locator('#aquarium').count(),0);
     assert.deepEqual(await save(),before);
     await page.evaluate(()=>window.restoreCanvas());
+    await enter();assert.equal((await room()).unlocked,false);await snap('start115');
+    await action('land');assert.equal(await page.locator('[data-land]').count(),1);
+    const op=k=>click('[data-op="'+k+'"]'),land=i=>click('[data-land="'+i+'"]'),cell=i=>click('[data-cell="'+i+'"]');
+    await op('back');
+    await page.mouse.click(640,168);
+    assert.equal((await room()).selectedId,4);
+    await action('walls');
+    for(const name of ['clock','print','sconce','shelf'])await click('[data-add="'+name+'"]');
+    await page.locator('.aq-mount input').press('End');await snap('walls115');
+    await action('styles');await choice('lagoon');await choice('ice');await snap('colors115');
+    await action('preview');await snap('preview115');await action('preview');
+    await page.mouse.click(480,110);await action('inside');await snap('catalog115');
+    assert.equal(await page.locator('[data-tab=ornaments] img').count(),15);
+    await action('sand');await choice('coral');
+    const level=page.locator('.aq-sand input');
+    await level.press('Home');
+    for(const i of [0,1,8,9,16,17,24,25]){
+      await click('[data-zone="'+i+'"]');await level.press('End');
+    }
+    await snap('sand115');await action('preview');await snap('landscape115');await action('save');
+    const small=(await room()).layout;
+    assert.equal(small.objects[0].levels[0],22);assert.equal(small.objects[0].levels[31],2);
+    assert.equal(small.objects.length,8);assert.equal(small.objects.at(-1).y,2.4);
+    await action('exit');await left();
+    await require('./enter-lake.cjs')(page);await click('#settings-toggle');
+    async function redeem(){
+      await page.locator('#realm-command').fill('land lord');await page.locator('#realm-command').press('Enter');
+      return page.innerText('#realm-command-message');
+    }
+    assert.match(await redeem(),/解锁水族馆/);assert.match(await redeem(),/已兑换/);
+    await click('#settings-toggle');await click('#warehouse-toggle');await click('#warehouse-close');await left();
+    await enter();assert.equal((await room()).unlocked,true);assert.deepEqual((await room()).layout,small);
+    await action('land');await land(1);await cell(0);await op('apply');
+    assert.match(await page.innerText('.aq-alert'),/连接/);await cell(0);
+    const stroke=async(from,to)=>{
+      const cellCentre=async i=>{
+        const b=await page.locator('[data-cell="'+i+'"]').boundingBox();
+        return [b.x+b.width/2,b.y+b.height/2];
+      };
+      await page.mouse.move(...await cellCentre(from));await page.mouse.down();
+      await page.mouse.move(...await cellCentre(to));await page.mouse.up();
+    };
+    for(const [from,to] of [[32,30],[42,40],[52,50],[67,68],[77,78]])await stroke(from,to);
+    assert.equal(await page.locator('.aq-map [aria-pressed=true]').count(),41);
+    await snap('plots115');await op('apply');
+    const irregular=(await room()).layout;assert.equal(irregular.mask[30],'1');
+    assert.equal((await room()).count,2);await action('edit');await click('[data-add=round]');
+    await action('inside');await action('sand');await choice('clay');await level.press('End');await action('ornaments');
+    await click('[data-add=bridge]');await action('up');await snap('irregular115');
+    await action('save');
+    const second=(await room()).layout;await action('exit');await left();await page.reload();await ready();
+    await enter();assert.deepEqual((await room()).layout,second);
+    await action('land');await land(2);await op('apply');assert.equal((await room()).count,3);
+    await action('land');assert.equal(await page.locator('[data-land]').count(),3);
+    await op('delete');await op('apply');assert.equal((await room()).count,2);
+    await action('land');await land(2);await op('apply');assert.equal((await room()).count,3);
+    await action('land');await land(0);await op('apply');assert.deepEqual((await room()).layout,small);
+    await action('exit');await left();
+    console.log('PASS land lord, 3 plots, delete/rebuild, irregular outline, wall decor, sand heights, reload');
+    // Re-run the previous release's free placement suite with its original 10×10 gallery.
+    const old=await save();old.slots[0].data.aquarium={displays:[]};
+    await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,old]);
+    await page.reload();await ready();before=await save();
     await click('#world-lake-point');await enter();await snap('walk');
     assert.equal((await world()).gameLoaded,false);
     assert.ok(!requests.some(url=>url.includes('/fish-images/')));
@@ -117,7 +180,7 @@ async function main(){
     await add('cube');await drag(await item(),2.9,.48);await turn(-28);
     await page.selectOption('.aq-type select','round');assert.equal((await item()).type,'round');
     await page.selectOption('.aq-type select','cube');
-    await action('inside');await choice('basalt');await add('wood');
+    await action('inside');await action('sand');await choice('basalt');await action('ornaments');await add('wood');
     await drag(await item(),.144,-.22);await turn(22);
     const wood=await item();assert.ok(Math.abs(wood.x-.144)<.01&&Math.abs(wood.yaw-.384)<.001);
     await drag(wood,.75,.3,/边缘/);assert.deepEqual(await item(),wood);
@@ -143,7 +206,7 @@ async function main(){
     await at(custom.x,custom.z);await action('inside');await at(wood.x,wood.z);
     assert.deepEqual(await item(),wood);await snap('narrow-editor');
     await page.setViewportSize({width:1280,height:720});await action('up');
-    await choice('wood');await choice('warm');
+    await action('styles');await choice('wood');await choice('warm');
     const draft=(await room()).layout;
     await page.evaluate(key=>{
       const set=Storage.prototype.setItem;
@@ -155,14 +218,14 @@ async function main(){
     await action('save');assert.equal((await room()).mode,'edit');assert.deepEqual(await save(),before);
     assert.match(await page.innerText('#aquarium [role=status]'),/保存失败/);
     await action('save');assert.equal((await room()).mode,'walk');
-    assert.deepEqual((await save()).slots[0].data.aquarium,draft);
+    assert.deepEqual((await save()).slots[0].data.aquarium.plots[0],draft);
     await action('exit');await left();await page.reload();await ready();await enter();
     assert.deepEqual((await room()).layout,draft);await snap('restored');
-    await action('edit');await choice('sea');await choice('blue');await add('pot');await action('cancel');
+    await action('edit');await action('styles');await choice('sea');await choice('blue');await action('furniture');await add('pot');await action('cancel');
     assert.deepEqual((await room()).layout,draft);
     await page.keyboard.press('Escape');await left();
     await enter();
-    await action('edit');await add('cube');await drag(await item(),0,2.45);
+    await action('edit');await action('furniture');await add('cube');await drag(await item(),0,2.45);
     await action('preview');assert.ok((await room()).position.z>4);
     await page.keyboard.down('w');
     await page.waitForFunction(()=>worldMap.getState().aquarium.position.z<3.46);
@@ -178,18 +241,18 @@ async function main(){
     await page.waitForFunction(()=>lakeside.getState().fishing.rods.length===1);
     await click('#warehouse-toggle');await click('#warehouse-close');await left();
     const data=(await save()).slots[0].data;
-    assert.deepEqual(data.aquarium,draft);
+    assert.deepEqual(data.aquarium.plots[0],draft);
     const frames=await page.evaluate(()=>lakeside.getState().frames);
-    await enter();await action('edit');await choice('sea');await action('save');
+    await enter();await action('edit');await action('styles');await choice('sea');await action('save');
     const after=(await save()).slots[0].data;
     assert.deepEqual(after.inventory,data.inventory);assert.deepEqual(after.discoveries,data.discoveries);
-    assert.equal(after.aquarium.wall,'sea');
+    assert.equal(after.aquarium.plots[0].wall,'sea');
     assert.equal(await page.evaluate(()=>lakeside.getState().frames),frames);
     await action('exit');await left();
     await click('#world-warehouse');await click('#warehouse-close');
     await require('./enter-lake.cjs')(page);
     await click('#warehouse-toggle');await click('#warehouse-close');await left();
-    assert.equal((await save()).slots[0].data.aquarium.wall,'sea');
+    assert.equal((await save()).slots[0].data.aquarium.plots[0].wall,'sea');
     console.log('PASS fishing, cast, warehouse, reentry, inventory and discovery isolation');
     const legacy=await save();
     legacy.slots[0].data.aquarium={wall:'wood',light:'blue',displays:[{tank:'empty'},{tank:'wide',plants:'none',bed:'gravel'},{tank:'round',plants:'ruby'}]};
@@ -198,7 +261,7 @@ async function main(){
     const migrated=(await room()).layout;
     assert.deepEqual(migrated.objects.map(o=>o.type),['wide','round']);
     assert.equal(migrated.objects[0].bed,'gravel');assert.deepEqual(await save(),legacy);
-    await action('edit');await choice('white');await action('save');
+    await action('edit');await action('styles');await choice('white');await action('save');
     await action('exit');await left();await page.reload();await ready();await enter();
     assert.deepEqual((await room()).layout,{...migrated,wall:'white'});
     await action('exit');await left();

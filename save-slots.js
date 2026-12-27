@@ -1,5 +1,6 @@
 import {PLAYER_STORAGE_KEY} from './player-storage.js';
 import {DISCOVERIES_KEY} from './fish-discoveries.js';
+import {START,FULL,validMask} from './aquarium-plots.js';
 
 export const SAVE_SLOTS_KEY='fisher-realm-save-slots-v1',MAX_SAVE_SLOTS=3;
 const fields={[PLAYER_STORAGE_KEY]:'inventory',[DISCOVERIES_KEY]:'discoveries'};
@@ -57,8 +58,20 @@ export function createSaveSlots({storage=localStorage,now=()=>new Date().toISOSt
     get activeId(){return state.activeId;},
     snapshot:()=>structuredClone(state),
     aquarium:{
+      get unlocked(){return activeSlot()?.data.inventory.storage?.redemptions?.codes?.includes('LAND_LORD')===true;},
       read:()=>structuredClone(activeSlot()?.data.aquarium),
       save(layout){return action(()=>{
+        if(layout?.version===3){
+          const old=activeSlot().data.aquarium;
+          const previous=old?.version===3?old.plots:[{mask:old?FULL:START}];
+          if(!Array.isArray(layout.plots)||layout.plots.length<1||layout.plots.length>3||
+            !Number.isInteger(layout.active)||!layout.plots[layout.active]||layout.plots.some(p=>!validMask(p?.mask))){
+            return {ok:false,error:'地皮数量或轮廓无效。'};
+          }
+          if(!this.unlocked&&(layout.plots.length!==previous.length||layout.plots.some((plot,i)=>plot.mask!==previous[i].mask))){
+            return {ok:false,error:'当前存档尚未解锁地皮自定义。'};
+          }
+        }
         const next=structuredClone(state);
         next.slots.find(s=>s.id===sessionId).data.aquarium=structuredClone(layout);
         commit(next);

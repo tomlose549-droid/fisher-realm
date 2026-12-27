@@ -1,6 +1,6 @@
 export const ESPORTS_TOKEN=Object.freeze({id:'ESPORTS_TOKEN_68',name:'68电竞打手专属滚木令牌：魔王护不成',w:3,h:3,quality:'dark red',color:'#8b0000',kind:'token',stackLimit:1,image:null,sellPrice:67});
 export const REWARD_ITEMS=Object.freeze([ESPORTS_TOKEN]);
-export const REDEEM_CODES=Object.freeze({'67电竞不成':Object.freeze({id:'ESPORTS_67',coins:67,items:Object.freeze([Object.freeze([ESPORTS_TOKEN.name,1])])})});
+export const REDEEM_CODES=Object.freeze({'land lord':Object.freeze({id:'LAND_LORD',coins:0,items:Object.freeze([]),localUnlock:true}),'67电竞不成':Object.freeze({id:'ESPORTS_67',coins:67,items:Object.freeze([Object.freeze([ESPORTS_TOKEN.name,1])])})});
 const knownIds=new Set(Object.values(REDEEM_CODES).map(code=>code.id));
 export function restoreRedemptions(raw){
  if(raw===undefined)return {version:1,codes:[]};

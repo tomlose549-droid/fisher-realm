@@ -34,7 +34,9 @@ export function createOwnerPanel({fishing,onOpen,toast,onClearAll,onRich,onOwner
     if(value==='give'){command.value='';message.textContent='';onOpen();giveStatus.textContent='';giveSelect.selectedIndex=0;giveDialog.showModal();giveSelect.focus();return;}
     if(value==='rich'){command.value='';message.textContent='';onRich();return;}
     if(Object.hasOwn(REDEEM_CODES,value)){
-      const result=onRedeem(value);message.textContent=result.ok?`兑换成功：${result.coins}金币；${result.items.map(([name,n])=>name+' ×'+n).join('、')}已放入仓库。`:result.error;
+      const result=onRedeem(value);
+      if(result.ok&&value==='land lord'){command.value='';message.textContent='已解锁水族馆地皮自定义，回世界地图进入水族馆，点击「地皮」即可新建。每个存档共 3 块。';toast('已解锁水族馆地皮自定义');return;}
+      message.textContent=result.ok?`兑换成功：${result.coins}金币；${result.items.map(([name,n])=>name+' ×'+n).join('、')}已放入仓库。`:result.error;
       if(result.ok){command.value='';toast(`兑换成功 · ${result.coins}金币及道具已发放`);}return;
     }
     if(!open())message.textContent='未识别的内容';

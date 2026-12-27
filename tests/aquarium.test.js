@@ -1,11 +1,14 @@
+import {START,FULL,plot,validMask,attach,sandHeight,resizeBed} from '../aquarium-plots.js';
+import {estateFrom,plotError} from '../aquarium-layout.js';
+import {PlayerStorage} from '../storage-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {layoutFrom,ROOM,freePlace,openEntrance,overlaps,problem,safePosition,spawn,walk,walkable} from '../aquarium-layout.js';
 import {createSaveSlots,SAVE_SLOTS_KEY} from '../save-slots.js';
 
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
-test('gallery defaults to ten metres square, two metres high and white walls',()=>{
-  assert.equal(ROOM.side,10);assert.equal(ROOM.height,2);assert.equal(layoutFrom().wall,'white');
+test('gallery defaults to four by seven metres, three metres high and white walls',()=>{
+  const a=plot(layoutFrom().mask);assert.deepEqual([a.width,a.depth,a.tiles.length],[4,7,28]);assert.equal(ROOM.height,3);assert.equal(layoutFrom().wall,'white');
   const bad=layoutFrom({wall:'prototype',light:'x',displays:[{tank:'constructor',plants:'ruby'},null]});
   assert.equal(bad.objects.length,3);assert.equal(bad.objects[0].type,'wide');
   assert.ok(bad.objects[0].items.some(o=>o.type==='ruby'));assert.equal(bad.wall,'white');
@@ -61,7 +64,7 @@ test('tank boundaries include wood corners and scaled footprints, copy is indepe
   copy.items[0].z=1;assert.equal(wood.z,0);
 });
 test('relocate a blocked or enclosed player, reject a barricaded entrance',()=>{
-  const p=spawn(),layout={objects:[obj('cube',p.x,p.z)]};
+  const p=spawn({mask:FULL}),layout={mask:FULL,objects:[obj('cube',p.x,p.z)]};
   assert.ok(walkable(0,safePosition(p,layout).z,layout));
   const walls=[obj('wide',0,-1.6),obj('wide',0,1.6),obj('cube',-1.28,0),obj('cube',1.28,0)];
   assert.ok(walkable(0,0,{objects:walls}));
@@ -83,4 +86,38 @@ test('layout saves isolate slots and preserve inventory, discoveries and newer r
   blocked=true;assert.equal(a.aquarium.save(layout).ok,false);assert.equal(value,text);blocked=false;
   assert.ok(a.create().ok);const b=open();assert.equal(b.aquarium.read(),undefined);
   assert.ok(b.aquarium.save(layout).ok);assert.ok(b.select('1').ok);assert.equal(open().aquarium.read().wall,'sea');
+});
+test('irregular land and hanging attachments follow the same edges',()=>{
+  const m=START.split('');m[32]='1';m[31]='1';const mask=m.join('');
+  assert.equal(validMask(mask),true);
+  assert.equal(validMask('1'+START.slice(1)),false);
+  const l={mask,objects:[]};
+  assert.ok(walkable(-3.4,-1.5,l));assert.ok(!walkable(-3.4,-.5,l));
+  assert.ok(problem(obj('round',-3.4,-1.5),[],null,mask));
+  const o={...obj('clock'),...attach({type:'clock'},-3.4,-2,mask),y:1.8};
+  l.objects.push(o);
+  assert.equal(plotError(l,mask),'');assert.ok(plotError(l,START));
+  assert.ok(problem({...o,y:3},[],null,mask));
+  assert.equal(estateFrom({version:2,objects:[]}).plots[0].mask,FULL);
+});
+test('interpolated beds follow normalized zones and resize across tank types',()=>{
+  const t={type:'cube',levels:Array.from({length:16},(_,i)=>i%4===0?22:2)};
+  close(sandHeight(t,-.5,0),.22);close(sandHeight(t,.42,0),.02);
+  close(sandHeight(t,-.25,0),.12);
+  assert.equal(resizeBed({type:'wide'},t).length,32);
+});
+test('land lord is permanent per slot, never a coin or inventory reward',()=>{
+  const p=new PlayerStorage();const coins=p.coins;
+  assert.ok(p.redeemCode('land lord').ok);assert.equal(p.coins,coins);
+  assert.ok(!p.redeemCode('land lord').ok);p.clearAll();
+  assert.ok(!new PlayerStorage(p.serialize()).redeemCode('land lord').ok);
+  let data=null;
+  const storage={getItem:k=>k===SAVE_SLOTS_KEY?data:null,setItem(k,v){data=v;}};
+  const slots=createSaveSlots({storage}),estate=estateFrom();
+  assert.ok(slots.aquarium.save(estate).ok);
+  estate.plots.push(layoutFrom());assert.equal(slots.aquarium.save(estate).ok,false);
+  slots.storage.setItem('fisher-realm-inventory-v1',JSON.stringify(p.serialize()));
+  assert.ok(slots.aquarium.unlocked);assert.ok(slots.aquarium.save(estate).ok);
+  estate.plots.push(layoutFrom(),layoutFrom());assert.ok(!slots.aquarium.save(estate).ok);
+  assert.ok(slots.create().ok);assert.equal(createSaveSlots({storage}).aquarium.unlocked,false);
 });

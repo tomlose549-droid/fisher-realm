@@ -6,7 +6,7 @@ import {WEATHER} from './weather-rules.js';
 // Account cosmetics are issued by public Searcher only. Keep them out of
 // the save gift inbox and the game's manual redemption table.
 export const PROFILE_COMMANDS=Object.freeze(['creator','special fisher']);
-export const GIFT_COMMANDS=['give','rich','clear','owner hack','realm owner','weather',...Object.keys(REDEEM_CODES)];
+export const GIFT_COMMANDS=['give','rich','clear','owner hack','realm owner','weather',...Object.keys(REDEEM_CODES).filter(key=>!REDEEM_CODES[key].localUnlock)];
 export const GIFT_QUESTS=[...MAIN_QUESTS.map(q=>({owner:'starter',...q})),{owner:'starter',...SIDE_QUEST},...Object.values(SHOP_TRACKS).flat().map(q=>({owner:'shop',...q}))];
 export function validReward(p){
  if(!p||!GIFT_COMMANDS.includes(p.command)||!['1','2','3'].includes(p.slot))return false;

@@ -1,3 +1,4 @@
+import {hangings,plot,sandHeight,wallItem} from '../aquarium-plots.js';
 import * as T from '../vendor/three.module.js';
 import {createResourceScope} from '../scene-resources.js';
 import {ROOM,isTank,sizes} from '../aquarium-layout.js';
@@ -61,9 +62,22 @@ function wallMap(style){
     gradient(c,w,h,{
       white:['#d2d4cd','#faf9f4','#f2f1ea','#e5e6df','#c1c4bd'],
       wood:['#ba9367','#f7d4ac','#deb88e','#be936e','#926843'],
+      linen:['#a89376','#f4ead4','#dac9ae'],slate:['#1e2937','#596576','#273546'],
+      blush:['#d3a3a3','#ffe9df','#d8a3a6'],lagoon:['#84bdce','#cff0f0','#72b6c9'],
+      bamboo:['#668069','#dee8c1','#91aa7d'],
       sea:['#12383d','#367176','#286168','#20515b','#123840']
     }[style]);
-    if(style==='wood')timber(c,w,h,64);
+    if(style==='wood'||style==='bamboo')timber(c,w,h,style==='wood'?64:33);
+    if(style==='linen'){
+      c.fillStyle='#75492319';for(let i=0;i<w;i+=4){c.fillRect(i,0,1,h);c.fillRect(0,i,w,1);}
+    }
+    if(style==='lagoon'||style==='blush'){
+      for(let k=0;k<5;k++){
+        c.fillStyle=k%2?'#fffffe2e':'#225a6712';c.beginPath();c.moveTo(0,h);
+        for(let i=0;i<=w;i+=4)c.lineTo(i,h*.43+k*44+Math.sin(i*.009+k*3)*35+Math.cos(i*.016)*12);
+        c.lineTo(w,h);c.fill();
+      }
+    }
     for(let i=1;i<10;i++){c.fillStyle='#263b4025';c.fillRect(w*i/10,0,1,h);}
     for(const x of [352,782,1266,1696])wash(c,x,12,205,410,'#fff3d582');
     gradient(c,w,55,['#ffedc0c9','#ffe9b000']);
@@ -91,7 +105,9 @@ function typography(label,sub,dark=false){
     c.font='500 42px Arial,sans-serif';c.fillText(sub,w/2,244);
   });
 }
-function buildHall(scene,world){
+function buildHall(world,mask){
+  const root=group(world),scene=group(root),ground=group(root),scope=createResourceScope(root);
+  const area=plot(mask);
   const wall=flat(0xffffff,{map:wallMap('white')});
   const floor=flat(0xffffff,{map:floorMap()});
   const ceiling=flat(0xffffff,{map:paint(512,512,(c,w,h)=>{
@@ -99,58 +115,56 @@ function buildHall(scene,world){
     for(let i=0;i<5;i++)wash(c,(i+.5)*w/5,h/2,50,620,'#fff8e3cf');
     for(let i=0;i<4;i++){c.translate(w,0);c.rotate(Math.PI/2);gradient(c,w,38,['#40342a52','#40342a00']);}
   })}),light=flat(0xfffbe6),metal=flat(0x485852),oak=flat(0xb08861);
-  const art=[],ink=flat(0xffffff,{transparent:true,map:typography('水 族 馆','A Q U A R I U M    /    0 1')});
-  const L=ROOM.side,H=ROOM.height;
-  const ground=plane(world,L,L,floor,0,0,0);
-  ground.rotation.x=-Math.PI/2;
-  plane(scene,L,L,ceiling,0,H,0).rotation.x=Math.PI/2;
-  for(let i=0;i<4;i++){
-    const g=group(scene,0,0,i*Math.PI/2),z=-L/2;
-    plane(g,L,H,wall,0,H/2,z);
-    box(g,L,.085,.035,metal,0,.0425,z+.0175);
-    box(g,L,.02,.05,oak,0,.09,z+.025);
-    box(g,L,.045,.14,oak,0,H-.023,z+.07);
-    box(g,L,.01,.047,light,0,H-.049,z+.07);
-    if(i===0)plane(g,1.96,.555,ink,-3.21,1.1,z+.01);
-    if(i===2){
-      for(const dir of [-1,1]){
-        box(g,.78,1.86,.04,matte(0xcda47a,{map:paint(300,512,(c,w,h)=>{c.fillStyle='#fff';c.fillRect(0,0,w,h);timber(c,w,h,60);})}),dir*.397,.93,z+.023);
-        box(g,.026,.36,.05,metal,dir*.065,1,z+.061);
-      }
-      plane(g,1.9,.54,flat(0xffffff,{map:typography('出口','E X I T',true),transparent:true}),0,1.52,z+.05);
-    }
-    for(const x of [[3.21],[2.9],[-3,3],[-2.9]][i]){
-      box(g,1.19,1.19,.055,oak,x,1,z+.035);
-      const material=flat(0xffffff,{map:panelMap(i)});
-      art.push(material);plane(g,1.14,1.14,material,x,1,z+.065);
-    }
-    for(const x of [-3.28,-1.18,1.18,3.28]){
-      box(g,.33,.025,.095,metal,x,H-.016,z+.39);
-      box(g,.28,.009,.072,light,x,H-.032,z+.39);
+  const H=ROOM.height,walls=[];
+  for(const run of area.runs){
+    const {x,z,width}=run;
+    const tile=plane(ground,width,1,floor,x,0,z);
+    tile.rotation.x=-Math.PI/2;
+    const uv=tile.geometry.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,.5+(x+(uv.getX(i)-.5)*width)/10,.5+(uv.getY(i)-.5-z)/10);
+    const roof=plane(scene,width,1,ceiling,x,H,z);
+    roof.rotation.x=Math.PI/2;
+    roof.geometry.setAttribute('uv',uv.clone());
+    for(let j=0;j<width;j++){
+      const X=x-width/2+j+.5;
+      if((X+4.5)%2===0)box(scene,.17,.022,1,light,X,H-.013,z);
     }
   }
-  for(let i=-2;i<=2;i++){
-    box(scene,.018,.01,9.6,oak,i*2,H-.006,0);
-    if(i<2){
-      box(scene,.32,.018,9.5,flat(0xc4bdb0),i*2+1,H-.01,0);
-      box(scene,.276,.01,9.4,light,i*2+1,H-.022,0);
+  for(const {x,z,width:w,yaw} of area.edges){
+    const g=group(scene,x,z,yaw);
+    const face=plane(g,w,H,wall,0,H/2,0);
+    walls.push(face);
+    const uv=face.geometry.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setX(i,.5+(uv.getX(i)-.5)*Math.max(.18,w/10));
+    box(g,w,.085,.035,metal,0,.0425,.0175);
+    box(g,w,.02,.05,oak,0,.09,.025);
+    box(g,w,.045,.14,oak,0,H-.023,.07);
+    box(g,w,.01,.047,light,0,H-.049,.07);
+  }
+  {
+    const g=group(scene,0,5,Math.PI),z=0;
+    for(const dir of [-1,1]){
+      box(g,.78,1.86,.04,matte(0xcda47a,{map:paint(300,512,(c,w,h)=>{c.fillStyle='#fff';c.fillRect(0,0,w,h);timber(c,w,h,60);})}),dir*.397,.93,z+.023);
+      box(g,.026,.36,.05,metal,dir*.065,1,z+.061);
     }
+    plane(g,1.9,.54,flat(0xffffff,{map:typography('出口','E X I T',true),transparent:true}),0,1.52,z+.05);
   }
   const sky=new T.HemisphereLight(0xfff8ec,0x9fbbba,1.9),sun=new T.DirectionalLight(0xfffbec,1.7);
-  sun.position.set(-2,5,2);world.add(sky,sun);
+  sun.position.set(-2,5,2);root.add(sky,sun);
   let current='white';
   function apply(layout){
     if(current!==layout.wall){
       current=layout.wall;wall.map.dispose();wall.map=wallMap(current);
-      ink.map.dispose();ink.map=typography('水 族 馆','A Q U A R I U M    /    0 1',current==='sea');
     }
     const [tone,bulb,power]={
-      day:[0xffffff,0xfffdeb,1],warm:[0xffd6a4,0xffe5a4,.86],blue:[0x688eae,0x9edfff,.36]
+      day:[0xffffff,0xfffdeb,1],warm:[0xffd6a4,0xffe5a4,.86],blue:[0x688eae,0x9edfff,.36],
+      sunset:[0xffb584,0xff9b4e,.78],ice:[0xbce1ff,0xc1f3ff,1.08],rose:[0xffb8cf,0xff9aac,.84],
+      mint:[0xb6f3d9,0xcaffce,.92],violet:[0xb3a1de,0xd5acff,.64]
     }[layout.light];
-    for(const mat of [wall,floor,ceiling,...art])mat.color.set(tone);
+    for(const mat of [wall,floor,ceiling])mat.color.set(tone);
     light.color.set(bulb);sky.intensity=1.9*power;sun.intensity=1.7*power;sun.color.set(bulb);
   }
-  return {apply,ground};
+  return {mask,scene,scope,apply,ground,walls};
 }
 
 function waterMaterial(time,mode){
@@ -189,15 +203,36 @@ function waterMaterial(time,mode){
     `
   });
 }
-function stones(g,w,d,circular,bed,base,r,detail){
-  const palette={sand:[0xe0cfaa,0xf1e9ce,0xb3a187],gravel:[0xa09179,0x6c6658,0xc4b89e],basalt:[0x303839,0x485051,0x222829]}[bed];
+function stones(g,w,d,circular,tank,r,detail){
+  const bed=tank.bed;
+  const base=(x,z)=>.68+sandHeight(tank,x/w,z/d);
+  // Deform the top and the perimeter of one solid bed together, including round tanks.
+  const geom=circular?new T.CylinderGeometry(w/2-.015,w/2-.015,1,72,1,false,0,tau):
+    new T.BoxGeometry(w-.03,1,d-.03,48,1,24);
+  function lift(geo,topOnly){
+    const p=geo.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i);
+      p.setY(i,topOnly||p.getY(i)>0?base(x,z):.68);
+    }
+    geo.computeVertexNormals();
+  }
+  const material=matte({sand:0xe0cfaa,gravel:0xa09179,basalt:0x303839,coral:0xffba94,clay:0x995032}[bed]);
+  if(circular){
+    geom.clearGroups();geom.addGroup(0,72*6,0); // Side, without a flat cap.
+    const top=new T.RingGeometry(0,w/2-.015,72,20).rotateX(-Math.PI/2);
+    lift(top,true);mesh(g,top,material);
+    geom.setDrawRange(0,72*6);
+  }
+  lift(geom,false);mesh(g,geom,material);
+  const palette={coral:[0xffb69c,0xffd0bf,0xff8c78],clay:[0x914628,0xba6f47,0x693a2c],sand:[0xe0cfaa,0xf1e9ce,0xb3a187],gravel:[0xa09179,0x6c6658,0xc4b89e],basalt:[0x303839,0x485051,0x222829]}[bed];
   const count=Math.ceil((180+detail*205)*w*d),grain=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),matte(0xffffff),count);
   const dummy=new T.Object3D();
   for(let i=0;i<count;i++){
     const x=r()-.5,z=r()-.5;
     if(circular&&x*x+z*z>.21){i--;continue;}
     const s=.006+r()**3*(bed==='gravel'?.035:.019);
-    dummy.position.set(x*(w-.09),base,z*(d-.09));dummy.rotation.set(r(),r(),r());dummy.scale.set(s*1.35,s*.65,s);
+    dummy.position.set(x*(w-.09),base(x*(w-.09),z*(d-.09)),z*(d-.09));dummy.rotation.set(r(),r(),r());dummy.scale.set(s*1.35,s*.65,s);
     dummy.updateMatrix();grain.setMatrixAt(i,dummy.matrix);
     grain.setColorAt(i,new T.Color(palette[i%3]).multiplyScalar(.8+r()*.3));
   }
@@ -317,8 +352,7 @@ function buildDisplay(scene,layout,time,detail){
   });
   box(g,.45,.116,.016,flat(0xffffff,{map:label}),0,.424,d/2+.006);
   const base=.755,top=1.61,h=top-.68;
-  slab(.718,.074,.015,matte({sand:0xe0cfaa,gravel:0xa09179,basalt:0x303839}[layout.bed]));
-  stones(g,w,d,round,layout.bed,base,r,detail);
+  stones(g,w,d,round,layout,r,detail);
   bubbles(lid,w,base,r,time);
   const back=waterMaterial(time,0),glass=waterMaterial(time,1),surface=waterMaterial(time,2);
   const y=.68+h/2;
@@ -350,10 +384,116 @@ function buildDisplay(scene,layout,time,detail){
 }
 
 
+
+// Bake the static, untextured parts once. A fern's leaflets then use a single draw.
+function bakeParts(g){
+  g.updateMatrixWorld(true);
+  const positions=[],normals=[],colors=[],materials=new Set();
+  g.traverse(m=>{
+    if(!m.isMesh)return;
+    const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry;
+    geo.applyMatrix4(m.matrixWorld);
+    positions.push(...geo.attributes.position.array);
+    normals.push(...geo.attributes.normal.array);
+    const {r,g:green,b}=m.material.color;
+    for(let i=0;i<geo.attributes.position.count;i++)colors.push(r,green,b);
+    if(geo!==m.geometry)geo.dispose();
+    m.geometry.dispose();materials.add(m.material);
+  });
+  materials.forEach(m=>m.dispose());g.clear();
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  mesh(g,geo,matte(0xffffff,{vertexColors:true}));
+}
 function model(g,type,time,detail){
   const r=seed(51),wood=matte(0xbc8356),ink=matte(0x254142);
   const cylinder=(a,b,h,y,m)=>mesh(g,new T.CylinderGeometry(a,b,h,36),m,0,y,0);
-  if(type==='rock'||type==='moss')rock(g,type==='moss',r);
+  const brass=matte(0xd9aa5e,{metalness:.36}),stone=matte(0x627b79,{flatShading:true});
+  function twig(points,radius,mat){
+    const curve=new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a)));
+    return mesh(g,new T.TubeGeometry(curve,14,radius,7,false),mat);
+  }
+  if(type==='print'){
+    box(g,.78,.86,.05,wood,0,0,-.025);
+    plane(g,.71,.79,flat(0xffffff,{map:panelMap(1)}),0,0,.004);
+  }else if(type==='clock'){
+    mesh(g,new T.CylinderGeometry(.305,.305,.048,48),brass).rotation.x=Math.PI/2;
+    const face=paint(256,256,c=>{
+      c.fillStyle='#f8f2d4';c.fillRect(0,0,256,256);c.translate(128,128);
+      c.fillStyle='#124047';for(let i=0;i<12;i++){c.rotate(tau/12);c.fillRect(-3,-118,6,17);}
+      c.rotate(-1);c.fillRect(-6,-76,12,82);c.rotate(2.08);c.fillRect(-4,-97,8,103);
+    });
+    mesh(g,new T.CircleGeometry(.275,48),flat(0xffffff,{map:face}),0,0,.026);
+  }else if(type==='sconce'){
+    box(g,.11,.68,.055,brass,0,0,-.022);
+    mesh(g,new T.SphereGeometry(.213,30,16),flat(0xffe8ac)).scale.z=.26;
+    mesh(g,new T.TorusGeometry(.197,.012,8,40),brass,0,0,.027);
+  }else if(type==='shelf'){
+    box(g,.84,.055,.12,wood,0,-.28,0);
+    for(const side of [-1,1]){
+      const v=group(g,side*.17);v.position.y=-.17;
+      mesh(v,new T.CylinderGeometry(.132,.097,.16,16),side>0?brass:ink).scale.z=.46;
+      const leaf=group(v);leaf.position.y=.075;leaf.scale.set(1.09,.6,.32);
+      plants(leaf,side>0?'ruby':'ribbon',r,time,detail);
+    }
+  }else if(type==='wave'){
+    for(let k=-1;k<=1;k++)twig(Array.from({length:10},(_,i)=>[i*.096-.432,Math.sin(i*.83+k*.25)*.089+k*.105,0]),.019,k===0?brass:matte(0x419d9a));
+  }else if(type==='arch'){
+    for(let i=0;i<=10;i++){
+      const a=Math.PI*i/10;
+      const block=box(g,.145,.105,.218,i%2?stone:matte(0x859791),Math.cos(a)*.275,.035+.31*Math.sin(a),0);
+      block.rotation.z=a;
+    }
+  }else if(type==='branch'){
+    const red=matte(0xf36851);
+    for(let i=-2;i<=2;i++){
+      const x=i*.092,h=.44-.086*Math.abs(i);
+      twig([[0,0,0],[x*.8,h*.45,i*.02],[x,h,i*.03]],.018,red);
+      twig([[x*.8,h*.5,i*.02],[x*.7,h*.67,i*.02+.042],[x*.8-.017,h*.98,.09]],.009,red);
+    }
+  }else if(type==='shell'){
+    const pink=matte(0xffd8bc);
+    for(let i=-6;i<=6;i++){
+      const f=group(g,0,.064,i*.18);f.position.y=.023;f.rotation.x=.59;
+      mesh(f,new T.SphereGeometry(1,12,8),pink,0,0,-.1).scale.set(.023,.031,.108);
+    }
+  }else if(type==='jar'){
+    const clay=matte(0xb4613a);
+    cylinder(.15,.093,.19,.098,clay);cylinder(.073,.15,.113,.249,clay);
+    cylinder(.085,.07,.06,.332,brass);cylinder(.067,.067,.005,.364,ink);
+  }else if(type==='spire'||type==='crystal'){
+    const gem=matte(0x67c9cc,{roughness:.17,flatShading:true});
+    for(let i=-1;i<=1;i++){
+      const h=(i===0?.49:.31)*(type==='spire'?1.22:.8);
+      mesh(g,new T.CylinderGeometry(type==='spire'?.004:.046,.065,h,6),type==='spire'?stone:gem,i*.082,h/2,0).rotation.z=-i*.185;
+      if(type==='crystal')mesh(g,new T.ConeGeometry(.046,.081,6),gem,i*.107,h+.036,0);
+    }
+  }else if(type==='lotus'){
+    cylinder(.013,.014,.33,.16,matte(0x517a33));
+    for(let i=0;i<10;i++){
+      const f=group(g,0,0,i*tau/10);
+      mesh(f,new T.SphereGeometry(1,10,8),matte(i%2?0xff9e99:0xffdddd),0,.375,.056).scale.set(.037,.084,.033);
+      mesh(f,new T.SphereGeometry(1,10,8),matte(0x4c913b),0,.13,.085).scale.set(.055,.014,.097);
+    }
+  }else if(type==='fern'){
+    const green=matte(0x67ab37);
+    for(let i=0;i<7;i++){
+      const f=group(g,0,0,i*2.4);
+      twig([[0,0,0],[0,.2,.04],[0,.31,.143]],.006,green);
+      for(let j=1;j<9;j++)for(const sign of [-1,1]){
+        const leaf=mesh(f,new T.SphereGeometry(1,8,4),green,sign*.035,.075+j*.029,.016+j*j*.0018);
+        leaf.scale.set(.055,.009,.018);leaf.rotation.z=sign*.46;
+      }
+    }
+  }else if(type==='bridge'){
+    for(let i=-5;i<=5;i++)box(g,.059,.037,.31,wood,i*.064,.112-i*i*.0036,0);
+    for(const z of [-.141,.141]){
+      for(const x of [-.31,0,.31])box(g,.025,.19,.025,ink,x,x===0?.19:.095,z);
+      twig([[-.313,.185,z],[0,.275,z],[.313,.185,z]],.015,wood);
+    }
+  }else if(type==='rock'||type==='moss')rock(g,type==='moss',r);
   else if(type==='wood'){
     const bark=matte(0x704531,{flatShading:true});
     function limb(points,w){
@@ -387,6 +527,13 @@ function model(g,type,time,detail){
     cylinder(.15,.218,.44,1.234,flat(0xffe8ad));
     cylinder(.154,.154,.017,1.46,wood);cylinder(.22,.22,.017,1.014,wood);
   }else plants(g,type,r,time,detail);
+  if(['fern','lotus','bridge','spire','crystal','branch','arch','shell','jar'].includes(type))bakeParts(g);
+  if(wallItem({type})){
+    // Keep the space between openwork strips clickable from the walkway.
+    const target=hangings[type];
+    plane(g,target.width,target.height,flat(0xffffff,{visible:false}),0,0,.002);
+    return;
+  }
   const {width,depth}=sizes[type];
   const shade=paint(96,96,(c,w,h)=>wash(c,w/2,h/2,w/2,h/2,'#102922b0'));
   plane(g,width*1.32,depth*1.36,flat(0xffffff,{map:shade,transparent:true,depthWrite:false}),0,.006,0).rotation.x=-Math.PI/2;
@@ -394,7 +541,7 @@ function model(g,type,time,detail){
 
 export function createGallery(canvas,settings){
   const renderer=new T.WebGLRenderer({canvas,antialias:settings.quality!=='low',alpha:false});
-  const scene=new T.Scene(),hall=group(scene),camera=new T.PerspectiveCamera(54,1,.025,22);
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.025,22);
   const plan=new T.OrthographicCamera(-1,1,1,-1,.01,30),time={value:0};
   const scope=createResourceScope(scene),objects=new Map(),templates=new Map(),library=group(scene);
   library.visible=false;
@@ -405,7 +552,6 @@ export function createGallery(canvas,settings){
   }
   try{
     renderer.setPixelRatio(Math.min(devicePixelRatio,settings.quality==='high'?1.65:1));
-    room=buildHall(hall,scene);
   }catch(error){dispose();throw error;}
   // Reuse a small, bounded set of meshes. Moving and rotating only update transforms.
   function instance(parent,type){
@@ -422,7 +568,7 @@ export function createGallery(canvas,settings){
   function sync(map,list,parent,inside){
     for(const [id,node] of map){
       const o=list.find(t=>t.id===id);
-      if(o&&node.type===o.type&&node.bed===o.bed)continue;
+      if(o&&node.type===o.type&&node.bed===o.bed&&node.levels===o.levels?.join())continue;
       // Detach borrowed decorations before releasing the tank's unique resources.
       node.items?.forEach(child=>child.root.removeFromParent());
       node.root.removeFromParent();node.scope?.dispose();map.delete(id);
@@ -431,13 +577,22 @@ export function createGallery(canvas,settings){
       let node=map.get(o.id);
       if(!node){
         node=isTank(o)?buildDisplay(scene,o,time,detail):{root:instance(parent,o.type)};
-        node.type=o.type;node.bed=o.bed;map.set(o.id,node);
+        node.type=o.type;node.bed=o.bed;node.levels=o.levels?.join();map.set(o.id,node);
       }
-      place(node.root,o,inside ? .755 : 0);
-      if(node.items)sync(node.items,o.items,node.root,true);
+      let y=o.y??0;
+      if(inside){
+        const size=sizes[inside.type];
+        y=.68+sandHeight(inside,o.x/size.width,o.z/size.depth);
+      }
+      place(node.root,o,y);
+      if(inside&&y>.81)node.root.scale.y*=Math.min(1,(1.58-y)/.78);
+      if(node.items)sync(node.items,o.items,node.root,o);
     }
   }
   function apply(layout){
+    if(room?.mask!==layout.mask){
+      room?.scope.dispose();room=buildHall(scene,layout.mask);
+    }
     room.apply(layout);sync(objects,layout.objects,scene,false);
   }
   const ray=new T.Raycaster();
@@ -448,18 +603,21 @@ export function createGallery(canvas,settings){
     const surfaces=[];
     for(const n of objects.values()){
       for(const part of n.root.children){
-        if(part.isMesh&&!part.isInstancedMesh&&part.position.y>.02)surfaces.push(part);
+        if(part.isMesh&&!part.isInstancedMesh&&(wallItem(n)||part.position.y>.02))surfaces.push(part);
       }
       if(n.lid)surfaces.push(...n.lid.children.filter(m=>m.isMesh));
       else surfaces.push(...n.root.children.filter(m=>m.isGroup));
     }
+    // An inside corner may hide another room wing or the exit.
+    const barrier=ray.intersectObjects(room.walls,false)[0]?.distance??Infinity;
     const [hit]=ray.intersectObjects(surfaces,true);
     if(hit){
+      if(hit.distance>barrier)return null;
       let g=hit.object;while(g.parent!==scene)g=g.parent;
       for(const [id,n] of objects)if(n.root===g)return id;
     }
     const point=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,0,-1),4.94),new T.Vector3());
-    return point&&Math.abs(point.x)<.79&&point.y>=0&&point.y<1.86?'exit':null;
+    return point&&point.distanceTo(ray.ray.origin)<barrier&&Math.abs(point.x)<.79&&point.y>=0&&point.y<1.86?'exit':null;
   }
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -473,7 +631,7 @@ export function createGallery(canvas,settings){
   function render(p,mode,parent,scale,seconds){
     time.value=seconds;
     const top=mode==='edit',first=!top&&mode!=='front';
-    hall.visible=first;room.ground.visible=!parent;
+    room.scene.visible=first;room.ground.visible=!parent;
     scene.background=parent?deep:paper;
     for(const [id,node] of objects){
       node.root.visible=first||!parent||id===parent.id;
@@ -486,7 +644,7 @@ export function createGallery(canvas,settings){
     }
     const w=canvas.clientWidth/scale,h=canvas.clientHeight/scale;
     Object.assign(plan,{left:-w/2,right:w/2,top:h/2,bottom:-h/2});plan.updateProjectionMatrix();
-    const {x=0,z=0,yaw=0}=parent??{};
+    const {x=0,z=0,yaw=0}=parent??plot(room.mask);
     if(top){
       plan.position.set(x,12,z);plan.rotation.set(-Math.PI/2,yaw,0,'YXZ');
     }else{
@@ -494,5 +652,36 @@ export function createGallery(canvas,settings){
     }
     renderer.render(scene,plan);
   }
-  return {apply,pick,render,resize,dispose};
+  // Render front elevations of the real models once, using this renderer only.
+  function thumbnails(buttons){
+    const stage=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.01,10);
+    const floor=plane(stage,6,6,flat(0xf0f5f0),0,0,0);
+    floor.rotation.x=-Math.PI/2;
+    stage.background=new T.Color(0xf0f5f0);
+    const key=new T.DirectionalLight(0xfff1cf,2);key.position.set(-3,5,4);
+    stage.add(key,new T.HemisphereLight(0xffffff,0xa0bbac,1.8));
+    const thumb=document.createElement('canvas');thumb.width=150;thumb.height=104;
+    const ctx=thumb.getContext('2d');
+    renderer.setViewport(0,0,150,104);
+    renderer.setScissor(0,0,150,104);renderer.setScissorTest(true);
+    for(const b of buttons){
+      const type=b.dataset.add;
+      if(isTank({type}))continue;
+      const g=instance(stage,type),bounds=new T.Box3().setFromObject(g);
+      floor.visible=!wallItem({type});
+      if(floor.visible)bounds.min.y=0;
+      const mid=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+      const h=Math.max(size.x/1.44,size.y,size.z*.48)*.58;
+      Object.assign(cam,{left:-h*1.44,right:h*1.44,top:h,bottom:-h});cam.updateProjectionMatrix();
+      cam.position.set(0,mid.y+(wallItem({type})?0:.52),3);cam.lookAt(0,mid.y,0);
+      renderer.render(stage,cam);
+      const d=renderer.getPixelRatio();
+      ctx.drawImage(canvas,0,canvas.height-104*d,150*d,104*d,0,0,150,104);
+      const img=document.createElement('img');img.alt='';img.src=thumb.toDataURL();
+      b.querySelector('svg')?.remove();b.prepend(img);g.removeFromParent();
+    }
+    floor.geometry.dispose();floor.material.dispose();
+    renderer.setScissorTest(false);renderer.setViewport(0,0,width,height);
+  }
+  return {apply,pick,render,resize,dispose,thumbnails};
 }

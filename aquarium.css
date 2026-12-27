@@ -135,3 +135,42 @@
 #aquarium .aq-size span{min-width:38px;text-align:right}
 #aquarium [name=snap]{color-scheme:light}
 #aquarium .aq-scroll select{color-scheme:light}
+#aquarium [data-action=land]{margin-left:auto}
+#aquarium header button:last-child{margin-left:0}
+#aquarium .aq-tabs{margin:0 0 12px}
+#aquarium .aq-tabs button:last-child{flex:1.45}
+#aquarium .aq-catalog button{height:76px;gap:2px}
+#aquarium .aq-catalog img{width:68px;height:47px;border-radius:6px;pointer-events:none;object-fit:contain}
+#aquarium .aq-mount,#aquarium .aq-sand{display:flex;align-items:center;gap:6px;margin-top:12px}
+#aquarium [data-tab] fieldset{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#aquarium [data-tab=sand] p{font-size:12px;color:#426862}
+#aquarium [data-choice=coral]{--swatch:#f5ae92}
+#aquarium [data-choice=clay]{--swatch:#a45231}
+#aquarium [data-choice=linen]{--swatch:#dac9ae}
+#aquarium [data-choice=slate]{--swatch:#475568}
+#aquarium [data-choice=blush]{--swatch:linear-gradient(#ffe9df,#d8a3a6)}
+#aquarium [data-choice=lagoon]{--swatch:linear-gradient(#cff0f0,#72b6c9)}
+#aquarium [data-choice=bamboo]{--swatch:repeating-linear-gradient(90deg,#97b190 0 3px,#ccddb7 3px 7px)}
+#aquarium [data-choice=sunset]{--swatch:linear-gradient(120deg,#ffb584,#ff9b4e)}
+#aquarium [data-choice=ice]{--swatch:linear-gradient(120deg,#bce1ff,#c1f3ff)}
+#aquarium [data-choice=rose]{--swatch:linear-gradient(120deg,#ffb8cf,#ff9aac)}
+#aquarium [data-choice=mint]{--swatch:linear-gradient(120deg,#b6f3d9,#caffce)}
+#aquarium [data-choice=violet]{--swatch:linear-gradient(120deg,#b3a1de,#d5acff)}
+#aquarium .aq-zones{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:3px;margin:12px 0}
+#aquarium .aq-zones button{border-radius:5px;font-size:11px;background:rgba(40,142,123,calc(var(--depth)*.54));padding:0}
+#aquarium .aq-zones [aria-pressed=true]{outline:2px solid #155f54}
+#aquarium [data-action=allSand]{width:100%}
+#aquarium .aq-land{color:var(--ink);background:var(--paper);margin:auto;width:min(445px,95vw);padding:23px;border:0;border-radius:20px;box-shadow:0 12px 80px #00191e50;max-height:96vh;overflow:auto}
+#aquarium .aq-land::backdrop{background:#092829aa;backdrop-filter:blur(5px)}
+#aquarium .aq-land section{display:flex;gap:5px;margin:14px 0}
+#aquarium .aq-land button{height:36px;flex:1;background:white;border:1px solid #bfcec9;font-size:13px;cursor:pointer}
+#aquarium .aq-land [aria-pressed=true],#aquarium .aq-land [data-op=apply]{background:#11685d;color:white}
+#aquarium .aq-land [data-op=delete]{color:#ad493c}
+#aquarium .aq-map{display:grid;grid-template-columns:repeat(10,1fr);width:min(100%,48vh);aspect-ratio:1;margin:auto;gap:3px;touch-action:none}
+#aquarium .aq-map button{height:auto;min-width:0;padding:0;border:0;background:#e0e8e3;border-radius:5px;transition:none}
+#aquarium .aq-map button.on{background:#32897b}
+#aquarium .aq-map button.gate{background:#bc8642}
+#aquarium .aq-map button:hover{outline:2px solid #ffbd68}
+#aquarium .aq-info,#aquarium .aq-alert{font-size:13px;margin:12px 0;text-align:center}
+#aquarium .aq-alert{color:#a42e28}
+@media(max-width:510px){#aquarium header{gap:4px}#aquarium header button{padding:0 8px;font-size:12px}}

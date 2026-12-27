@@ -27,6 +27,12 @@ async function main(){
     await page.addInitScript(quality=>{
       localStorage.setItem('fisher-realm-render-settings-v1',JSON.stringify({quality,maxFps:25}));
       window.roomContexts=[];
+      window.aquariumReads=0;
+      const drawImage=CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage=function(source,...args){
+        if(source?.closest?.('#aquarium'))window.aquariumReads++;
+        return drawImage.call(this,source,...args);
+      };
       const getContext=HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext=function(type,...args){
         const gl=getContext.call(this,type,...args);
@@ -69,6 +75,7 @@ async function main(){
     assert.deepEqual(await save(),before);
     await page.evaluate(()=>window.restoreCanvas());
     await enter();assert.equal((await room()).unlocked,false);await snap('start115');
+    assert.ok(!requests.some(url=>url.includes('/aquarium-images/')));
     await action('land');assert.equal(await page.locator('[data-land]').count(),1);
     const op=k=>click('[data-op="'+k+'"]'),land=i=>click('[data-land="'+i+'"]'),cell=i=>click('[data-cell="'+i+'"]');
     await op('back');
@@ -81,6 +88,15 @@ async function main(){
     await action('preview');await snap('preview115');await action('preview');
     await page.mouse.click(480,110);await action('inside');await snap('catalog115');
     assert.equal(await page.locator('[data-tab=ornaments] img').count(),27);
+    const previews=page.locator('#aquarium [data-add] img');
+    await previews.evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+    assert.equal(await previews.count(),48);
+    assert.ok(await previews.evaluateAll(images=>images.every(img=>img.naturalWidth===150&&img.naturalHeight===104&&img.src.includes('/aquarium-images/')&&new URL(img.src).searchParams.has('v'))));
+    const initialRequests=requests.filter(url=>url.includes('/aquarium-images/')).length;
+    for(let i=0;i<6;i++){await action('sand');await action('ornaments');}
+    assert.equal(requests.filter(url=>url.includes('/aquarium-images/')).length,initialRequests);
+    assert.equal(await page.evaluate(()=>window.aquariumReads),0);
+    console.log('PASS 48 offline previews, repeated category switching, no live canvas readbacks or repeat downloads');
     await action('sand');await choice('coral');
     const level=page.locator('.aq-sand input');
     await level.press('Home');

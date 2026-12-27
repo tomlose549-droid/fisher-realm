@@ -1,4 +1,5 @@
 import {chooseLand} from './aquarium-land-ui.js';
+import {assetUrl} from './release-assets.js';
 import {attach,bedGrid,bedValues,hangings,plot,resizeBed,wallArt,wallItem} from './aquarium-plots.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
 import {createGallery} from './rendering/aquarium.js';
@@ -34,6 +35,19 @@ const action=(id,text)=>'<button data-action="'+id+'">'+text+'</button>';
 const choices=key=>'<fieldset><legend>'+titles[key]+'</legend>'+
   Object.entries(finishes[key]).map(([id,name])=>'<button data-key="'+key+'" data-choice="'+id+'"><i></i>'+name+'</button>').join('')+'</fieldset>';
 const footprint=s=>s.circle?'直径 '+s.width:s.width+' × '+s.depth;
+// Opening a tab must not build models or synchronously read from the live WebGL canvas.
+function loadPreviews(tab){
+  for(const button of tab.querySelectorAll('[data-add]')){
+    const type=button.dataset.add;
+    if(isTank({type})||button.querySelector('img'))continue;
+    const image=document.createElement('img');
+    image.alt='';image.decoding='async';
+    image.onerror=()=>image.remove();
+    image.src=assetUrl('./aquarium-images/'+type+'.webp');
+    button.querySelector('svg')?.remove();
+    button.prepend(image);
+  }
+}
 const catalog=(list,additions)=>'<label class="aq-new"><input type="checkbox">只看新增 · '+Object.keys(additions).length+' 件</label>'+
   '<div class="aq-catalog">'+Object.entries(list).map(([type,s])=>
   '<button '+(Object.hasOwn(additions,type)?'data-fresh ':'')+'data-add="'+type+'" title="添加'+s.name+'">'+ (drawings[type]?icon(type):'')+s.name+
@@ -138,7 +152,7 @@ export function openAquarium(store,onExit){
   const sizeSlider=find('.aq-size input');
   const history=[],future=[];
   let estate=estateFrom(store.read()),saved=estate.plots[estate.active],roomTab='furniture',tankTab='ornaments',zone=-1;
-  const thumbnails=new Set();
+  let visibleTab=null,planDirty=false;
   const mount=find('.aq-mount input'),sand=find('.aq-sand input');
   let layout=structuredClone(saved),p=safePosition(spawn(layout),layout),beforePreview;
   let mode='walk',tankId=null,selectedId=null,scale=1,drag,rotation;
@@ -216,10 +230,11 @@ export function openAquarium(store,onExit){
     const guides=find('.aq-guides');
     if(edit)drawGuides(guides,plot(layout.mask),inside,list(),o,p,scale,canvas.clientWidth,canvas.clientHeight,problemText,snap.checked?grid():0,view);
     else guides.replaceChildren();
-    gallery.apply(layout);draw();
+    if(edit)planDirty=true;
+    else{gallery.apply(layout);draw();}
   }
   function resize(){
-    gallery.resize();
+    if(mode!=='edit')gallery.resize();
     const inside=viewTank(),s=inside?sizes[inside.type]:plot(layout.mask);
     const vertical=mode==='front'?STAND+s.height+.06+s.depth*.125:s.depth;
     scale=Math.min(canvas.clientWidth/(s.width*1.15),canvas.clientHeight/(vertical*1.18));
@@ -274,10 +289,9 @@ export function openAquarium(store,onExit){
       find('[data-library=room]').hidden=!!inside||preview;
       find('[data-library=tank]').hidden=!inside||preview;
       const tab=inside?tankTab:roomTab;
-      if(edit&&!thumbnails.has(tab)){
-        const buttons=panel.querySelectorAll('[data-tab="'+tab+'"] [data-add]');
-        if(buttons.length)gallery.thumbnails(buttons);
-        thumbnails.add(tab);
+      if(edit&&visibleTab!==tab){
+        loadPreviews(find('[data-tab="'+tab+'"]'));
+        visibleTab=tab;
       }
       for(const button of panel.querySelectorAll('[data-choice]')){
         const {key,choice}=button.dataset;
@@ -392,6 +406,14 @@ export function openAquarium(store,onExit){
   function step(now){
     if(disposed)return;
     request=requestAnimationFrame(step);
+    // Coalesce rapid edits and never redraw an unchanged top-down plan.
+    // First-person and front previews retain their normal animation clock.
+    if(mode==='edit'){
+      last=now;
+      if(!planDirty||document.hidden)return;
+      planDirty=false;
+      gallery.resize();gallery.apply(layout);draw();return;
+    }
     if(now+.1<next||document.hidden)return;
     next=nextFrameTime(now,next,settings.maxFps);
     const dt=last?Math.min((now-last)/1000,.1):0;last=now;time+=dt;
@@ -480,7 +502,8 @@ export function openAquarium(store,onExit){
       if(!t||drag)return;
       rotation??=frame();
       t.fill=Number(water.value);showWater(t);
-      gallery.apply(layout);draw();
+      if(mode==='edit')planDirty=true;
+      else{gallery.apply(layout);draw();}
     });
     on(water,'change',()=>{
       if(!rotation)return;
@@ -541,7 +564,7 @@ export function openAquarium(store,onExit){
       if(drag?.id!==e.pointerId)return;
       move(e);const {old,moved}=drag;drag=null;
       if(old){if(moved)change({},old);return;}
-      if(moved){draw();return;}
+      if(moved){if(mode!=='edit')draw();return;}
       if(mode!=='walk')return;
       const {id}=pointer(e);
       if(id==='exit')close();

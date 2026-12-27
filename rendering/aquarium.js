@@ -456,7 +456,7 @@ function bakeParts(g){
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   mesh(g,geo,matte(0xffffff,{vertexColors:true}));
 }
-function model(g,type,time,detail){
+export function buildAquariumModel(g,type,time,detail){
   const r=seed(51),wood=matte(0xbc8356),ink=matte(0x254142);
   const cylinder=(a,b,h,y,m)=>mesh(g,new T.CylinderGeometry(a,b,h,36),m,0,y,0);
   const brass=matte(0xd9aa5e,{metalness:.36}),stone=matte(0x627b79,{flatShading:true});
@@ -609,7 +609,7 @@ export function createGallery(canvas,settings){
   function instance(parent,type){
     if(!templates.has(type)){
       const g=group(library);
-      model(g,type,time,detail);
+      buildAquariumModel(g,type,time,detail);
       g.userData.height=new T.Box3().setFromObject(g).max.y;
       templates.set(type,g);
     }
@@ -718,39 +718,5 @@ export function createGallery(canvas,settings){
     }
     renderer.render(scene,plan);
   }
-  // Render front elevations of the real models once, using this renderer only.
-  function thumbnails(buttons){
-    const stage=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.01,10);
-    const floor=plane(stage,6,6,flat(0xf0f5f0),0,0,0);
-    floor.rotation.x=-Math.PI/2;
-    stage.background=new T.Color(0xf0f5f0);
-    const key=new T.DirectionalLight(0xfff1cf,2);key.position.set(-3,5,4);
-    stage.add(key,new T.HemisphereLight(0xffffff,0xa0bbac,1.8));
-    const thumb=document.createElement('canvas');thumb.width=150;thumb.height=104;
-    const ctx=thumb.getContext('2d');
-    renderer.setViewport(0,0,150,104);
-    renderer.setScissor(0,0,150,104);renderer.setScissorTest(true);
-    for(const b of buttons){
-      const type=b.dataset.add;
-      if(isTank({type}))continue;
-      const g=instance(stage,type);
-      // The soft contact shadow is wider than the model and would shrink its thumbnail.
-      g.getObjectByName('contact-shadow')?.removeFromParent();
-      const bounds=new T.Box3().setFromObject(g);
-      floor.visible=!wallItem({type});
-      if(floor.visible)bounds.min.y=0;
-      const mid=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
-      const h=Math.max(size.x/1.44,size.y,size.z*.48)*.58;
-      Object.assign(cam,{left:-h*1.44,right:h*1.44,top:h,bottom:-h});cam.updateProjectionMatrix();
-      cam.position.set(0,mid.y+(wallItem({type})?0:.52),3);cam.lookAt(0,mid.y,0);
-      renderer.render(stage,cam);
-      const d=renderer.getPixelRatio();
-      ctx.drawImage(canvas,0,canvas.height-104*d,150*d,104*d,0,0,150,104);
-      const img=document.createElement('img');img.alt='';img.src=thumb.toDataURL();
-      b.querySelector('svg')?.remove();b.prepend(img);g.removeFromParent();
-    }
-    floor.geometry.dispose();floor.material.dispose();
-    renderer.setScissorTest(false);renderer.setViewport(0,0,width,height);
-  }
-  return {apply,pick,render,resize,dispose,thumbnails};
+  return {apply,pick,render,resize,dispose};
 }

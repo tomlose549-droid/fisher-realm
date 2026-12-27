@@ -66,7 +66,7 @@ export function attach(o,x,z,mask){
   }
   return pose;
 }
-export const bedGrid=t=>({cols:t.type==='wide'?8:4,rows:4});
+export const bedGrid=t=>({cols:t.type==='wide'||t.type==='vista'?8:4,rows:4});
 export const bedValues=t=>t.levels??Array(bedGrid(t).cols*4).fill(7.5);
 export function sandHeight(t,x,z){
   if(!t.levels)return .075;

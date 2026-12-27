@@ -140,6 +140,12 @@
 #aquarium .aq-tabs{margin:0 0 12px}
 #aquarium .aq-tabs button:last-child{flex:1.45}
 #aquarium .aq-catalog button{height:76px;gap:2px}
+#aquarium .aq-catalog small{font-size:10px;color:#456c65;white-space:nowrap}
+#aquarium .aq-water{background:#dceeea;border-radius:13px;padding:11px 12px;margin-top:12px;font-size:13px}
+#aquarium .aq-water span{font-variant-numeric:tabular-nums;color:#165b59}
+#aquarium .aq-water input{display:block;margin:9px 0 4px;width:100%}
+#aquarium .aq-water small{font-size:11px;color:#446f69}
+#aquarium [data-action=waterView]{margin-top:8px;background:#fff;width:100%;height:30px;color:#17665d}
 #aquarium .aq-catalog img{width:68px;height:47px;border-radius:6px;pointer-events:none;object-fit:contain}
 #aquarium .aq-mount,#aquarium .aq-sand{display:flex;align-items:center;gap:6px;margin-top:12px}
 #aquarium [data-tab] fieldset{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}

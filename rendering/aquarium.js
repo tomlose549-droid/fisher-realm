@@ -1,7 +1,7 @@
-import {hangings,plot,sandHeight,wallItem} from '../aquarium-plots.js';
+import {bedValues,hangings,plot,sandHeight,wallItem} from '../aquarium-plots.js';
 import * as T from '../vendor/three.module.js';
 import {createResourceScope} from '../scene-resources.js';
-import {ROOM,isTank,sizes} from '../aquarium-layout.js';
+import {ROOM,STAND,isTank,sizes} from '../aquarium-layout.js';
 
 const tau=Math.PI*2;
 function seed(n){return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);}
@@ -169,15 +169,23 @@ function buildHall(world,mask){
 
 function waterMaterial(time,mode){
   return new T.ShaderMaterial({
-    uniforms:{time,mode:{value:mode}},side:T.DoubleSide,
+    uniforms:{time,mode:{value:mode},fill:{value:1}},side:T.DoubleSide,
     transparent:mode!==0,depthWrite:mode===0,
     vertexShader:`
       varying vec2 st;
-      void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+      varying float facing;
+      void main(){
+        st=uv;
+        vec4 pos=modelViewMatrix*vec4(position,1.);
+        vec3 view=isOrthographic?vec3(0.,0.,1.):normalize(-pos.xyz);
+        facing=abs(dot(normalize(normalMatrix*normal),view));
+        gl_Position=projectionMatrix*pos;
+      }
     `,
     fragmentShader:`
-      uniform float time,mode;
+      uniform float time,mode,fill;
       varying vec2 st;
+      varying float facing;
       float wave(vec2 p){
         return sin(p.x*7.+sin(p.y*4.+time)*1.7+time)+sin(p.y*6.+sin(p.x*3.+time*.7)*1.8-time*.65);
       }
@@ -192,6 +200,11 @@ function waterMaterial(time,mode){
           float rim=smoothstep(.935,.99,y);
           color=vec3(.44,.9,.96);
           a=.048+max(0.,rays)*.05+(1.-smoothstep(.01,.062,strip))*.085+rim*.18;
+          float edge=max(.003,fwidth(y));
+          float line=1.-smoothstep(0.,edge*2.,abs(y-fill));
+          if(fill>0.)a+=line*.58;
+          if(y<fill)a+=.05;
+          a+=.38*pow(clamp(1.-facing,0.,1.),4.);
         }else if(mode==2.){
           float w=wave(st*vec2(6.,2.));
           color=vec3(.42,.93,.98)+w*.12;
@@ -226,7 +239,7 @@ function stones(g,w,d,circular,tank,r,detail){
   }
   lift(geom,false);mesh(g,geom,material);
   const palette={coral:[0xffb69c,0xffd0bf,0xff8c78],clay:[0x914628,0xba6f47,0x693a2c],sand:[0xe0cfaa,0xf1e9ce,0xb3a187],gravel:[0xa09179,0x6c6658,0xc4b89e],basalt:[0x303839,0x485051,0x222829]}[bed];
-  const count=Math.ceil((180+detail*205)*w*d),grain=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),matte(0xffffff),count);
+  const count=Math.min(2200,Math.ceil((180+detail*205)*w*d)),grain=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),matte(0xffffff),count);
   const dummy=new T.Object3D();
   for(let i=0;i<count;i++){
     const x=r()-.5,z=r()-.5;
@@ -298,16 +311,16 @@ function plants(g,style,r,time,detail){
   };
   mesh(g,geo,mat);
 }
-function bubbles(g,w,base,r,time){
+function bubbles(g,w,d,r,time){
   const geo=new T.BufferGeometry(),p=[];
-  for(let i=0;i<45;i++)p.push(w*(i%2?.294:-.29)+r()*.055,r(),.06+r()*.13);
+  for(let i=0;i<(w<1?14:45);i++)p.push(w*(i%2?.28:-.28)+(r()-.5)*Math.min(w*.08,.06),r(),d*(.04+r()*.12));
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
   const mat=new T.ShaderMaterial({uniforms:{time},transparent:true,depthWrite:false,
     vertexShader:`
       uniform float time;
       void main(){
         float h=fract(position.y+time*(.14+.3*position.z));
-        vec4 p=modelViewMatrix*vec4(position.x+.027*sin(h*9.+position.y*56.),h*.82,position.z,1.);
+        vec4 p=modelViewMatrix*vec4(position.x+.019*sin(h*9.+position.y*56.),h*.98,position.z,1.);
         gl_Position=projectionMatrix*p;
         gl_PointSize=clamp((5.+position.y*9.)/-p.z,1.,14.);
       }`,
@@ -316,12 +329,12 @@ function bubbles(g,w,base,r,time){
         float d=distance(gl_PointCoord,vec2(.5));
         gl_FragColor=vec4(.81,.99,1.,(.12+.58*smoothstep(.26,.42,d))*(1.-smoothstep(.42,.5,d)));
       }`});
-  const points=new T.Points(geo,mat);points.position.y=base;g.add(points);
+  const points=new T.Points(geo,mat);g.add(points);return points;
 }
 
 function buildDisplay(scene,layout,time,detail){
   const index=layout.id-1,g=group(scene),lid=group(g);
-  const {width:w,depth:d}=sizes[layout.type],round=layout.type==='round';
+  const {width:w,depth:d,height:h,circle:round}=sizes[layout.type],top=STAND+h;
   const display={root:g,lid,scope:createResourceScope(g),items:new Map()};
   const r=seed(2263+index);
   const shadow=paint(256,128,(c,W,H)=>{
@@ -336,7 +349,7 @@ function buildDisplay(scene,layout,time,detail){
   })});
   const glow=flat(0xd2ffff),cap=matte(0x203435),warm=flat(0xffdda1);
   function slab(y,h,inset,mat){
-    const parent=y>1.6?lid:g;
+    const parent=y>STAND?lid:g;
     if(round){
       const radius=w/2-inset;
       return mesh(parent,new T.CylinderGeometry(radius,radius,h,80),mat,0,y,0);
@@ -348,38 +361,50 @@ function buildDisplay(scene,layout,time,detail){
   slab(.678,.007,.01,glow);
   const label=paint(512,132,(c,W,H)=>{
     c.fillStyle='#183436';c.fillRect(0,0,W,H);c.fillStyle='#fbe2b4';c.font='48px Georgia';c.fillText(String(index+1).padStart(2,'0'),34,83);
-    c.fillRect(121,36,1,60);c.font='500 33px Arial';c.fillText({wide:'PANORAMA',cube:'CUBE',round:'CYLINDER'}[layout.type],158,78);
+    c.fillRect(121,36,1,60);c.font='500 33px Arial';c.fillText({wide:'PANORAMA',cube:'CUBE',round:'CYLINDER',nano:'NANO',pearl:'PEARL',vista:'VISTA',tower:'TOWER'}[layout.type],158,78);
   });
-  box(g,.45,.116,.016,flat(0xffffff,{map:label}),0,.424,d/2+.006);
-  const base=.755,top=1.61,h=top-.68;
+  const tag=Math.min(.45,w*.53);
+  box(g,tag,tag*.258,.016,flat(0xffffff,{map:label}),0,.424,d/2+.006);
   stones(g,w,d,round,layout,r,detail);
-  bubbles(lid,w,base,r,time);
+  const foam=bubbles(lid,w,d,r,time),water=group(g);
+  water.position.y=STAND;
   const back=waterMaterial(time,0),glass=waterMaterial(time,1),surface=waterMaterial(time,2);
-  const y=.68+h/2;
+  const y=STAND+h/2;
+  back.side=T.BackSide;glass.side=T.FrontSide;
+  let sheet;
   if(round){
-    back.side=T.BackSide;glass.side=T.FrontSide;
-    mesh(g,new T.CylinderGeometry(w/2-.008,w/2-.008,h,96,1,true),back,0,y,0);
+    mesh(water,new T.CylinderGeometry(w/2-.008,w/2-.008,h,96,1,true),back,0,h/2,0);
     mesh(g,new T.CylinderGeometry(w/2,w/2,h,96,1,true),glass,0,y,0).renderOrder=2;
-    mesh(lid,new T.CircleGeometry(w/2,80),surface,0,top,0).rotation.x=-Math.PI/2;
+    sheet=mesh(lid,new T.CircleGeometry(w/2,80),surface);
   }else{
-    back.side=T.BackSide;
-    plane(g,w,h,back,0,y,-d/2).rotation.y=Math.PI;
-    plane(g,w,h,back,0,y,d/2);
+    plane(water,w,h,back,0,h/2,-d/2).rotation.y=Math.PI;
+    plane(water,w,h,back,0,h/2,d/2);
     plane(g,w,h,glass,0,y,-d/2).rotation.y=Math.PI;
-    const inside=waterMaterial(time,0);inside.side=T.BackSide;
-    glass.side=T.FrontSide;
     plane(g,w,h,glass,0,y,d/2).renderOrder=2;
     for(const sign of [-1,1]){
-      plane(g,d,h,inside,sign*w/2,y,0).rotation.y=sign*Math.PI/2;
+      plane(water,d,h,back,sign*w/2,h/2,0).rotation.y=sign*Math.PI/2;
       plane(g,d,h,glass,sign*w/2,y,0).rotation.y=sign*Math.PI/2;
       for(const end of [-1,1])box(g,.013,h,.013,glow,sign*w/2,y,end*d/2);
     }
-    plane(lid,w,d,surface,0,top,0).rotation.x=-Math.PI/2;
+    sheet=plane(lid,w,d,surface,0,top,0);
   }
+  sheet.rotation.x=-Math.PI/2;
   slab(top+.012,.019,0,trim);slab(top-.005,.008,.006,glow);
   slab(top+.037,.032,.025,cap);
   const lightSpill=paint(256,128,(c,W,H)=>wash(c,W*.5,H*.5,W*.5,H*.5,'#74f3fd88'));
-  plane(g,w*1.36,1.8,flat(0xffffff,{map:lightSpill,transparent:true,depthWrite:false,blending:T.AdditiveBlending}),0,.004,d*.47).rotation.x=-Math.PI/2;
+  const spill=plane(g,w*1.36,Math.min(1.8,d*1.6),flat(0xffffff,{map:lightSpill,transparent:true,depthWrite:false,blending:T.AdditiveBlending}),0,.004,d*.47);
+  spill.rotation.x=-Math.PI/2;
+  // Move the water volume independently of the glass, substrate and lid.
+  const lowestBed=Math.min(...bedValues(layout));
+  display.setWater=percent=>{
+    const fill=h*percent>lowestBed?percent/100:0;
+    water.visible=sheet.visible=fill>0;
+    glass.uniforms.fill.value=water.scale.y=spill.material.opacity=fill;
+    sheet.position.y=STAND+h*fill;
+    foam.position.y=STAND;
+    foam.scale.y=h*fill;
+    foam.visible=h*fill>.02;
+  };
   return display;
 }
 
@@ -557,7 +582,9 @@ export function createGallery(canvas,settings){
   function instance(parent,type){
     if(!templates.has(type)){
       const g=group(library);
-      model(g,type,time,detail);templates.set(type,g);
+      model(g,type,time,detail);
+      g.userData.height=new T.Box3().setFromObject(g).max.y;
+      templates.set(type,g);
     }
     const root=templates.get(type).clone();parent.add(root);
     return root;
@@ -582,11 +609,17 @@ export function createGallery(canvas,settings){
       let y=o.y??0;
       if(inside){
         const size=sizes[inside.type];
-        y=.68+sandHeight(inside,o.x/size.width,o.z/size.depth);
+        y=STAND+sandHeight(inside,o.x/size.width,o.z/size.depth);
       }
       place(node.root,o,y);
-      if(inside&&y>.81)node.root.scale.y*=Math.min(1,(1.58-y)/.78);
-      if(node.items)sync(node.items,o.items,node.root,o);
+      if(inside){
+        const space=STAND+sizes[inside.type].height-.022-y;
+        node.root.scale.y=Math.min(node.root.scale.y,space/node.root.userData.height);
+      }
+      if(node.items){
+        node.setWater(o.fill??100);
+        sync(node.items,o.items,node.root,o);
+      }
     }
   }
   function apply(layout){
@@ -648,7 +681,8 @@ export function createGallery(canvas,settings){
     if(top){
       plan.position.set(x,12,z);plan.rotation.set(-Math.PI/2,yaw,0,'YXZ');
     }else{
-      plan.position.set(x+Math.sin(yaw)*4,1.4,z+Math.cos(yaw)*4);plan.lookAt(x,.9,z);
+      const mid=(STAND+sizes[parent.type].height+.06)/2;
+      plan.position.set(x+Math.sin(yaw)*4,mid+.5,z+Math.cos(yaw)*4);plan.lookAt(x,mid,z);
     }
     renderer.render(scene,plan);
   }

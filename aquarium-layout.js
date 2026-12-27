@@ -1,0 +1,177 @@
+// Metres. Positive local Z faces the viewer. Items in a tank use its own frame.
+export const ROOM={side:10,height:2,eye:1.52,radius:.24,speed:1.4};
+export const finishes={
+  bed:{sand:'白沙',gravel:'河砾',basalt:'黑砂'},
+  wall:{white:'纯白',wood:'浅橡木',sea:'青碧'},
+  light:{day:'日光',warm:'暖光',blue:'月光'}
+};
+const rect=(name,width,depth)=>({name,width,depth});
+const disc=(name,width)=>({...rect(name,width,width),circle:true});
+export const tanks={wide:rect('全景缸',3.6,1.14),cube:rect('方形缸',1.68,1.38),round:disc('圆柱缸',1.54)};
+export const furniture={...tanks,bench:rect('橡木凳',1.46,.48),pot:disc('盆栽',.74),lantern:disc('落地灯',.46)};
+export const decor={
+  meadow:disc('翠叶',.39),ribbon:disc('长叶',.39),ruby:disc('红莲',.39),
+  rock:disc('青岩',.52),wood:rect('沉木',.8,.32),moss:disc('苔石',.28)
+};
+export const sizes={...furniture,...decor};
+export const isTank=o=>!!o&&Object.hasOwn(tanks,o.type);
+export const door={x:0,z:4.14,yaw:0,width:1.8,depth:1.72};
+export const spawn=()=>({x:0,z:2.45,yaw:0,pitch:-.14});
+const choose=(options,value,fallback)=>typeof value==='string'&&Object.hasOwn(options,value)?value:fallback;
+export function shape(o){
+  const base=sizes[o.type]??o;
+  if(!o.scale||o.scale===1)return base;
+  return {...base,width:base.width*o.scale,depth:base.depth*o.scale};
+}
+const axes=o=>{const c=Math.cos(o.yaw),s=Math.sin(o.yaw);return [[c,-s],[s,c]];};
+const project=(a,b,[x,z])=>Math.abs((a.x-b.x)*x+(a.z-b.z)*z);
+function extent(o,[x,z]){
+  const {width,depth,circle}=shape(o);
+  if(circle)return width/2;
+  const [[c,s]]=axes(o);
+  return (width*Math.abs(x*c+z*s)+depth*Math.abs(z*c-x*s))/2;
+}
+function nearBox(point,box,radius){
+  const [u,v]=axes(box),{width,depth}=shape(box);
+  const dx=Math.max(0,project(point,box,u)-width/2),dz=Math.max(0,project(point,box,v)-depth/2);
+  return dx*dx+dz*dz<radius*radius;
+}
+export function overlaps(a,b,gap=0){
+  const A=shape(a),B=shape(b);
+  if(A.circle&&B.circle)return Math.hypot(a.x-b.x,a.z-b.z)<(A.width+B.width)/2+gap;
+  if(A.circle)return nearBox(a,b,A.width/2+gap);
+  if(B.circle)return nearBox(b,a,B.width/2+gap);
+  return [...axes(a),...axes(b)].every(axis=>project(a,b,axis)<extent(a,axis)+extent(b,axis)+gap);
+}
+export function contains(o,x,z){
+  const {width,depth,circle}=shape(o);
+  if(circle)return Math.hypot(x-o.x,z-o.z)<=width/2;
+  const [u,v]=axes(o);
+  return project(o,{x,z},u)<=width/2&&project(o,{x,z},v)<=depth/2;
+}
+export function problem(o,list,parent){
+  const frame=parent?sizes[parent.type]:{width:ROOM.side,depth:ROOM.side};
+  const edge=parent ? .033 : .085;
+  if(frame.circle){
+    const {width,depth,circle}=shape(o),[u,v]=axes(o);
+    const outer=circle?Math.hypot(o.x,o.z)+width/2:
+      Math.hypot(Math.abs(o.x*u[0]+o.z*u[1])+width/2,Math.abs(o.x*v[0]+o.z*v[1])+depth/2);
+    if(outer>frame.width/2-edge)return '超出圆缸边缘';
+  }else if(Math.abs(o.x)+extent(o,[1,0])>frame.width/2-edge||Math.abs(o.z)+extent(o,[0,1])>frame.depth/2-edge){
+    return parent?'超出缸内边缘':'超出展厅边界';
+  }
+  if(!parent&&overlaps(o,door,.03))return '请留出门口通道';
+  if(list.some(b=>b.id!==o.id&&overlaps(o,b,parent ? .006 : .035)))return '与其他物件重叠';
+  return '';
+}
+const initial=[
+  {tank:'wide',plants:'meadow',bed:'sand',x:0,z:-4,yaw:0},
+  {tank:'round',plants:'ruby',bed:'basalt',x:-3.36,z:-2.34,yaw:Math.PI/2},
+  {tank:'cube',plants:'ribbon',bed:'gravel',x:3.36,z:-2.34,yaw:-Math.PI/2}
+];
+function legacy(data){
+  return initial.flatMap((d,i)=>{
+    const old=data?.displays?.[i];
+    if(old?.tank==='empty')return [];
+    const type=choose(tanks,old?.tank,d.tank),bed=choose(finishes.bed,old?.bed,d.bed);
+    const plant=choose({ruby:1,ribbon:1,meadow:1,none:1},old?.plants,d.plants);
+    const tank={id:i+1,type,x:d.x,z:d.z,yaw:d.yaw,bed,items:[]};
+    function add(kind,x,z,scale=1){
+      const id=tank.items.length+1,o={id,type:kind,x,z,scale,yaw:id*2.38%6.28};
+      if(!problem(o,tank.items,tank))tank.items.push(o);
+    }
+    if(type==='wide'){
+      add('rock',-1,.123);add('rock',1.12,.129,.83);
+      add('moss',-.616,.28);add('moss',.85,.34,.73);
+      if(plant!=='none'){
+        for(const [x,z,k] of [[-1.55,-.28,1],[-1.14,-.323,1],[-.73,-.31,1],[-.36,-.26,.8],[.01,-.35,.6],
+          [.51,-.29,.8],[.89,-.31,1],[1.29,-.29,.94],[1.615,-.18,.65],[-1.49,.14,.97],[-.51,.015,.56],
+          [-.355,.309,.45],[.48,.04,.6],[.72,.08,.54],[1.53,.18,.96],[1.36,.42,.46]])add(plant,x,z,k);
+      }
+    }else{
+      add('rock',.17,.06);add('moss',-.21,.32);
+      if(plant!=='none')for(const [x,z,k] of [[-.42,-.06,1],[-.21,-.44,1],[.22,-.45,1],[.5,-.192,.68],
+        [-.49,.32,.65],[.44,.395,.58],[.069,.46,.63],[-.151,.06,.47]])add(plant,x,z,k);
+    }
+    return [tank];
+  });
+}
+export const limits={objects:32,tanks:12,items:36,total:180};
+export function capacity(layout,parent,o){
+  if(parent&&parent.items.length>=limits.items)return '单缸最多 36 件造景';
+  if(!parent&&layout.objects.length>=limits.objects)return '展厅最多 32 件物件';
+  if(!parent&&isTank(o)&&layout.objects.filter(isTank).length>=limits.tanks)return '最多布置 12 个鱼缸';
+  const total=layout.objects.reduce((n,t)=>n+(t.items?.length??0),0);
+  return total+(parent?1:o.items?.length??0)>limits.total?'全馆最多 180 件缸内造景':'';
+}
+export function layoutFrom(data){
+  const layout={version:2,wall:choose(finishes.wall,data?.wall,'white'),light:choose(finishes.light,data?.light,'day'),objects:[]};
+  if(data?.version!==2){layout.objects=legacy(data);return layout;}
+  function load(records,parent){
+    const list=parent?parent.items:layout.objects;
+    for(const record of Array.isArray(records)?records:[]){
+      if(!record||!choose(parent?decor:furniture,record.type,null))continue;
+      const {id,type,x,z,yaw}=record;
+      if(!Number.isSafeInteger(id)||id<1||id>1e9||list.some(o=>o.id===id)||![x,z,yaw].every(Number.isFinite))continue;
+      const o={id,type,x,z,yaw};
+      if(parent)o.scale=Number.isFinite(record.scale)&&record.scale>=.4&&record.scale<=1?record.scale:1;
+      if(capacity(layout,parent,o)||problem(o,list,parent))continue;
+      list.push(o);
+      if(isTank(o)){
+        o.bed=choose(finishes.bed,record.bed,'sand');o.items=[];
+        load(record.items,o);
+      }
+    }
+  }
+  load(data.objects,null);
+  return layout;
+}
+export function freePlace(list,parent,source){
+  const o=structuredClone(source);
+  o.id=1;while(list.some(b=>b.id===o.id))o.id++;
+  const step=parent ? .05 : .2,limit=parent?Math.ceil(sizes[parent.type].width/step):50;
+  // Try nearby positions first, including spaces across the centre line.
+  for(let n=0;n<=limit;n++)for(let i=-n;i<=n;i++)for(const j of n===0?[0]:[-n,n]){
+    for(const [dx,dz] of [[i,j],[j,i]]){
+      o.x=source.x+dx*step;o.z=source.z+dz*step;
+      if(!problem(o,list,parent))return o;
+    }
+  }
+  return null;
+}
+export function walkable(x,z,layout,r=ROOM.radius){
+  if(Math.max(Math.abs(x),Math.abs(z))>ROOM.side/2-r)return false;
+  return !layout.objects.some(o=>{
+    const s=shape(o);
+    return s.circle?Math.hypot(x-o.x,z-o.z)<s.width/2+r:nearBox({x,z},o,r);
+  });
+}
+// Flood from the reserved entrance. Extra clearance covers the segments between
+// samples as well as the final short step to the player's exact position.
+function reachable(layout,goal){
+  const size=81,start=40+73*size,seen=new Uint8Array(size*size),queue=[start];
+  seen[start]=1;
+  for(let k=0;k<queue.length;k++){
+    const i=queue[k],x=(i%size-40)/8,z=(Math.floor(i/size)-40)/8;
+    if(!walkable(x,z,layout,ROOM.radius+.09))continue;
+    if(goal(x,z))return true;
+    for(const j of [i-size,i-1,i+1,i+size])if(!seen[j]){seen[j]=1;queue.push(j);}
+  }
+  return false;
+}
+export function safePosition(p,layout){
+  if(walkable(p.x,p.z,layout)&&reachable(layout,(x,z)=>Math.hypot(x-p.x,z-p.z)<.09))return p;
+  return {...spawn(),z:4.125};
+}
+export const openEntrance=layout=>reachable(layout,(_,z)=>z<1.6);
+export function walk(p,forward,right,seconds,layout){
+  const length=Math.hypot(forward,right);
+  if(!length)return;
+  const distance=ROOM.speed*seconds,steps=Math.max(1,Math.ceil(distance/.06));
+  const k=distance/(length*steps),c=Math.cos(p.yaw),s=Math.sin(p.yaw);
+  const dx=(right*c-forward*s)*k,dz=(-forward*c-right*s)*k;
+  for(let i=0;i<steps;i++){
+    if(walkable(p.x+dx,p.z,layout))p.x+=dx;
+    if(walkable(p.x,p.z+dz,layout))p.z+=dz;
+  }
+}

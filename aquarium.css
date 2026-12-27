@@ -1,0 +1,137 @@
+#world-aquarium:hover{background:#275e63}
+@media(max-width:900px){
+  .world-header{left:16px;right:16px}
+  .world-tools{gap:7px;flex-wrap:wrap;justify-content:flex-end}
+  .world-tools button{font-size:13px;padding:9px 12px}
+}
+@media(max-width:665px){
+  .world-header{flex-wrap:wrap;row-gap:7px;top:12px}
+  .world-header h1{font-size:22px}
+  .world-tools{max-width:100%;justify-content:start}
+  .world-tools button{padding:7px 9px}
+  .world-tools span{font-size:10px}
+  .world-zoom{top:118px}
+}
+#aquarium{
+  --ink:#143e3d;--paper:#f8f8f2;--rail:clamp(304px,25vw,370px);
+  position:fixed;inset:0;z-index:10;background:#e3e3d8;isolation:isolate;color:var(--ink);
+  font:14px/1.45 "Microsoft YaHei","PingFang SC",sans-serif;user-select:none
+}
+#aquarium canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none;outline:none}
+#aquarium canvas[data-target=active]{cursor:pointer}
+#aquarium canvas:active{cursor:grabbing}
+#aquarium.editing canvas{width:calc(100% - var(--rail));cursor:default}
+#aquarium svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:23px;height:22px}
+#aquarium button{color:inherit;display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid transparent;background:none;border-radius:10px;transition:background .15s}
+#aquarium button:focus-visible{outline:3px solid #dfac4e;outline-offset:1px}
+#aquarium header{position:absolute;inset:24px 28px auto;display:flex;align-items:center;gap:22px;pointer-events:none}
+#aquarium header button,#aquarium .aq-help,#aquarium [role=status]{
+  background:#102f32e8;color:#fcfcf3;border:1px solid #ffffff45;backdrop-filter:blur(14px);
+  box-shadow:0 4px 18px #09181422
+}
+#aquarium header button{pointer-events:auto;height:46px;padding:0 18px}
+#aquarium header button:last-child{margin-left:auto;background:#086b61}
+#aquarium header button:hover,#aquarium footer button:last-child:hover{background:#118274}
+#aquarium header div{display:flex;gap:12px;align-items:center;text-shadow:0 1px 8px white,0 0 14px white}
+#aquarium header b{font:600 22px local-serif,serif;letter-spacing:3px}
+#aquarium header small{font-size:12px;font-weight:600}
+#aquarium .aq-help,#aquarium [role=status]{position:absolute;bottom:25px;left:50%;transform:translateX(-50%);border-radius:13px;padding:13px 19px;display:flex;align-items:center;gap:18px;font-size:13px;pointer-events:none;white-space:nowrap}
+#aquarium kbd{font:600 12px system-ui;color:#b7eddb;margin-right:5px}
+#aquarium [role=status]{top:22px;bottom:auto;max-width:86vw;white-space:normal;z-index:4}
+#aquarium.editing header,#aquarium.editing .aq-help{display:none}
+#aquarium aside{position:absolute;inset:0 0 0 auto;width:var(--rail);background:var(--paper);display:flex;flex-direction:column;box-shadow:-4px 0 24px #19352c1a}
+#aquarium .aq-scroll{overflow-y:auto;padding:24px 22px 16px;scrollbar-width:thin;scrollbar-color:#bdcfc6 transparent;flex:1}
+#aquarium h2{margin:0;font:600 23px local-serif,serif;letter-spacing:2px}
+#aquarium .aq-caption{margin:23px 0 10px;font-size:12px;letter-spacing:2px;color:#577671;display:flex;align-items:center;gap:12px}
+#aquarium .aq-caption:after{content:"";height:1px;background:#d7e0d9;flex:1}
+#aquarium nav,#aquarium fieldset,#aquarium footer{display:flex;gap:6px}
+#aquarium aside button{flex:1;background:#fff;border:1px solid #d5dfd8;height:38px;padding:0 2px;font-size:13px}
+#aquarium fieldset{border:0;padding:0;margin:16px 0 0;min-width:0}
+#aquarium legend{margin-bottom:7px;font-weight:600;font-size:14px}
+#aquarium fieldset button{flex-direction:column;height:64px;gap:5px;font-size:12px}
+#aquarium fieldset:disabled{opacity:.45}
+#aquarium button:disabled{cursor:default}
+#aquarium aside button:hover:enabled{border-color:#388c7b}
+#aquarium aside [aria-pressed=true]{background:#e2f2e9;color:#096a5a;border-color:#18816d;box-shadow:inset 0 0 0 .5px #18816d;font-weight:600}
+#aquarium nav [aria-pressed=true],#aquarium footer button:last-child{background:#126458;color:white;border-color:#126458}
+#aquarium [data-choice=ruby] svg{color:#af4b3a}
+#aquarium [data-choice=ribbon] svg{color:#319783}
+#aquarium [data-choice=meadow] svg{color:#608838}
+#aquarium i{display:block;border-radius:4px;width:70%;height:21px;box-shadow:inset 0 0 0 1px #102c2922;background:var(--swatch)}
+#aquarium [data-choice=sand]{--swatch:#ebdcba}
+#aquarium [data-choice=gravel]{--swatch:radial-gradient(#71695d 25%,transparent 29%) 0 0/6px 6px,#a79e8b}
+#aquarium [data-choice=basalt]{--swatch:#343b3a}
+#aquarium [data-choice=white]{--swatch:#fcfcf8}
+#aquarium [data-choice=wood]{--swatch:repeating-linear-gradient(90deg,#d0a875 0 2px,#eac897 2px 7px)}
+#aquarium [data-choice=sea]{--swatch:#286168}
+#aquarium [data-choice=day]{--swatch:linear-gradient(120deg,#f8efd3,#d4e8ef)}
+#aquarium [data-choice=warm]{--swatch:linear-gradient(120deg,#ffe5a4,#eca174)}
+#aquarium [data-choice=blue]{--swatch:linear-gradient(120deg,#89caea,#2d5483)}
+#aquarium footer{padding:16px 22px 20px;border-top:1px solid #dde4df}
+#aquarium footer button{height:44px;font-size:14px}
+#aquarium footer button:last-child{flex:2}
+@media(max-height:770px){
+  #aquarium .aq-scroll{padding:15px 17px 10px}
+  #aquarium .aq-caption{margin:12px 0 6px}
+  #aquarium fieldset{margin-top:9px}
+  #aquarium fieldset button{height:55px;gap:2px}
+  #aquarium footer{padding:10px 17px}
+}
+@media(max-width:760px){
+  #aquarium header{inset:12px 12px auto;gap:10px}
+  #aquarium header small,#aquarium header b{display:none}
+  #aquarium header button{padding:0 12px;height:40px}
+  #aquarium .aq-help{flex-wrap:wrap;width:max-content;max-width:95vw;justify-content:center;gap:8px 12px;font-size:11px;padding:10px}
+  #aquarium aside{inset:44% 0 0;width:auto}
+  #aquarium.editing canvas{width:100%;height:44%}
+  #aquarium footer{padding:8px 18px}
+}
+#aquarium [hidden]{display:none!important}
+#aquarium.editing{background:#284246}
+#aquarium.editing canvas{height:calc(100% - 48px)}
+#aquarium.editing:not(.planning) canvas{cursor:grab}
+#aquarium.planning canvas[data-target=active]{cursor:move}
+#aquarium svg.aq-guides{position:absolute;left:0;top:0;width:calc(100% - var(--rail));height:calc(100% - 48px);stroke:none;pointer-events:none}
+#aquarium .aq-tip{position:absolute;bottom:0;left:0;width:calc(100% - var(--rail));height:48px;display:grid;place-items:center;color:#d9ece5;background:#173638;font-size:13px;white-space:pre}
+#aquarium .aq-tip.invalid{background:#942f28;color:white}
+#aquarium .aq-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#aquarium .aq-heading button{flex:none;padding:0 9px;height:30px}
+#aquarium .aq-scroll{padding:18px;scrollbar-gutter:stable}
+#aquarium h2{font-size:21px}
+#aquarium nav{margin-top:12px}
+#aquarium aside button{font-size:13px;cursor:pointer;height:35px}
+#aquarium aside button:disabled{opacity:.45;cursor:default}
+#aquarium [data-action=inside],#aquarium [data-action=preview]{background:#18695e;color:white;flex:1.45}
+#aquarium [data-action=remove]{color:#a13d32}
+#aquarium .aq-hint,#aquarium .aq-controls{background:#e3eee7;margin-top:12px;padding:12px;border-radius:13px;font-size:13px}
+#aquarium .aq-controls b{white-space:nowrap}
+#aquarium output{font:12px/1.4 system-ui;font-variant-numeric:tabular-nums;color:#376962}
+#aquarium .aq-angle{display:flex;align-items:center;gap:8px;margin-top:10px}
+#aquarium input{accent-color:#17665d;cursor:pointer}
+#aquarium input[type=range]{min-width:0;flex:1}
+#aquarium .aq-angle button{font:20px system-ui;flex:none;width:32px;height:29px}
+#aquarium .aq-type{display:flex;align-items:center;justify-content:space-between;margin-top:10px}
+#aquarium select{font:inherit;padding:4px 8px;color:inherit;background:#fff;border:1px solid #b6d5c4;border-radius:8px}
+#aquarium .aq-heading label{font-size:12px;display:flex;align-items:center;gap:4px}
+#aquarium .aq-caption{margin:17px 0 12px;letter-spacing:1px}
+#aquarium .aq-catalog{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#aquarium .aq-catalog button{flex-direction:column;position:relative;height:62px;font-size:12px;gap:4px}
+#aquarium .aq-catalog button:after{content:"+";position:absolute;right:6px;top:2px;color:#589187;font-size:15px}
+#aquarium .aq-catalog button:hover{background:#e3f2eb}
+#aquarium .aq-catalog svg{width:30px;height:25px;color:#287467;fill:#e6f2ea}
+#aquarium [data-add=ruby] svg{color:#ac4136;fill:#ffe3cd}
+#aquarium [data-add=wood] svg,#aquarium [data-add=bench] svg{color:#99643b;fill:#f3e3c9}
+#aquarium .aq-scroll fieldset{margin-top:13px}
+#aquarium .aq-scroll fieldset button{height:50px;gap:3px}
+#aquarium .aq-scroll i{height:17px}
+#aquarium footer{padding:12px 18px}
+#aquarium footer button{height:40px}
+@media(max-width:760px){
+  #aquarium.editing canvas,#aquarium svg.aq-guides{width:100%;height:calc(44% - 32px)}
+  #aquarium .aq-tip{bottom:56%;width:100%;height:32px;font-size:11px}
+  #aquarium .aq-scroll{padding:10px 14px}
+}
+#aquarium .aq-size{display:flex;gap:8px;align-items:center;margin-top:10px}
+#aquarium .aq-size span{min-width:38px;text-align:right}
+#aquarium [name=snap]{color-scheme:light}
+#aquarium .aq-scroll select{color-scheme:light}

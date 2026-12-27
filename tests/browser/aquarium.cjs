@@ -27,6 +27,12 @@ async function main(){
     await page.addInitScript(quality=>{
       localStorage.setItem('fisher-realm-render-settings-v1',JSON.stringify({quality,maxFps:25}));
       window.roomContexts=[];
+      window.aquariumReads=0;
+      const drawImage=CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage=function(source,...args){
+        if(source?.closest?.('#aquarium'))window.aquariumReads++;
+        return drawImage.call(this,source,...args);
+      };
       const getContext=HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext=function(type,...args){
         const gl=getContext.call(this,type,...args);
@@ -69,6 +75,7 @@ async function main(){
     assert.deepEqual(await save(),before);
     await page.evaluate(()=>window.restoreCanvas());
     await enter();assert.equal((await room()).unlocked,false);await snap('start115');
+    assert.ok(!requests.some(url=>url.includes('/aquarium-images/')));
     await action('land');assert.equal(await page.locator('[data-land]').count(),1);
     const op=k=>click('[data-op="'+k+'"]'),land=i=>click('[data-land="'+i+'"]'),cell=i=>click('[data-cell="'+i+'"]');
     await op('back');
@@ -81,6 +88,15 @@ async function main(){
     await action('preview');await snap('preview115');await action('preview');
     await page.mouse.click(480,110);await action('inside');await snap('catalog115');
     assert.equal(await page.locator('[data-tab=ornaments] img').count(),27);
+    const previews=page.locator('#aquarium [data-add] img');
+    await previews.evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+    assert.equal(await previews.count(),48);
+    assert.ok(await previews.evaluateAll(images=>images.every(img=>img.naturalWidth===150&&img.naturalHeight===104&&img.src.includes('/aquarium-images/')&&new URL(img.src).searchParams.has('v'))));
+    const initialRequests=requests.filter(url=>url.includes('/aquarium-images/')).length;
+    for(let i=0;i<6;i++){await action('sand');await action('ornaments');}
+    assert.equal(requests.filter(url=>url.includes('/aquarium-images/')).length,initialRequests);
+    assert.equal(await page.evaluate(()=>window.aquariumReads),0);
+    console.log('PASS 48 offline previews, repeated category switching, no live canvas readbacks or repeat downloads');
     await action('sand');await choice('coral');
     const level=page.locator('.aq-sand input');
     await level.press('Home');
@@ -132,6 +148,12 @@ async function main(){
       await setWater(64);await action('undo');assert.equal((await firstTank()).fill,100);
       await action('redo');assert.equal((await firstTank()).fill,64);
       await action('inside');
+      if(type==='nano'){
+        await click('[data-tier=titan]');await click('[data-add=beacon]');
+        assert.equal((await firstTank()).items.length,0);
+        assert.match(await page.innerText('#aquarium [role=status]'),/40%/);
+        await click('[data-tier=small]');
+      }
       await click('[data-add=meadow]');
       if(type==='vista'||type==='tower'){
         for(const kind of ['branch','rock','ruby','arch','ribbon','moss','crystal','fern','wood','jar','meadow','lotus']){
@@ -191,14 +213,31 @@ async function main(){
       await action('waterView');await setWater(percent);
       await snap(type+'117');await action('preview');
       if(type==='ocean'){
-        await action('inside');await page.mouse.move(480,336);await page.mouse.wheel(0,-150);
+        await action('inside');
+        const ornament=async()=> (await firstTank()).items.at(-1);
+        const scale=page.locator('.aq-size input');
+        for(const tier of ['micro','small','medium','large','giant','titan']){
+          await click('[data-tier='+tier+']');await click('[data-add=beacon]');
+          assert.equal((await ornament()).tier,tier);
+          assert.equal((await ornament()).scale,1);
+          await scale.press('Home');assert.equal((await ornament()).scale,.4);
+          await scale.press('End');await scale.press('ArrowRight');assert.equal((await ornament()).scale,1);
+          await action('remove');
+        }
+        await click('[data-tier=medium]');
+        await page.mouse.move(480,336);await page.mouse.wheel(0,-150);
         await page.waitForFunction(()=>worldMap.getState().aquarium.scale>60);
         await page.mouse.down({button:'right'});await page.mouse.move(390,336,{steps:3});await page.mouse.up({button:'right'});
-        await click('[data-add=arch]');await click('[data-add=moss]');
+        await click('[data-add=arch]');await click('[data-tier=micro]');await click('[data-add=moss]');
         const [arch,moss]=(await room()).layout.objects[0].items;
         assert.ok(arch.x>1&&arch.x===moss.x&&arch.z===moss.z);
         await page.mouse.click(480,336);assert.equal((await room()).selectedId,moss.id);
         await page.keyboard.press('Digit0');assert.ok((await room()).scale<60);
+        await click('[data-tier=titan]');await click('[data-add=beacon]');
+        assert.equal((await ornament()).tier,'titan');
+        await page.locator('.aq-scroll').evaluate(el=>el.scrollTop=0);await snap('tiers118');
+        await action('preview');await snap('titan118');await action('preview');
+        console.log('PASS 6 tank-only size tiers, 40–100%, oversized rejection and 9 m lighthouse');
         await action('up');
       }
     }
@@ -279,7 +318,7 @@ async function main(){
     await add('rock');await drag(await item(),-.42,.36);
     await add('meadow');await drag(await item(),.071,.36);
     await page.locator('.aq-size input').press('Home');
-    await add('moss');await drag(await item(),.617,-.06);
+    await click('[data-tier=small]');await add('moss');await drag(await item(),.617,-.06);
     await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});
     await at(wood.x,wood.z);assert.deepEqual(await item(),wood);await snap('scaping');
     await action('preview');await snap('aquascape');await action('preview');await action('up');

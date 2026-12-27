@@ -1,4 +1,4 @@
-import {START,FULL,attach,bedGrid,hangings,inPlot,plot,sandHeight,validMask,wallItem} from './aquarium-plots.js';
+import {START,FULL,attach,bedGrid,bedValues,hangings,inPlot,plot,sandHeight,validMask,wallItem} from './aquarium-plots.js';
 // Metres. Positive local Z faces the viewer. Items in a tank use its own frame.
 export const ROOM={side:10,height:3,eye:1.52,radius:.24,speed:1.4};
 export const finishes={
@@ -42,14 +42,33 @@ export const decor={
   fern:disc('蕨丛',.38),crystal:disc('水晶簇',.38),bridge:rect('木桥',.72,.34),...seascapes
 };
 export const sizes={...furniture,...decor,...Object.fromEntries(Object.entries(hangings).map(([k,v])=>[k,rect(v.name,v.width,.128)]))};
+// Maximum nominal span (m). Even at 40% each tier exceeds the preceding one at 100%.
+export const decorTiers={
+  micro:{label:'微型',span:.07},small:{label:'小型',span:.19},medium:{label:'中型',span:.5},
+  large:{label:'大型',span:1.3},giant:{label:'巨形',span:3.4},titan:{label:'泰坦',span:9}
+};
+// Maximum height above the bed in metres, including all three detail levels.
+export const decorHeight={
+  meadow:.55,ribbon:.64,ruby:.48,rock:.46,wood:.52,moss:.13,arch:.42,branch:.44,shell:.15,
+  jar:.37,spire:.60,lotus:.46,fern:.34,crystal:.47,bridge:.29,beacon:.76,wreck:.54,
+  treasure:.31,divingBell:.40,anchor:.52,submarine:.39,pagoda:.56,torii:.49,ruins:.57,
+  tubes:.43,fanCoral:.34,plates:.34
+};
+export function modelScale(o){
+  const scale=o.scale??1;
+  // Pre-tier layouts retain their exact original geometry.
+  if(!o.tier||!Object.hasOwn(decorTiers,o.tier)||!Object.hasOwn(decor,o.type))return scale;
+  return decorTiers[o.tier].span*Math.max(.4,Math.min(scale,1))/Math.max(decor[o.type].width,decorHeight[o.type]);
+}
 export const isTank=o=>!!o&&Object.hasOwn(tanks,o.type);
 export const door={x:0,z:4.14,yaw:0,width:1.8,depth:1.72};
 export const spawn=layout=>({x:0,z:layout?.mask===FULL?2.45:3.52,yaw:0,pitch:-.14});
 const choose=(options,value,fallback)=>typeof value==='string'&&Object.hasOwn(options,value)?value:fallback;
 export function shape(o){
   const base=sizes[o.type]??o;
-  if(!o.scale||o.scale===1)return base;
-  return {...base,width:base.width*o.scale,depth:base.depth*o.scale};
+  const k=modelScale(o);
+  if(k===1)return base;
+  return {...base,width:base.width*k,depth:base.depth*k};
 }
 const axes=o=>{const c=Math.cos(o.yaw),s=Math.sin(o.yaw);return [[c,-s],[s,c]];};
 const project=(a,b,[x,z])=>Math.abs((a.x-b.x)*x+(a.z-b.z)*z);
@@ -89,7 +108,7 @@ const bases={
 export function footprintOf(o){
   const base=bases[o.type];
   if(!base)return o;
-  const [w,d]=base,k=(o.scale??1)/100;
+  const [w,d]=base,k=modelScale(o)/100;
   return {x:o.x,z:o.z,yaw:o.yaw,width:w*k,depth:(d??w)*k,circle:!d};
 }
 function underGate(gate,small,tank){
@@ -97,9 +116,9 @@ function underGate(gate,small,tank){
   const height=small.type==='moss'?.12:small.type==='shell'?.16:0;
   if(!opening||!height)return false;
   const s=sizes[tank.type],base=o=>sandHeight(tank,o.x/s.width,o.z/s.depth);
-  const k=gate.scale??1;
+  const k=modelScale(gate);
   return project(gate,small,axes(gate)[0])+shape(small).width/2<=.18*k&&
-    base(small)+height*(small.scale??1)<=base(gate)+opening*k;
+    base(small)+height*modelScale(small)<=base(gate)+opening*k;
 }
 function crowded(a,b,tank){
   return overlaps(footprintOf(a),footprintOf(b),.003)&&!underGate(a,b,tank)&&!underGate(b,a,tank);
@@ -115,6 +134,7 @@ export function problem(o,list,parent,mask=FULL){
       Math.abs(o.y-b.y)<(hangings[o.type].height+hangings[b.type].height)/2+.02))?'墙饰位置重叠':'';
   }
   const frame=parent&&sizes[parent.type],edge=.033;
+  if(parent&&o.tier&&decorHeight[o.type]*modelScale(o)+sandHeight(parent,o.x/frame.width,o.z/frame.depth)>frame.height-.022)return '造景超过缸盖，请缩小或降低底砂';
   if(!parent){
     if(!inPlot(o.x,o.z,mask)||plot(mask).edges.some(b=>overlaps(o,b,.085)))return '超出展厅边界';
   }else if(frame.circle){
@@ -191,7 +211,10 @@ export function layoutFrom(data){
       const {id,type,x,z,yaw}=record;
       if(!Number.isSafeInteger(id)||id<1||id>1e9||list.some(o=>o.id===id)||![x,z,yaw].every(Number.isFinite))continue;
       const o={id,type,x,z,yaw};
-      if(parent)o.scale=Number.isFinite(record.scale)&&record.scale>=.4&&record.scale<=1?record.scale:1;
+      if(parent){
+        o.scale=Number.isFinite(record.scale)&&record.scale>=.4&&record.scale<=1?record.scale:1;
+        if(choose(decorTiers,record.tier,null))o.tier=record.tier;
+      }
       if(wallItem(o))o.y=Number.isFinite(record.y)?record.y:1.85;
       if(capacity(layout,parent,o)||problem(o,list,parent,mask))continue;
       list.push(o);
@@ -208,8 +231,38 @@ export function layoutFrom(data){
 }
 export function freePlace(list,parent,source,mask=FULL){
   const o=structuredClone(source);
-  if(isTank(o)&&headroom(o.type)>plot(mask).height)return null;
   o.id=1;while(list.some(b=>b.id===o.id))o.id++;
+  if(isTank(o)&&headroom(o.type)>plot(mask).height)return null;
+  if(parent){
+    const s=sizes[parent.type],item=shape(o);
+    // Reject impossible sizes before searching thousands of points in a giant tank.
+    const w=s.width/2-.033-extent(o,[1,0]),d=s.depth/2-.033-extent(o,[0,1]);
+    if(w<0||d<0)return null;
+    if(s.circle&&!item.circle&&Math.hypot(item.width,item.depth)>s.width-.066)return null;
+    if(o.tier&&decorHeight[o.type]*modelScale(o)+Math.min(...bedValues(parent))/100>s.height-.022)return null;
+    // Only search viable centres. Scale the sampling interval with the base
+    // of large ornaments and include both glass margins even off the grid.
+    const base=footprintOf(o),step=Math.max(.05,Math.min(.25,base.width/12,base.depth/12));
+    const x=Math.max(-w,Math.min(w,source.x)),z=Math.max(-d,Math.min(d,source.z));
+    const left=Math.ceil((x+w)/step),right=Math.ceil((w-x)/step);
+    const back=Math.ceil((z+d)/step),front=Math.ceil((d-z)/step);
+    function fits(i,j){
+      o.x=Math.max(-w,Math.min(w,x+i*step));
+      o.z=Math.max(-d,Math.min(d,z+j*step));
+      return !problem(o,list,parent,mask);
+    }
+    if(fits(0,0))return o;
+    const limit=Math.max(left,right,back,front);
+    for(let n=1;n<=limit;n++){
+      for(let i=-Math.min(n,left);i<=Math.min(n,right);i++){
+        if((n<=back&&fits(i,-n))||(n<=front&&fits(i,n)))return o;
+      }
+      for(let j=-Math.min(n-1,back);j<=Math.min(n-1,front);j++){
+        if((n<=left&&fits(-n,j))||(n<=right&&fits(n,j)))return o;
+      }
+    }
+    return null;
+  }
   if(wallItem(o)){
     o.y??=2.19;
     for(const e of plot(mask).edges)for(let i=.5;i<e.width&&i<=1+list.length*3;i+=.25){
@@ -220,10 +273,10 @@ export function freePlace(list,parent,source,mask=FULL){
     return null;
   }
   const large=o.type==='ocean'||o.type==='abyss';
-  const step=parent ? .05 : large ? .5 : .2,limit=parent?Math.ceil(sizes[parent.type].width/step):50;
+  const step=large ? .5 : .2,limit=50;
   // The long display only fits lengthwise in the starter hall. Keep copies at their original angle.
   const angles=(o.type==='vista'||o.type==='ocean')&&!source.id?[source.yaw,source.yaw+Math.PI/2]:[source.yaw];
-  if(!parent&&mask.startsWith('@')){
+  if(mask.startsWith('@')){
     const area=plot(mask);
     for(const run of [area,...area.runs]){
       for(const yaw of angles){

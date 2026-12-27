@@ -1,4 +1,4 @@
-import {START,FULL,attach,bedGrid,hangings,inPlot,plot,validMask,wallItem} from './aquarium-plots.js';
+import {START,FULL,attach,bedGrid,hangings,inPlot,plot,sandHeight,validMask,wallItem} from './aquarium-plots.js';
 // Metres. Positive local Z faces the viewer. Items in a tank use its own frame.
 export const ROOM={side:10,height:3,eye:1.52,radius:.24,speed:1.4};
 export const finishes={
@@ -16,16 +16,30 @@ export const tanks={
   nano:{...rect('微景方缸',.48,.4),height:.4},
   pearl:{...disc('珍珠小圆缸',.54),height:.48},
   vista:{...rect('巨幕长缸',4.8,1.7),height:1.6},
-  tower:{...disc('巨型圆柱缸',3),height:1.85}
+  tower:{...disc('巨型圆柱缸',3),height:1.85},
+  ocean:{...rect('深海巨幕缸',16,7.5),height:10},
+  abyss:{...disc('深蓝穹柱缸',10),height:7}
 };
+export const headroom=type=>Math.ceil((STAND+tanks[type].height+.06)*10)/10;
 const clearance=o=>isTank(o)?STAND+tanks[o.type].height+.09:1.7;
-export const furniture={...tanks,bench:rect('橡木凳',1.46,.48),pot:disc('盆栽',.74),lantern:disc('落地灯',.46)};
+export const exhibits={
+  lounge:rect('湖绿单椅',.89,.82),tea:rect('午后茶几',.88,.56),bookcase:rect('藏书架',1.12,.4),
+  telescope:rect('黄铜望远镜',1.04,.79),porcelain:disc('青花瓶插花',.76),
+  radio:rect('复古收音机',.78,.42),bonsai:rect('松景盆栽',.92,.55)
+};
+export const seascapes={
+  beacon:disc('航标灯塔',.37),wreck:rect('沉船残骸',.79,.32),treasure:rect('海盗宝箱',.38,.32),
+  divingBell:disc('黄铜潜水钟',.35),anchor:rect('铁锚礁',.45,.25),submarine:rect('迷你潜艇',.57,.24),
+  pagoda:disc('五重塔',.43),torii:rect('朱红鸟居',.62,.21),ruins:rect('古柱遗迹',.57,.28),
+  tubes:disc('蓝管海绵',.36),fanCoral:rect('晚霞海扇',.53,.21),plates:disc('紫叶珊瑚',.44)
+};
+export const furniture={...tanks,bench:rect('橡木凳',1.46,.48),pot:disc('盆栽',.74),lantern:disc('落地灯',.46),...exhibits};
 export const decor={
   meadow:disc('翠叶',.39),ribbon:disc('长叶',.39),ruby:disc('红莲',.39),
   rock:disc('青岩',.52),wood:rect('沉木',.8,.32),moss:disc('苔石',.28),
   arch:rect('石拱门',.72,.32),branch:disc('红枝珊瑚',.47),shell:disc('扇贝壳',.34),
   jar:disc('古陶罐',.33),spire:disc('石笋',.35),lotus:disc('睡莲',.41),
-  fern:disc('蕨丛',.38),crystal:disc('水晶簇',.38),bridge:rect('木桥',.72,.34)
+  fern:disc('蕨丛',.38),crystal:disc('水晶簇',.38),bridge:rect('木桥',.72,.34),...seascapes
 };
 export const sizes={...furniture,...decor,...Object.fromEntries(Object.entries(hangings).map(([k,v])=>[k,rect(v.name,v.width,.128)]))};
 export const isTank=o=>!!o&&Object.hasOwn(tanks,o.type);
@@ -63,28 +77,57 @@ export function contains(o,x,z){
   const [u,v]=axes(o);
   return project(o,{x,z},u)<=width/2&&project(o,{x,z},v)<=depth/2;
 }
+// Centimetres at the substrate. Flexible foliage can mingle, but its roots
+// cannot overlap. Keep the entire outer silhouette for glass clearance.
+const bases={
+  meadow:[18],ribbon:[17],ruby:[18],fern:[20],lotus:[19],branch:[22],
+  rock:[42,28],wood:[76,21],moss:[20],shell:[26],jar:[30],spire:[31,14],
+  crystal:[31,14],bridge:[70,31],arch:[69,22],beacon:[34],wreck:[76,27],
+  treasure:[35,29],divingBell:[32],anchor:[42,19],submarine:[49,20],
+  pagoda:[30,30],torii:[60,17],ruins:[54,24],tubes:[31],fanCoral:[52,13],plates:[40]
+};
+export function footprintOf(o){
+  const base=bases[o.type];
+  if(!base)return o;
+  const [w,d]=base,k=(o.scale??1)/100;
+  return {x:o.x,z:o.z,yaw:o.yaw,width:w*k,depth:(d??w)*k,circle:!d};
+}
+function underGate(gate,small,tank){
+  const opening=gate.type==='arch'?.18:gate.type==='torii'?.19:0;
+  const height=small.type==='moss'?.12:small.type==='shell'?.16:0;
+  if(!opening||!height)return false;
+  const s=sizes[tank.type],base=o=>sandHeight(tank,o.x/s.width,o.z/s.depth);
+  const k=gate.scale??1;
+  return project(gate,small,axes(gate)[0])+shape(small).width/2<=.18*k&&
+    base(small)+height*(small.scale??1)<=base(gate)+opening*k;
+}
+function crowded(a,b,tank){
+  return overlaps(footprintOf(a),footprintOf(b),.003)&&!underGate(a,b,tank)&&!underGate(b,a,tank);
+}
 export function problem(o,list,parent,mask=FULL){
+  if(isTank(o)&&plot(mask).height<headroom(o.type))return '含底座和缸盖，层高至少需要 '+headroom(o.type)+' 米';
   if(wallItem(o)){
     const anchor=attach(o,o.x,o.z,mask);
     if(!anchor||Math.hypot(o.x-anchor.x,o.z-anchor.z)>.001||anchor.yaw!==o.yaw)return '请将墙饰放在墙面上';
     if(o.z>4.8&&Math.abs(o.x)<.83+sizes[o.type].width/2)return '请留出门口';
-    if(o.y<hangings[o.type].height/2+.15||o.y>ROOM.height-hangings[o.type].height/2-.12)return '墙饰超出墙面';
+    if(o.y<hangings[o.type].height/2+.15||o.y>plot(mask).height-hangings[o.type].height/2-.12)return '墙饰超出墙面';
     return list.some(b=>b.id!==o.id&&overlaps(o,b,.035)&&(!wallItem(b)?o.y-hangings[o.type].height/2<clearance(b):
       Math.abs(o.y-b.y)<(hangings[o.type].height+hangings[b.type].height)/2+.02))?'墙饰位置重叠':'';
   }
-  const frame=parent?sizes[parent.type]:{width:ROOM.side,depth:ROOM.side};
-  const edge=parent ? .033 : .085;
-  if(frame.circle){
+  const frame=parent&&sizes[parent.type],edge=.033;
+  if(!parent){
+    if(!inPlot(o.x,o.z,mask)||plot(mask).edges.some(b=>overlaps(o,b,.085)))return '超出展厅边界';
+  }else if(frame.circle){
     const {width,depth,circle}=shape(o),[u,v]=axes(o);
     const outer=circle?Math.hypot(o.x,o.z)+width/2:
       Math.hypot(Math.abs(o.x*u[0]+o.z*u[1])+width/2,Math.abs(o.x*v[0]+o.z*v[1])+depth/2);
     if(outer>frame.width/2-edge)return '超出圆缸边缘';
   }else if(Math.abs(o.x)+extent(o,[1,0])>frame.width/2-edge||Math.abs(o.z)+extent(o,[0,1])>frame.depth/2-edge){
-    return parent?'超出缸内边缘':'超出展厅边界';
+    return '超出缸内边缘';
   }
-  if(!parent&&plot(mask).voids.some(b=>overlaps(o,b,.085)))return '超出展厅边界';
   if(!parent&&overlaps(o,door,.03))return '请留出门口通道';
-  if(list.some(b=>b.id!==o.id&&(!wallItem(b)||b.y-hangings[b.type].height/2<clearance(o))&&overlaps(o,b,parent ? .006 : .035)))return '与其他物件重叠';
+  if(list.some(b=>b.id!==o.id&&(parent?crowded(o,b,parent):
+    (!wallItem(b)||b.y-hangings[b.type].height/2<clearance(o))&&overlaps(o,b,.035))))return '与其他物件重叠';
   return '';
 }
 const initial=[
@@ -165,19 +208,44 @@ export function layoutFrom(data){
 }
 export function freePlace(list,parent,source,mask=FULL){
   const o=structuredClone(source);
+  if(isTank(o)&&headroom(o.type)>plot(mask).height)return null;
   o.id=1;while(list.some(b=>b.id===o.id))o.id++;
   if(wallItem(o)){
     o.y??=2.19;
-    for(const e of plot(mask).edges)for(let i=.5;i<e.width;i+=.25){
-      const offset=i-e.width/2;
+    for(const e of plot(mask).edges)for(let i=.5;i<e.width&&i<=1+list.length*3;i+=.25){
+      const offset=e.width>10?Math.min(e.width/2-.01,i-.5):i-e.width/2;
       Object.assign(o,attach(o,e.x+offset*Math.cos(e.yaw),e.z-offset*Math.sin(e.yaw),mask));
       if(!problem(o,list,null,mask))return o;
     }
     return null;
   }
-  const step=parent ? .05 : .2,limit=parent?Math.ceil(sizes[parent.type].width/step):50;
+  const large=o.type==='ocean'||o.type==='abyss';
+  const step=parent ? .05 : large ? .5 : .2,limit=parent?Math.ceil(sizes[parent.type].width/step):50;
   // The long display only fits lengthwise in the starter hall. Keep copies at their original angle.
-  const angles=o.type==='vista'&&!source.id?[source.yaw,source.yaw+Math.PI/2]:[source.yaw];
+  const angles=(o.type==='vista'||o.type==='ocean')&&!source.id?[source.yaw,source.yaw+Math.PI/2]:[source.yaw];
+  if(!parent&&mask.startsWith('@')){
+    const area=plot(mask);
+    for(const run of [area,...area.runs]){
+      for(const yaw of angles){
+        o.yaw=yaw;
+        const w=extent(o,[1,0]),d=extent(o,[0,1]);
+        const left=run.x-run.width/2+w+.09,right=run.x+run.width/2-w-.09;
+        const back=run.z-run.depth/2+d+.09,front=run.z+run.depth/2-d-.09;
+        if(left>right||back>front)continue;
+        const xs=[source.x,run.x,left,right],zs=large?[run.z,back,front]:[source.z,run.z,back,front];
+        for(const b of list){
+          const dx=extent(b,[1,0])+w+.05,dz=extent(b,[0,1])+d+.05;
+          xs.push(b.x-dx,b.x+dx);zs.push(b.z-dz,b.z+dz);
+        }
+        for(const z of zs)for(const x of xs){
+          if(x<left||x>right||z<back||z>front)continue;
+          o.x=x;o.z=z;
+          if(!problem(o,list,null,mask)&&(!isTank(o)||openEntrance({mask,objects:[...list,o]})))return o;
+        }
+      }
+    }
+    if(large)return null;
+  }
   // Try nearby positions first, including spaces across the centre line.
   for(let n=0;n<=limit;n++)for(let i=-n;i<=n;i++)for(const j of n===0?[0]:[-n,n]){
     for(const [dx,dz] of [[i,j],[j,i]]){
@@ -193,8 +261,8 @@ export function freePlace(list,parent,source,mask=FULL){
   return null;
 }
 export function walkable(x,z,layout,r=ROOM.radius){
-  if(Math.max(Math.abs(x),Math.abs(z))>ROOM.side/2-r)return false;
-  if(!inPlot(x,z,layout.mask??FULL)||plot(layout.mask??FULL).voids.some(v=>Math.abs(v.x-x)<.5+r&&Math.abs(v.z-z)<.5+r&&nearBox({x,z},v,r)))return false;
+  const mask=layout.mask??FULL;
+  if(!inPlot(x,z,mask)||plot(mask).edges.some(v=>nearBox({x,z},v,r)))return false;
   return !layout.objects.some(o=>{
     if(wallItem(o))return false;
     const s=shape(o);
@@ -214,8 +282,32 @@ function reachable(layout,goal){
   }
   return false;
 }
+// In expanded halls, compress long straight corridors into single edges. Test
+// the entire swept strip, so no step can jump across a tank or an inner wall.
+function routeTo(layout,goal){
+  const obstacles=[...plot(layout.mask).edges,...layout.objects.filter(o=>!wallItem(o))];
+  const xs=new Set([0,goal.x]),zs=new Set([4.125,goal.z]),r=ROOM.radius+.01;
+  for(const b of obstacles){
+    const dx=extent(b,[1,0])+r+.04,dz=extent(b,[0,1])+r+.04;
+    xs.add(b.x-dx).add(b.x+dx);zs.add(b.z-dz).add(b.z+dz);
+  }
+  const X=[...xs].sort((a,b)=>a-b),Z=[...zs].sort((a,b)=>a-b);
+  const queue=new Set([X.indexOf(0)+X.length*Z.indexOf(4.125)]);
+  for(const key of queue){
+    const i=key%X.length,j=Math.floor(key/X.length),x=X[i],z=Z[j];
+    if(x===goal.x&&z===goal.z)return true;
+    for(const [a,b] of [[i-1,j],[i+1,j],[i,j-1],[i,j+1]]){
+      const next=a+b*X.length;
+      if(X[a]===undefined||Z[b]===undefined||queue.has(next))continue;
+      const strip={x:(x+X[a])/2,z:(z+Z[b])/2,yaw:0,width:Math.abs(x-X[a])+2*r,depth:Math.abs(z-Z[b])+2*r};
+      if(!obstacles.some(o=>overlaps(strip,o)))queue.add(next);
+    }
+  }
+  return false;
+}
 export function safePosition(p,layout){
-  if(walkable(p.x,p.z,layout)&&reachable(layout,(x,z)=>Math.hypot(x-p.x,z-p.z)<.09))return p;
+  if(walkable(p.x,p.z,layout)&&(layout.mask?.startsWith('@')?routeTo(layout,p):
+    reachable(layout,(x,z)=>Math.hypot(x-p.x,z-p.z)<.09)))return p;
   return {...spawn(),z:4.125};
 }
 export const openEntrance=layout=>reachable(layout,(_,z)=>z<Math.max(1.6,5-plot(layout.mask??FULL).depth+1));
@@ -237,7 +329,10 @@ export function estateFrom(data){
 }
 export function plotError(layout,mask){
   if(!validMask(mask))return '请连接所有地格并保留入口';
-  if(layout.objects.some(o=>problem(o,layout.objects,null,mask)))return '轮廓与现有物件冲突，请先移动物件或墙饰';
+  for(const o of layout.objects){
+    const error=problem(o,layout.objects,null,mask);
+    if(error)return sizes[o.type].name+' · '+error;
+  }
   if(!openEntrance({...layout,mask}))return '请留出一条通往展厅的走道';
   return '';
 }

@@ -35,7 +35,6 @@ async function main(){
         if(isTank({type}))continue;
         const g=new T.Group();
         buildAquariumModel(g,type,{value:0},1);
-        g.getObjectByName('contact-shadow')?.removeFromParent();
         stage.add(g);
         const bounds=new T.Box3().setFromObject(g);
         floor.visible=!wallItem({type});

@@ -1,7 +1,8 @@
 import {START,FULL,plot,validMask,attach,sandHeight,resizeBed} from '../aquarium-plots.js';
-import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes} from '../aquarium-layout.js';
+import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTiers,decorHeight,modelScale,shape} from '../aquarium-layout.js';
 import {wallArt,rectangle,withHeight,changeCell,inPlot} from '../aquarium-plots.js';
 import {buildCollectible} from '../rendering/aquarium-collection.js';
+import {buildAquariumModel} from '../rendering/aquarium.js';
 import * as THREE from '../vendor/three.module.js';
 import {PlayerStorage} from '../storage-rules.js';
 import test from 'node:test';
@@ -101,6 +102,61 @@ test('large displays and high wall mounts require enough floor area and headroom
     assert.equal(gallery.objects.length,2);assert.deepEqual(layoutFrom(gallery),gallery);
     assert.ok(plotError(gallery,withHeight(mask,8)));
   }
+});
+test('all 27 decorations have six distinct ranges, legacy sizes and non-tank objects stay unchanged',()=>{
+  assert.equal(Object.keys(decor).length,27);
+  assert.deepEqual(Object.keys(decorTiers),['micro','small','medium','large','giant','titan']);
+  for(const type of Object.keys(decor)){
+    let previous=0;
+    const original={...obj(type),scale:.72};
+    close(modelScale(original),.72);
+    for(const [tier,{span}] of Object.entries(decorTiers)){
+      const item={...original,tier,scale:1};
+      close(Math.max(shape(item).width,decorHeight[type]*modelScale(item)),span);
+      assert.ok(modelScale({...item,scale:.4})>previous);
+      previous=modelScale(item);
+      close(modelScale({...item,scale:2}),previous);
+      close(modelScale({...item,scale:.01}),.4*previous);
+    }
+  }
+  for(const type of ['bench','clock','ocean'])close(modelScale({type,tier:'titan'}),1);
+});
+test('tiered geometry stays above the bed and within the glass clearance at all detail levels',()=>{
+  const point=new THREE.Vector3();
+  for(const detail of [.45,.7,1])for(const [type,s] of Object.entries(decor)){
+    const g=new THREE.Group();
+    buildAquariumModel(g,type,{value:0},detail,true);
+    g.updateMatrixWorld();
+    let tallest=0;
+    g.traverse(m=>{
+      if(!m.isMesh)return;
+      const positions=m.geometry.attributes.position;
+      for(let i=0;i<positions.count;i++){
+        const {x,y,z}=point.fromBufferAttribute(positions,i).applyMatrix4(m.matrixWorld);
+        tallest=Math.max(tallest,y);
+        assert.ok(y>=-1e-6&&y<=decorHeight[type]+1e-6,type);
+        if(s.circle)assert.ok(Math.hypot(x,z)<=s.width/2+1e-6,type);
+        else assert.ok(Math.abs(x)<=s.width/2+1e-6&&Math.abs(z)<=s.depth/2+1e-6,type);
+      }
+    });
+    assert.ok(tallest>0,type);
+  }
+});
+test('tier survives placement, copy and reload, with glass and bed clearance enforced',()=>{
+  const mask=rectangle(30,28,12),tank={...obj('ocean',0,-12),items:[]};
+  const beacon={...obj('beacon'),tier:'titan',scale:1};
+  assert.equal(freePlace([],obj('nano'),{...beacon,scale:.4}),null);
+  assert.match(problem(beacon,[],obj('abyss')),/缸盖/);
+  const first=freePlace([],tank,beacon);
+  const copy=freePlace([first],tank,first);
+  assert.ok(copy&&copy.id!==first.id);assert.equal(copy.tier,'titan');
+  tank.items=[first,copy];
+  const layout=layoutFrom({version:2,mask,objects:[tank]});
+  assert.deepEqual(layout.objects[0].items,tank.items);
+  assert.deepEqual(layoutFrom(layout),layout);
+  const medium={...beacon,tier:'medium',scale:.6};
+  assert.equal(problem(medium,[],obj('nano')),'');
+  assert.match(problem(medium,[],{...obj('nano'),levels:Array(16).fill(22)}),/缸盖/);
 });
 test('foliage shares space but not roots, and only low decorations fit beneath a gate',()=>{
   const tank=obj('cube'),plant=obj('meadow');

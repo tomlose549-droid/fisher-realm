@@ -1,12 +1,11 @@
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
 import {createGallery} from './rendering/aquarium.js';
-import {displays,finishes,layoutFrom,spawn,walk,walkable} from './aquarium-layout.js';
+import {capacity,contains,decor,door,finishes,freePlace,furniture,isTank,layoutFrom,openEntrance,problem,safePosition,shape,sizes,spawn,tanks,walk} from './aquarium-layout.js';
 
 const drawings={
   wide:'M2 6h28v15H2z M2 10h28 M5 21v3h22v-3',
   cube:'M7 3h18v19H7z M7 8h18 M9 22v3h14v-3',
   round:'M7 6a9 3 0 1 0 18 0a9 3 0 1 0-18 0v15a9 3 0 0 0 18 0V6 M7 11a9 3 0 0 0 18 0',
-  empty:'M6 14h20',none:'M6 14h20',
   meadow:'M16 25Q4 24 4 10Q15 11 16 25Q16 11 28 9Q27 22 16 25M13 11Q12 6 16 3Q21 7 19 12',
   ribbon:'M10 25C11 15 2 10 9 4M16 25C9 14 24 12 16 2M22 25C19 19 30 11 24 6',
   ruby:'M16 25V6M16 21Q5 21 5 13Q14 13 16 21M16 16Q17 8 27 8Q27 15 16 16M16 12Q9 11 10 3Q17 4 16 12',
@@ -14,46 +13,110 @@ const drawings={
   back:'M14 5l-9 9 9 9M5 14h22'
 };
 const icon=id=>'<svg viewBox="0 0 32 28" aria-hidden="true"><path d="'+drawings[id]+'"/></svg>';
-const titles={tank:'鱼缸',plants:'水草',bed:'底砂',wall:'墙面',light:'灯光'};
-function choices(key){
-  return '<fieldset data-options="'+key+'"><legend>'+titles[key]+'</legend>'+
-    Object.entries(finishes[key]).map(([id,name])=>'<button data-key="'+key+'" data-choice="'+id+'">'+
-      (drawings[id]?icon(id):'<i></i>')+name+'</button>').join('')+'</fieldset>';
-}
+Object.assign(drawings,{
+  bench:'M3 12h26v5H3z M6 17v6h3v-6 M23 17v6h3v-6 M3 12l3-5h20l3 5',
+  pot:'M9 14h14l-2 11H11z M16 14Q4 12 6 5Q16 5 16 14Q27 12 26 4Q16 4 16 14 M16 12V3',
+  lantern:'M10 3h12l4 10H6z M16 13v11 M10 25h12',
+  rock:'M3 23l3-12 9-8 7 6 2 7 5 7z M6 11l9 4 7-6 M15 15l-4 8',
+  moss:'M3 22Q1 14 7 12Q8 5 17 7Q26 6 26 14Q30 16 29 22z M6 13Q13 17 16 12Q23 16 26 14',
+  wood:'M2 23l12-9 3-9 1 8 11-7-8 9-8 4 8 4-11-2-6 5z'
+});
+const titles={bed:'底砂',wall:'墙面',light:'灯光'};
+const action=(id,text)=>'<button data-action="'+id+'">'+text+'</button>';
+const choices=key=>'<fieldset><legend>'+titles[key]+'</legend>'+
+  Object.entries(finishes[key]).map(([id,name])=>'<button data-key="'+key+'" data-choice="'+id+'"><i></i>'+name+'</button>').join('')+'</fieldset>';
+const catalog=list=>'<div class="aq-catalog">'+Object.entries(list).map(([type,s])=>
+  '<button data-add="'+type+'" title="添加'+s.name+'">'+icon(type)+s.name+'</button>').join('')+'</div>';
 function createPanel(){
   const el=document.createElement('section');
   el.id='aquarium';el.setAttribute('aria-label','水族馆');
   el.innerHTML=`
     <canvas tabindex="0" aria-label="水族馆展厅，使用 WASD 移动，鼠标拖动转向"></canvas>
+    <svg class="aq-guides" aria-hidden="true"></svg>
     <header>
       <button data-action="exit">${icon('back')}世界地图</button>
       <div><b>水族馆</b><small>10 × 10 米 · 层高 2 米</small></div>
       <button data-action="edit">${icon('edit')}布置水族馆</button>
     </header>
-    <div class="aq-help"><span><kbd>W A S D</kbd> 步行</span><span>拖动转向</span><span>点击鱼缸布置</span><span><kbd>Esc</kbd> 返回</span></div>
+    <div class="aq-help"><span><kbd>W A S D</kbd> 步行</span><span>拖动转向</span><span>点击物件布置</span><span><kbd>Esc</kbd> 返回</span></div>
+    <div class="aq-tip"></div>
     <aside hidden aria-label="布置水族馆">
       <div class="aq-scroll">
-        <h2>布置水族馆</h2>
-        <div class="aq-caption">选择展位</div>
-        <nav aria-label="展位">${displays.map((d,i)=>'<button data-site="'+i+'">0'+(i+1)+' '+d.name+'</button>').join('')}</nav>
-        ${choices('tank')}${choices('plants')}${choices('bed')}
-        <div class="aq-caption">全馆环境</div>
-        ${choices('wall')}${choices('light')}
+        <div class="aq-heading"><h2></h2>${action('up','← 展厅')}</div>
+        <nav>${action('undo','↶ 撤销')}${action('redo','↷ 重做')}${action('preview','步行预览')}</nav>
+        <div class="aq-hint"></div>
+        <div class="aq-controls">
+          <div class="aq-heading"><b></b><output></output></div>
+          <div class="aq-angle">${action('left','↶')}<input aria-label="旋转角度" type="range" min="-180" max="180" step="1">${action('right','↷')}</div>
+          <nav>${action('copy','复制')}${action('remove','删除')}${action('inside','缸内造景')}</nav>
+          <label class="aq-size">大小<input type="range" aria-label="造景大小" min="40" max="100"><span></span></label>
+          <label class="aq-type">更换缸型<select aria-label="更换缸型">${Object.entries(tanks).map(([k,v])=>'<option value="'+k+'">'+v.name+'</option>').join('')}</select></label>
+        </div>
+        <div class="aq-heading"><div class="aq-caption"></div><label><input type="checkbox" name="snap"> 网格吸附</label></div>
+        <div data-library="room">${catalog(furniture)}${choices('wall')}${choices('light')}</div>
+        <div data-library="tank">${catalog(decor)}${choices('bed')}</div>
       </div>
-      <footer><button data-action="cancel">取消</button><button data-action="save">保存布置</button></footer>
+      <footer>${action('cancel','取消全部')}${action('save','保存布置')}</footer>
     </aside>
     <div role="status" hidden></div>`;
   return el;
 }
+
+// Guides and pointer hit testing use the same metres-to-pixels transform as the camera.
+function drawGuides(el,parent,list,selected,p,scale,w,h,error,snapStep){
+  const line=(x,z,a,b)=>`<path d="M${x} ${z}L${a} ${b}"/>`;
+  function outline(o,stroke,fill,width,arrow=false){
+    const s=shape(o),a=s.width/2,b=s.depth/2;
+    const path=s.circle?`<circle r="${a}"/>`:`<rect x="${-a}" y="${-b}" width="${2*a}" height="${2*b}" rx="${Math.min(.04,a/5)}"/>`;
+    const tip=Math.min(a*.45,10/scale);
+    return `<g transform="translate(${o.x} ${o.z}) rotate(${-o.yaw*180/Math.PI})" stroke="${stroke}" stroke-width="${width/scale}" fill="${fill}">${path}
+      ${arrow?`<path fill="${stroke}" d="M${-tip} ${b}h${tip*2}l${-tip} ${tip}z"/>`:''}</g>`;
+  }
+  const plate=parent?sizes[parent.type]:{width:10,depth:10};
+  const boundary={...plate,x:0,z:0,yaw:0},a=plate.width/2,b=plate.depth/2;
+  let grid='';
+  const spacing=snapStep||(parent ? .1 : .5);
+  for(let i=0;i<a;i+=spacing)for(const x of i?[-i,i]:[0])grid+=line(x,-b,x,b);
+  for(let i=0;i<b;i+=spacing)for(const z of i?[-i,i]:[0])grid+=line(-a,z,a,z);
+  const player=`<g transform="translate(${p.x} ${p.z}) rotate(${-p.yaw*180/Math.PI})">
+    <circle r=".19" fill="#123d41" stroke="white" stroke-width=".035"/><path fill="white" d="M0 -.135 L.098 .084 L0 .045 L-.098 .084Z"/></g>`;
+  el.setAttribute('viewBox',`0 0 ${w} ${h}`);
+  el.innerHTML=`<g transform="translate(${w/2} ${h/2}) scale(${scale})">
+    <defs><clipPath id="aq-board"><circle r="${a}"/></clipPath></defs>
+    <g stroke="#15443d" opacity=".18" stroke-width="${.82/scale}" clip-path="${plate.circle?'url(#aq-board)':'none'}">${grid}</g>
+    ${outline(boundary,'#f4edd6','none',3)}
+    ${parent?'':outline(door,'#f9f3de','#225d5abb',1)+`<text text-anchor="middle" y="4.32" fill="white" font-size="${Math.min(.35,13/scale)}">出口</text>`+player}
+    ${list.filter(o=>o!==selected).map(o=>outline(o,'#fff9','none',1)).join('')}
+    ${selected?outline(selected,'#17383daa','none',6)+outline(selected,error?'#ff655c':'#7cffdf',error?'#ff503c59':'#5fffce20',3,true):''}</g>`;
+}
+
 export function openAquarium(store,onExit){
   const el=createPanel(),find=s=>el.querySelector(s),canvas=find('canvas'),panel=find('aside'),message=find('[role=status]');
   const settings=createRenderSettings().value,keys=new Set(),events=new AbortController();
   const on=(target,type,fn)=>target.addEventListener(type,fn,{signal:events.signal});
-  let saved=layoutFrom(store.read()),layout=structuredClone(saved),p=spawn();
-  let gallery,index=-1,request,drag,notice,disposed=false,next=0,last=0,time=0;
+  const btn=id=>find('[data-action="'+id+'"]'),slider=find('[type=range]'),snap=find('[name=snap]');
+  const sizeSlider=find('.aq-size input');
+  const saved=layoutFrom(store.read()),history=[],future=[];
+  let layout=structuredClone(saved),p=safePosition(spawn(),layout),beforePreview;
+  let mode='walk',tankId=null,selectedId=null,scale=1,drag,rotation;
+  let gallery,request,notice,disposed=false,next=0,last=0,time=0;
+  const parent=()=>layout.objects.find(o=>o.id===tankId);
+  const list=()=>parent()?.items??layout.objects;
+  const selected=()=>list().find(o=>o.id===selectedId);
+  const grid=()=>parent() ? .05 : .1;
+  const frame=()=>({layout:structuredClone(layout),tankId,selectedId});
+  function record(old){
+    if(JSON.stringify(old.layout)===JSON.stringify(layout))return;
+    history.push(old);if(history.length>40)history.shift();future.length=0;
+  }
+  function restore(from,to){
+    if(!from.length)return;
+    to.push(frame());
+    ({layout,tankId,selectedId}=from.pop());refresh();
+  }
   function say(text){
     clearTimeout(notice);message.textContent=text;message.hidden=false;
-    notice=setTimeout(()=>{message.hidden=true;},3500);
+    notice=setTimeout(()=>{message.hidden=true;},3200);
   }
   function close(error){
     if(disposed)return;
@@ -61,48 +124,139 @@ export function openAquarium(store,onExit){
     try{gallery?.dispose();}finally{el.remove();onExit(error);}
   }
   function resetInput(){
-    keys.clear();drag=null;last=0;canvas.removeAttribute('data-target');
+    keys.clear();last=0;canvas.removeAttribute('data-target');
+    const old=drag?.old??rotation;
+    drag=rotation=null;
+    if(old){layout=old.layout;refresh();}
   }
-  function draw(){gallery.render(p,index,layout,time);}
+  function draw(){gallery.render(p,mode,parent(),scale,time);}
+  function update(){
+    const o=selected(),inside=parent(),edit=mode==='edit';
+    const problemText=o?problem(o,list(),inside):'';
+    const tip=find('.aq-tip');
+    tip.classList.toggle('invalid',!!problemText);
+    tip.textContent=problemText?problemText+' · 松开撤回':edit?'拖动放置   ·   Q / E 旋转   ·   方向键微调':
+      mode==='front'?'正面预览  ·  Esc 继续布置':'步行预览  ·  Esc 继续布置';
+    if(o){
+      const degrees=Math.round(o.yaw*180/Math.PI);
+      slider.value=((degrees+540)%360)-180;
+      sizeSlider.value=Math.round((o.scale??1)*100);find(".aq-size span").textContent=sizeSlider.value+"%";
+      const fmt=n=>(Math.round(n*100)/100).toFixed(2);
+      find('output').textContent=fmt(o.x)+' / '+fmt(o.z)+' m  ·  '+slider.value+'°';
+    }
+    const guides=find('.aq-guides');
+    if(edit)drawGuides(guides,inside,list(),o,p,scale,canvas.clientWidth,canvas.clientHeight,problemText,snap.checked?grid():0);
+    else guides.replaceChildren();
+    gallery.apply(layout);draw();
+  }
+  function resize(){
+    gallery.resize();
+    const inside=parent(),s=inside?sizes[inside.type]:{width:10,depth:10};
+    scale=Math.min(canvas.clientWidth/(s.width*1.15),canvas.clientHeight/((mode==='front'?1.94:s.depth)*1.18));
+    update();
+  }
   function refresh(){
-    const edit=index!==-1;
-    panel.hidden=!edit;el.classList.toggle('editing',edit);
-    if(edit){
-      for(const button of el.querySelectorAll('[data-site]'))button.setAttribute('aria-pressed',String(+button.dataset.site===index));
-      const config=layout.displays[index];
+    const o=selected(),inside=parent(),edit=mode==='edit',preview=mode==='preview'||mode==='front';
+    panel.hidden=mode==='walk';el.classList.toggle('editing',!panel.hidden);
+    el.classList.toggle('planning',edit);
+    find('.aq-tip').hidden=panel.hidden;
+    if(!panel.hidden){
+      find('h2').textContent=inside?'缸内造景':'布置展厅';
+      btn('up').hidden=!inside;btn('up').disabled=preview;
+      btn('preview').textContent=preview?'继续布置':inside?'正面预览':'步行预览';
+      btn('undo').disabled=preview||!history.length;btn('redo').disabled=preview||!future.length;
+      find('.aq-controls').hidden=!o||preview;
+      find('.aq-hint').hidden=!!o&&!preview;
+      find('.aq-hint').textContent=preview?'预览中，布置尚未保存。':'点击选中物件，或从下方添加。';
+      if(o){
+        find('.aq-size').hidden=!inside;
+        find('.aq-controls b').textContent=sizes[o.type].name+'  '+String(o.id).padStart(2,'0');
+        btn('inside').hidden=find('.aq-type').hidden=!isTank(o);
+        if(isTank(o))find('select').value=o.type;
+      }
+      find('.aq-caption').textContent=(inside?'添加造景':'添加物件')+' · '+list().length;
+      find('.aq-caption').parentElement.hidden=preview;
+      find('[data-library=room]').hidden=!!inside||preview;
+      find('[data-library=tank]').hidden=!inside||preview;
       for(const button of panel.querySelectorAll('[data-choice]')){
         const {key,choice}=button.dataset;
-        button.setAttribute('aria-pressed',String((config[key]??layout[key])===choice));
+        button.setAttribute('aria-pressed',String((key==='bed'?inside?.bed:layout[key])===choice));
       }
-      for(const key of ['plants','bed'])find('[data-options="'+key+'"]').disabled=config.tank==='empty';
     }
-    gallery.apply(layout);gallery.resize();draw();
+    resize();
   }
-  function focusSite(i){
-    index=i;resetInput();refresh();
-    find('[data-site="'+i+'"]').focus({preventScroll:true});
+  function focus(){canvas.focus({preventScroll:true});}
+  function edit(id=null,inside=null){
+    resetInput();mode='edit';tankId=inside;selectedId=id;
+    refresh();focus();
+  }
+  function preview(){
+    resetInput();
+    if(mode==='edit'){
+      beforePreview={...p};p=safePosition(p,layout);mode=parent()?'front':'preview';
+    }else{p=beforePreview;mode='edit';}
+    refresh();focus();
   }
   function finish(save){
+    resetInput();
+    if(save&&!openEntrance(layout)){say('入口被围住了，请先留出通往展厅的走道');return;}
     if(save&&JSON.stringify(layout)!==JSON.stringify(saved)){
       const result=store.save(layout);
       if(!result.ok){say(result.error);return;}
-      saved=structuredClone(layout);say('布置已保存');
+      Object.assign(saved,structuredClone(layout));say('布置已保存');
     }else{layout=structuredClone(saved);message.hidden=true;}
-    index=-1;resetInput();
-    if(!walkable(p.x,p.z,layout))p=spawn();
-    refresh();canvas.focus({preventScroll:true});
+    if(mode==='preview'||mode==='front')p=beforePreview;
+    selectedId=tankId=null;mode='walk';history.length=future.length=0;
+    const safe=save?safePosition(p,layout):p;
+    if(p!==safe)say('布置已保存，已回到入口的安全位置');
+    p=safe;refresh();focus();
+  }
+  function add(source){
+    const limit=capacity(layout,parent(),source);
+    if(limit){say(limit);return;}
+    let o=freePlace(list(),parent(),source);
+    // Keep copies exact. A new ornament can start smaller in a crowded tank.
+    if(!o&&parent()&&!source.id){
+      for(const scale of [.8,.6,.4]){
+        o=freePlace(list(),parent(),{...source,scale});
+        if(o){say('已按剩余空间缩至 '+scale*100+'%');break;}
+      }
+    }
+    if(!o){say('没有合适的空位，请先移开其他物件');return;}
+    if(parent())o.scale??=1;
+    const old=frame();list().push(o);selectedId=o.id;
+    record(old);refresh();focus();
+  }
+  function change(values,old=frame()){
+    const o=selected();
+    if(!o)return;
+    Object.assign(o,values);
+    let error=problem(o,list(),parent());
+    if(!error&&isTank(o)&&o.items.some(child=>problem(child,o.items,o)))error='造景超出新缸边界，请先移到缸中央';
+    if(error){layout=old.layout;say(error);}
+    else record(old);
+    refresh();
   }
   function select(button){
-    const {site,key,choice,action}=button.dataset;
-    if(action==='exit')close();
-    else if(action==='edit')focusSite(0);
-    else if(action==='save'||action==='cancel')finish(action==='save');
-    else if(site!==undefined)focusSite(+site);
-    else if(key){
-      const target=Object.hasOwn(layout.displays[index],key)?layout.displays[index]:layout;
-      if(target[key]===choice)return;
-      target[key]=choice;refresh();
-    }
+    if(drag||rotation)return;
+    const {key,choice,action,add:type}=button.dataset,o=selected();
+    if(action==='exit')return close();
+    if(action==='edit')return edit();
+    if(action==='save'||action==='cancel')return finish(action==='save');
+    if(action==='preview')return preview();
+    if(mode!=='edit')return;
+    if(action==='undo')return restore(history,future);
+    if(action==='redo')return restore(future,history);
+    if(action==='inside'&&isTank(o))return edit(null,o.id);
+    if(action==='up')return edit(tankId);
+    if(action==='copy'&&o)return add(o);
+    if(type)return add({type,x:0,z:0,yaw:0,...(Object.hasOwn(tanks,type)?{bed:'sand',items:[]}:{})});
+    if(o&&(action==='left'||action==='right'))return change({yaw:(o.yaw+(action==='left'?1:-1)*Math.PI/12)%(2*Math.PI)});
+    const old=frame();
+    if(action==='remove'&&o){list().splice(list().indexOf(o),1);selectedId=null;}
+    else if(key)(key==='bed'?parent():layout)[key]=choice;
+    else return;
+    record(old);refresh();focus();
   }
   function step(now){
     if(disposed)return;
@@ -110,60 +264,115 @@ export function openAquarium(store,onExit){
     if(now+.1<next||document.hidden)return;
     next=nextFrameTime(now,next,settings.maxFps);
     const dt=last?Math.min((now-last)/1000,.1):0;last=now;time+=dt;
-    if(index===-1){
+    if(mode==='walk'||mode==='preview'){
       const pressed=(...codes)=>Number(codes.some(k=>keys.has(k)));
       p.yaw+=(pressed('ArrowLeft')-pressed('ArrowRight'))*dt*1.7;
       walk(p,pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown'),pressed('KeyD')-pressed('KeyA'),dt,layout);
     }
     draw();
   }
-  const pick=e=>{
-    const b=canvas.getBoundingClientRect();
-    return gallery.pick(2*(e.clientX-b.left)/b.width-1,1-2*(e.clientY-b.top)/b.height);
-  };
+  function pointer(e){
+    const b=canvas.getBoundingClientRect(),x=e.clientX-b.left-b.width/2,z=e.clientY-b.top-b.height/2;
+    if(mode!=='edit')return {id:gallery.pick(2*x/b.width,-2*z/b.height)};
+    return {x:x/scale,z:z/scale,id:list().find(o=>contains(o,x/scale,z/scale))?.id??null};
+  }
+  function move(e){
+    if(!drag){
+      if(mode==='walk'||mode==='edit')canvas.dataset.target=pointer(e).id!==null?'active':'';
+      return;
+    }
+    if(drag.id!==e.pointerId)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(Math.hypot(dx,dy)>3)drag.moved=true;
+    if(!drag.moved)return;
+    if(drag.old){
+      const round=n=>snap.checked?Math.round(n/grid())*grid():n;
+      Object.assign(selected(),{x:round(drag.ox+dx/scale),z:round(drag.oz+dy/scale)});
+      update();
+    }else{
+      p.yaw=drag.yaw-dx*.004;p.pitch=Math.max(-1.4,Math.min(1.4,drag.pitch-dy*.004));
+    }
+  }
+  function keydown(e){
+    if(document.querySelector('dialog[open]'))return;
+    if(e.key==='Escape'){
+      e.preventDefault();
+      if(e.repeat)return;
+      if(drag||rotation)return resetInput();
+      if(mode==='walk')return close();
+      if(mode!=='edit')return preview();
+      if(parent())return edit(tankId);
+      return finish(false);
+    }
+    if(mode==='edit'){
+      if(drag||rotation||e.target.matches?.('select,input'))return;
+      if(e.ctrlKey||e.metaKey){
+        if(e.code==='KeyZ'){e.preventDefault();select(btn(e.shiftKey?'redo':'undo'));}
+        if(e.code==='KeyD'){e.preventDefault();select(btn('copy'));}
+        return;
+      }
+      const command={KeyQ:'left',KeyE:'right',Delete:'remove'}[e.code];
+      if(command){e.preventDefault();select(btn(command));return;}
+      const o=selected(),dir={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowRight:[1,0],ArrowLeft:[-1,0]}[e.code];
+      if(o&&dir){
+        e.preventDefault();const delta=snap.checked?grid():e.shiftKey ? .1 : .01;
+        change({x:o.x+dir[0]*delta,z:o.z+dir[1]*delta});
+      }
+      return;
+    }
+    if(e.altKey||e.metaKey||e.ctrlKey)return;
+    if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
+      e.preventDefault();keys.add(e.code);
+    }
+  }
   document.body.append(el);
   try{
     gallery=createGallery(canvas,settings);refresh();
     on(el,'click',e=>{const button=e.target.closest('button');if(button)select(button);});
-    on(window,'keydown',e=>{
-      if(document.querySelector('dialog[open]'))return;
-      if(e.key==='Escape'){
-        e.preventDefault();if(!e.repeat){if(index===-1)close();else finish(false);}return;
-      }
-      if(index>=0||e.altKey||e.metaKey||e.ctrlKey)return;
-      if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
-        e.preventDefault();keys.add(e.code);
-      }
-    });
+    on(find('select'),'change',e=>{change({type:e.target.value});focus();});
+    on(snap,'change',()=>{say(snap.checked?'已开启吸附 · '+(grid()*100)+' cm':'已关闭吸附');update();focus();});
+    for(const input of [slider,sizeSlider]){
+      on(input,'input',()=>{
+        if(!selected())return;
+        rotation??=frame();
+        if(input===slider)selected().yaw=+slider.value*Math.PI/180;
+        else selected().scale=+sizeSlider.value/100;
+        update();
+      });
+      on(input,'change',()=>{if(rotation){const old=rotation;rotation=null;change({},old);}});
+    }
+    on(window,'keydown',keydown);
     on(window,'keyup',e=>keys.delete(e.code));
     on(window,'blur',resetInput);on(document,'visibilitychange',resetInput);
-    on(window,'resize',()=>{gallery.resize();draw();});
+    on(window,'resize',()=>{resetInput();resize();});
     on(canvas,'pointerdown',e=>{
-      if(index!==-1||e.button!==0||drag)return;
+      if(mode==='front'||e.button!==0||drag||rotation)return;
+      focus();
+      if(mode==='edit'){
+        selectedId=pointer(e).id;refresh();
+        const o=selected();if(!o)return;
+        drag={old:frame(),ox:o.x,oz:o.z};
+      }else drag={yaw:p.yaw,pitch:p.pitch};
       canvas.setPointerCapture(e.pointerId);
-      drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:p.yaw,pitch:p.pitch,moved:false};
+      Object.assign(drag,{id:e.pointerId,x:e.clientX,y:e.clientY,moved:false});
     });
-    on(canvas,'pointermove',e=>{
-      if(index!==-1)return;
-      if(!drag){canvas.dataset.target=pick(e)!==-1?'active':'';return;}
-      if(drag.id!==e.pointerId)return;
-      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-      if(Math.hypot(dx,dy)>3)drag.moved=true;
-      if(drag.moved){p.yaw=drag.yaw-dx*.004;p.pitch=Math.max(-1.4,Math.min(1.4,drag.pitch-dy*.004));}
-    });
+    on(canvas,'pointermove',move);
     on(canvas,'pointerup',e=>{
       if(drag?.id!==e.pointerId)return;
-      if(drag.moved)draw();
-      const hit=drag.moved?-1:pick(e);drag=null;
-      if(hit==='exit')close();
-      else if(hit>=0)focusSite(hit);
+      move(e);const {old,moved}=drag;drag=null;
+      if(old){if(moved)change({},old);return;}
+      if(moved){draw();return;}
+      if(mode!=='walk')return;
+      const {id}=pointer(e);
+      if(id==='exit')close();
+      else if(id!==null)edit(id);
     });
-    on(canvas,'lostpointercapture',()=>{drag=null;});
+    on(canvas,'lostpointercapture',()=>{if(drag)resetInput();});
     on(canvas,'webglcontextlost',()=>close('水族馆画面已中断，请重新进入。'));
     on(window,'pagehide',()=>close());
-    canvas.focus({preventScroll:true});request=requestAnimationFrame(step);
+    focus();request=requestAnimationFrame(step);
   }catch(error){
     events.abort();gallery?.dispose();el.remove();throw error;
   }
-  return {close,snapshot:()=>({position:{...p},editing:index,layout:structuredClone(layout)})};
+  return {close,snapshot:()=>({position:{...p},mode,tankId,selectedId,scale,layout:structuredClone(layout)})};
 }

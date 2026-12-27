@@ -80,7 +80,7 @@ async function main(){
     await action('styles');await choice('lagoon');await choice('ice');await snap('colors115');
     await action('preview');await snap('preview115');await action('preview');
     await page.mouse.click(480,110);await action('inside');await snap('catalog115');
-    assert.equal(await page.locator('[data-tab=ornaments] img').count(),15);
+    assert.equal(await page.locator('[data-tab=ornaments] img').count(),27);
     await action('sand');await choice('coral');
     const level=page.locator('.aq-sand input');
     await level.press('Home');
@@ -167,9 +167,55 @@ async function main(){
     await action('land');assert.equal(await page.locator('[data-land]').count(),3);
     await op('delete');await op('apply');assert.equal((await room()).count,2);
     await action('land');await land(2);await op('apply');assert.equal((await room()).count,3);
+    await action('edit');await click('[data-add=ocean]');
+    assert.match(await page.innerText('#aquarium [role=status]'),/10.8/);
+    assert.equal((await room()).layout.objects.length,0);await action('cancel');
+    await action('land');
+    const dimension=(name,n)=>page.locator('.aq-dimensions [name='+name+']').fill(String(n));
+    await dimension('height',2.9);await op('apply');assert.match(await page.innerText('.aq-alert'),/最低/);
+    await dimension('width',36);await dimension('depth',34);await dimension('height',12);
+    await op('rectangle');await op('north');await op('west');await op('west');
+    await cell(3);await cell(4);await cell(13);await cell(14);
+    assert.match(await page.innerText('.aq-info'),/1220/);await snap('land117');await op('apply');
+    assert.match(await page.innerText('#aquarium header small'),/36 × 34.*12/);
+    await action('edit');
+    for(const [type,x,percent] of [['ocean',-6.5,82],['abyss',8.5,76]]){
+      await click('[data-add='+type+']');
+      const {layout,scale,selectedId}=await room(),o=layout.objects.find(v=>v.id===selectedId);
+      assert.equal(o.type,type);
+      const b=await page.locator('#aquarium canvas').boundingBox();
+      const toPixel=(x,z)=>[b.x+b.width/2+scale*x,b.y+b.height/2+scale*(z+12)];
+      await page.mouse.move(...toPixel(o.x,o.z));await page.mouse.down();
+      await page.mouse.move(...toPixel(x,-17),{steps:3});await page.mouse.up();
+      assert.ok(Math.abs((await room()).layout.objects.at(-1).x-x)<.1);
+      await action('waterView');await setWater(percent);
+      await snap(type+'117');await action('preview');
+      if(type==='ocean'){
+        await action('inside');await page.mouse.move(480,336);await page.mouse.wheel(0,-150);
+        await page.waitForFunction(()=>worldMap.getState().aquarium.scale>60);
+        await page.mouse.down({button:'right'});await page.mouse.move(390,336,{steps:3});await page.mouse.up({button:'right'});
+        await click('[data-add=arch]');await click('[data-add=moss]');
+        const [arch,moss]=(await room()).layout.objects[0].items;
+        assert.ok(arch.x>1&&arch.x===moss.x&&arch.z===moss.z);
+        await page.mouse.click(480,336);assert.equal((await room()).selectedId,moss.id);
+        await page.keyboard.press('Digit0');assert.ok((await room()).scale<60);
+        await action('up');
+      }
+    }
+    await action('save');const large=(await room()).layout;
+    await page.mouse.move(640,390);await page.mouse.down();await page.mouse.move(640,305);await page.mouse.up();
+    await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});await snap('giants117');
+    await action('land');await dimension('height',10);await op('apply');
+    assert.match(await page.innerText('.aq-alert'),/10.8/);
+    await dimension('height',12);await dimension('width',5);await op('apply');
+    assert.match(await page.innerText('.aq-alert'),/边界/);await op('back');
+    await action('exit');await left();await page.reload();await ready();await enter();
+    assert.deepEqual((await room()).layout,large);
+    console.log('PASS expanded plot, irregular cutout, 12 m ceiling, both giant displays, resize protection and reload');
     await action('land');await land(0);await op('apply');assert.deepEqual((await room()).layout,small);
     await action('exit');await left();
     console.log('PASS land lord, 3 plots, delete/rebuild, irregular outline, wall decor, sand heights, reload');
+    await require('./aquarium-collection.cjs')({page,save,saveKey,ready,enter,room,action,click,snap,left,out});
     // Re-run the previous release's free placement suite with its original 10×10 gallery.
     const old=await save();old.slots[0].data.aquarium={displays:[]};
     await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,old]);

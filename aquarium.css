@@ -115,6 +115,10 @@
 #aquarium .aq-heading label{font-size:12px;display:flex;align-items:center;gap:4px}
 #aquarium .aq-caption{margin:17px 0 12px;letter-spacing:1px}
 #aquarium .aq-catalog{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#aquarium .aq-new{display:flex;align-items:center;gap:5px;font-size:12px;color:#276557;margin:0 0 10px;cursor:pointer}
+#aquarium .aq-new input{color-scheme:light}
+#aquarium .aq-new:has(input:checked)+.aq-catalog button:not([data-fresh]){display:none}
+#aquarium .aq-catalog button[data-fresh]:before{content:"新";position:absolute;left:4px;top:4px;padding:1px 4px;background:#196b61;color:#fff;font-size:10px;line-height:1.4;border-radius:5px}
 #aquarium .aq-catalog button{flex-direction:column;position:relative;height:62px;font-size:12px;gap:4px}
 #aquarium .aq-catalog button:after{content:"+";position:absolute;right:6px;top:2px;color:#589187;font-size:15px}
 #aquarium .aq-catalog button:hover{background:#e3f2eb}
@@ -141,6 +145,7 @@
 #aquarium .aq-tabs button:last-child{flex:1.45}
 #aquarium .aq-catalog button{height:76px;gap:2px}
 #aquarium .aq-catalog small{font-size:10px;color:#456c65;white-space:nowrap}
+#aquarium .aq-catalog [data-fresh] small{white-space:normal;line-height:1.1}
 #aquarium .aq-water{background:#dceeea;border-radius:13px;padding:11px 12px;margin-top:12px;font-size:13px}
 #aquarium .aq-water span{font-variant-numeric:tabular-nums;color:#165b59}
 #aquarium .aq-water input{display:block;margin:9px 0 4px;width:100%}
@@ -179,4 +184,16 @@
 #aquarium .aq-map button:hover{outline:2px solid #ffbd68}
 #aquarium .aq-info,#aquarium .aq-alert{font-size:13px;margin:12px 0;text-align:center}
 #aquarium .aq-alert{color:#a42e28}
+#aquarium .aq-land{width:min(584px,96vw)}
+#aquarium .aq-dimensions,#aquarium .aq-land-editor{display:flex;align-items:center;gap:12px}
+#aquarium .aq-dimensions{align-items:end;margin-bottom:14px}
+#aquarium .aq-dimensions label{flex:1;min-width:0;font-size:12px;color:#3d655f}
+#aquarium .aq-dimensions input{box-sizing:border-box;width:100%;height:36px;margin-top:3px;padding:4px 8px;border:1px solid #b6cdc6;color:#123f39;background:white;border-radius:8px;font:15px system-ui;cursor:text}
+#aquarium .aq-land-editor .aq-map{width:min(65%,45vh);grid-template-rows:repeat(10,1fr)}
+#aquarium .aq-navigator{flex:1;text-align:center}
+#aquarium .aq-navigator svg{width:100%;height:min(14vh,120px);fill:#246d64;stroke:none;cursor:crosshair;background:#e0eae5;border-radius:7px}
+#aquarium .aq-navigator small{display:block;font-size:11px;margin:5px 0}
+#aquarium .aq-navigator nav{margin-top:5px;justify-content:center}
+#aquarium .aq-navigator button{max-width:46px;height:29px}
+#aquarium .aq-land button:disabled{opacity:.55;cursor:default}
 @media(max-width:510px){#aquarium header{gap:4px}#aquarium header button{padding:0 8px;font-size:12px}}

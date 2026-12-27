@@ -1,5 +1,8 @@
 import {START,FULL,plot,validMask,attach,sandHeight,resizeBed} from '../aquarium-plots.js';
-import {estateFrom,plotError,tanks,STAND} from '../aquarium-layout.js';
+import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes} from '../aquarium-layout.js';
+import {wallArt,rectangle,withHeight,changeCell,inPlot} from '../aquarium-plots.js';
+import {buildCollectible} from '../rendering/aquarium-collection.js';
+import * as THREE from '../vendor/three.module.js';
 import {PlayerStorage} from '../storage-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,6 +36,83 @@ test('walking is relative to view, 1.4 metres per second even on diagonals, with
   walk(p,-1,1,1,layout);assert.ok(p.x>-.5);assert.ok(walkable(p.x,p.z,layout));
 });
 const obj=(type,x=0,z=0,yaw=0,id=1)=>({type,x,z,yaw,id});
+test('25 distinct gallery additions stay inside their declared footprints and height limits',()=>{
+  const collection={...seascapes,...exhibits,...wallArt};
+  assert.equal(Object.keys(collection).length,25);
+  assert.equal(new Set(Object.values(collection).map(o=>o.name)).size,25);
+  for(const type of Object.keys(collection)){
+    const g=new THREE.Group(),s=sizes[type],wall=wallArt[type];
+    assert.ok(buildCollectible(g,type,s,wall),type);
+    const b=new THREE.Box3().setFromObject(g);
+    assert.ok(b.max.y>b.min.y&&b.max.x>b.min.x&&b.max.z>b.min.z,type);
+    if(wall)assert.ok(Math.max(-b.min.y,b.max.y)<=wall.height/2+.0001,type);
+    else{
+      close(b.min.y,0);
+      assert.ok(b.max.y<(seascapes[type] ? .83 : 1.7),type);
+    }
+    const p=new THREE.Vector3();
+    for(const m of g.children){
+      const pos=m.geometry.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        p.fromBufferAttribute(pos,i).applyMatrix4(m.matrix);
+        assert.ok(Math.abs(p.x)<=s.width/2+.0001&&Math.abs(p.z)<=s.depth/2+.0001,type);
+        if(s.circle)assert.ok(Math.hypot(p.x,p.z)<=s.width/2+.0001,type);
+      }
+    }
+  }
+});
+test('each new miniature fits both small tanks, respecting their different edges',()=>{
+  for(const kind of ['nano','pearl'])for(const type of Object.keys(seascapes)){
+    const tank={...obj(kind),items:[],fill:0,bed:'sand'};
+    const o=freePlace([],tank,{...obj(type),scale:.4});
+    assert.ok(o,type);
+    assert.ok(problem({...o,x:sizes[kind].width/2},[],tank));
+    tank.items.push(o);
+    assert.deepEqual(layoutFrom({version:2,objects:[tank]}).objects,[tank]);
+  }
+});
+test('compressed plots grow past the old grid, keep the entrance and preserve holes',()=>{
+  const big=rectangle(1000000,500000,20);
+  assert.equal(plot(big).runs.length,1);assert.equal(plot(big).area,500000000000);
+  assert.ok(validMask(big));assert.ok(!validMask(withHeight(big,2.9)));
+  assert.equal(withHeight(withHeight(START,12),3),START);
+  let m=rectangle(36,34,12);
+  m=changeCell(m,16,-20,false);
+  assert.equal(plot(m).area,1223);assert.equal(plot(m).edges.length,8);
+  assert.ok(!inPlot(16.5,-19.5,m));assert.ok(!walkable(15.9,-19.5,{mask:m,objects:[]}));
+  assert.ok(problem(obj('bench',15.5,-19.5),[],null,m));
+  assert.ok(!validMask(changeCell(m,0,4,false)));
+  assert.ok(!validMask(changeCell(m,20,0,true)));
+  assert.ok(validMask(changeCell(m,18,0,true)));
+  const far={x:16,z:-27};
+  assert.equal(safePosition(far,{mask:m,objects:[]}),far);
+  const p={x:16.5,z:-18,yaw:0};walk(p,1,0,5,{mask:m,objects:[]});
+  assert.ok(p.z>-19&&p.z<-18.6);
+});
+test('large displays and high wall mounts require enough floor area and headroom',()=>{
+  for(const [type,H] of [['ocean',10],['abyss',7]]){
+    const tank={...obj(type,0,-12),bed:'sand',items:[],fill:72};
+    assert.equal(tanks[type].height,H);
+    assert.match(problem(tank,[],null,rectangle(30,28,H+.7)),/层高/);
+    assert.equal(problem(tank,[],null,rectangle(30,28,H+.8)),'');
+    assert.ok(problem({...tank,z:0},[],null,withHeight(START,12)));
+    const mask=rectangle(30,28,12),clock={...obj('clock',0,0,0,2),...attach({type:'clock'},0,-23,mask),y:10.9};
+    const gallery=layoutFrom({version:2,mask,objects:[tank,clock]});
+    assert.equal(gallery.objects.length,2);assert.deepEqual(layoutFrom(gallery),gallery);
+    assert.ok(plotError(gallery,withHeight(mask,8)));
+  }
+});
+test('foliage shares space but not roots, and only low decorations fit beneath a gate',()=>{
+  const tank=obj('cube'),plant=obj('meadow');
+  assert.equal(problem(obj('ribbon',.2,0,0,2),[plant],tank),'');
+  assert.match(problem(obj('ruby',.1,0,0,2),[plant],tank),/重叠/);
+  for(const type of ['arch','torii']){
+    const gate=obj(type),moss=obj('moss',0,0,0,2);
+    assert.equal(problem(moss,[gate],tank),'');assert.equal(problem(gate,[moss],tank),'');
+    assert.match(problem({...moss,x:.16},[gate],tank),/重叠/);
+    assert.match(problem({...moss,type:'beacon'},[gate],tank),/重叠/);
+  }
+});
 test('rotated tank stops walking and clipping, removal releases its footprint',()=>{
   for(const type of ['wide','round','bench','lantern']){
     const yaw=.71,a=obj(type,0,0,yaw),layout={objects:[a]};

@@ -8,7 +8,17 @@ export const finishes={
 };
 const rect=(name,width,depth)=>({name,width,depth});
 const disc=(name,width)=>({...rect(name,width,width),circle:true});
-export const tanks={wide:rect('全景缸',3.6,1.14),cube:rect('方形缸',1.68,1.38),round:disc('圆柱缸',1.54)};
+export const STAND=.68;
+export const tanks={
+  wide:{...rect('全景缸',3.6,1.14),height:.93},
+  cube:{...rect('方形缸',1.68,1.38),height:.93},
+  round:{...disc('圆柱缸',1.54),height:.93},
+  nano:{...rect('微景方缸',.48,.4),height:.4},
+  pearl:{...disc('珍珠小圆缸',.54),height:.48},
+  vista:{...rect('巨幕长缸',4.8,1.7),height:1.6},
+  tower:{...disc('巨型圆柱缸',3),height:1.85}
+};
+const clearance=o=>isTank(o)?STAND+tanks[o.type].height+.09:1.7;
 export const furniture={...tanks,bench:rect('橡木凳',1.46,.48),pot:disc('盆栽',.74),lantern:disc('落地灯',.46)};
 export const decor={
   meadow:disc('翠叶',.39),ribbon:disc('长叶',.39),ruby:disc('红莲',.39),
@@ -59,7 +69,7 @@ export function problem(o,list,parent,mask=FULL){
     if(!anchor||Math.hypot(o.x-anchor.x,o.z-anchor.z)>.001||anchor.yaw!==o.yaw)return '请将墙饰放在墙面上';
     if(o.z>4.8&&Math.abs(o.x)<.83+sizes[o.type].width/2)return '请留出门口';
     if(o.y<hangings[o.type].height/2+.15||o.y>ROOM.height-hangings[o.type].height/2-.12)return '墙饰超出墙面';
-    return list.some(b=>b.id!==o.id&&overlaps(o,b,.035)&&(!wallItem(b)?o.y-hangings[o.type].height/2<1.7:
+    return list.some(b=>b.id!==o.id&&overlaps(o,b,.035)&&(!wallItem(b)?o.y-hangings[o.type].height/2<clearance(b):
       Math.abs(o.y-b.y)<(hangings[o.type].height+hangings[b.type].height)/2+.02))?'墙饰位置重叠':'';
   }
   const frame=parent?sizes[parent.type]:{width:ROOM.side,depth:ROOM.side};
@@ -74,7 +84,7 @@ export function problem(o,list,parent,mask=FULL){
   }
   if(!parent&&plot(mask).voids.some(b=>overlaps(o,b,.085)))return '超出展厅边界';
   if(!parent&&overlaps(o,door,.03))return '请留出门口通道';
-  if(list.some(b=>b.id!==o.id&&(!wallItem(b)||b.y-hangings[b.type].height/2<1.7)&&overlaps(o,b,parent ? .006 : .035)))return '与其他物件重叠';
+  if(list.some(b=>b.id!==o.id&&(!wallItem(b)||b.y-hangings[b.type].height/2<clearance(o))&&overlaps(o,b,parent ? .006 : .035)))return '与其他物件重叠';
   return '';
 }
 const initial=[
@@ -88,7 +98,7 @@ function legacy(data){
     if(old?.tank==='empty')return [];
     const type=choose(tanks,old?.tank,d.tank),bed=choose(finishes.bed,old?.bed,d.bed);
     const plant=choose({ruby:1,ribbon:1,meadow:1,none:1},old?.plants,d.plants);
-    const tank={id:i+1,type,x:d.x,z:d.z,yaw:d.yaw,bed,items:[]};
+    const tank={id:i+1,type,x:d.x,z:d.z,yaw:d.yaw,bed,fill:100,items:[]};
     function add(kind,x,z,scale=1){
       const id=tank.items.length+1,o={id,type:kind,x,z,scale,yaw:id*2.38%6.28};
       if(!problem(o,tank.items,tank))tank.items.push(o);
@@ -144,6 +154,7 @@ export function layoutFrom(data){
       list.push(o);
       if(isTank(o)){
         o.bed=choose(finishes.bed,record.bed,'sand');o.items=[];
+        o.fill=Number.isFinite(record.fill)?Math.max(0,Math.min(100,Math.round(record.fill))):100;
         if(Array.isArray(record.levels)&&record.levels.length===bedGrid(o).cols*4&&record.levels.every(v=>Number.isFinite(v)&&v>=2&&v<=22))o.levels=[...record.levels];
         load(record.items,o);
       }
@@ -165,11 +176,18 @@ export function freePlace(list,parent,source,mask=FULL){
     return null;
   }
   const step=parent ? .05 : .2,limit=parent?Math.ceil(sizes[parent.type].width/step):50;
+  // The long display only fits lengthwise in the starter hall. Keep copies at their original angle.
+  const angles=o.type==='vista'&&!source.id?[source.yaw,source.yaw+Math.PI/2]:[source.yaw];
   // Try nearby positions first, including spaces across the centre line.
   for(let n=0;n<=limit;n++)for(let i=-n;i<=n;i++)for(const j of n===0?[0]:[-n,n]){
     for(const [dx,dz] of [[i,j],[j,i]]){
       o.x=source.x+dx*step;o.z=source.z+dz*step;
-      if(!problem(o,list,parent,mask))return o;
+      for(const yaw of angles){
+        o.yaw=yaw;
+        if(problem(o,list,parent,mask))continue;
+        if((o.type==='tower'||o.type==='vista')&&!openEntrance({mask,objects:[...list,o]}))continue;
+        return o;
+      }
     }
   }
   return null;

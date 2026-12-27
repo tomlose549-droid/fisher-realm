@@ -1,5 +1,5 @@
 import {START,FULL,plot,validMask,attach,sandHeight,resizeBed} from '../aquarium-plots.js';
-import {estateFrom,plotError} from '../aquarium-layout.js';
+import {estateFrom,plotError,tanks,STAND} from '../aquarium-layout.js';
 import {PlayerStorage} from '../storage-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -105,6 +105,35 @@ test('interpolated beds follow normalized zones and resize across tank types',()
   close(sandHeight(t,-.5,0),.22);close(sandHeight(t,.42,0),.02);
   close(sandHeight(t,-.25,0),.12);
   assert.equal(resizeBed({type:'wide'},t).length,32);
+});
+test('a missing water setting means full, dry stays dry and invalid levels are bounded',()=>{
+  const read=fill=>layoutFrom({version:2,objects:[{...obj('cube'),fill}]}).objects[0].fill;
+  for(const [fill,expected] of [[undefined,100],[null,100],[NaN,100],[-1,0],[0,0],[24,24],[116,100]])assert.equal(read(fill),expected);
+  const layout=layoutFrom(),t=layout.objects[0];
+  t.fill=0;t.levels=Array(32).fill(22);
+  assert.deepEqual(layoutFrom(layout),layout);
+});
+test('both miniature and oversized tanks fit an empty starter hall with room to enter',()=>{
+  for(const type of ['nano','pearl','vista','tower']){
+    const t=freePlace([],null,{...obj(type),id:undefined,bed:'sand',items:[],fill:55},START);
+    assert.ok(t);assert.ok(STAND+tanks[type].height+.06<ROOM.height);
+    assert.equal(problem(t,[],null,START),'');assert.ok(openEntrance({mask:START,objects:[t]}));
+    assert.ok(!walkable(t.x,t.z,{mask:START,objects:[t]}));
+    assert.ok(problem({...t,z:4},[],null,START));
+    if(type==='vista'){close(t.yaw,Math.PI/2);assert.equal(resizeBed(t,t).length,32);}
+    t.items.push({...obj('meadow'),scale:.4});
+    assert.equal(problem(t.items[0],[],t),'');
+    assert.ok(problem(obj('rock',tanks[type].width/2,0),[],t));
+    const layout={...layoutFrom(),objects:[t]};
+    assert.deepEqual(layoutFrom(layout),layout);
+  }
+});
+test('tall tank and wall decoration collisions are symmetric',()=>{
+  const clock={...obj('clock',0,0,0,2),...attach({type:'clock'},0,-5,FULL),y:2.1};
+  const tower=obj('tower',0,-3.4);
+  assert.match(problem(clock,[tower],null,FULL),/重叠/);
+  assert.match(problem(tower,[clock],null,FULL),/重叠/);
+  assert.equal(problem(clock,[obj('nano',0,-4.7)],null,FULL),'');
 });
 test('land lord is permanent per slot, never a coin or inventory reward',()=>{
   const p=new PlayerStorage();const coins=p.coins;

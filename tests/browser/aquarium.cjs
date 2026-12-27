@@ -121,6 +121,49 @@ async function main(){
     const second=(await room()).layout;await action('exit');await left();await page.reload();await ready();
     await enter();assert.deepEqual((await room()).layout,second);
     await action('land');await land(2);await op('apply');assert.equal((await room()).count,3);
+    const water=page.locator('.aq-water input');
+    const setWater=async n=>water.fill(String(n));
+    const firstTank=async()=>(await room()).layout.objects[0];
+    await action('edit');await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});await snap('tanks116');
+    for(const type of ['vista','tower','pearl','nano']){
+      await click('[data-add="'+type+'"]');
+      assert.equal((await firstTank()).type,type);
+      assert.equal(await water.inputValue(),'100');
+      await setWater(64);await action('undo');assert.equal((await firstTank()).fill,100);
+      await action('redo');assert.equal((await firstTank()).fill,64);
+      await action('inside');
+      await click('[data-add=meadow]');
+      if(type==='vista'||type==='tower'){
+        for(const kind of ['branch','rock','ruby','arch','ribbon','moss','crystal','fern','wood','jar','meadow','lotus']){
+          await click('[data-add="'+kind+'"]');
+        }
+      }
+      await action('preview');await water.press('ArrowRight');
+      assert.equal((await firstTank()).fill,65);
+      await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});
+      await snap(type+'116');
+      await water.press('Home');assert.equal((await firstTank()).fill,0);
+      if(type==='nano')await snap('dry116');
+      await action('preview');await action('up');
+      if(type!=='nano')await action('remove');
+    }
+    await action('copy');assert.equal(await water.inputValue(),'0');
+    await action('waterView');assert.equal((await room()).mode,'front');
+    await setWater(10);assert.match(await page.innerText('.aq-datum'),/底砂/);
+    await setWater(38);await page.keyboard.press('Escape');
+    assert.equal((await room()).selectedId,2);
+    await page.selectOption('.aq-type select','pearl');
+    assert.equal(await water.inputValue(),'38');
+    await action('undo');assert.equal((await room()).layout.objects[1].type,'nano');
+    await click('[data-add=pearl]');await setWater(91);
+    await action('save');
+    const tanks=(await room()).layout;
+    assert.deepEqual(tanks.objects.map(o=>o.fill),[0,38,91]);
+    await action('exit');await left();await page.reload();await ready();await enter();
+    assert.deepEqual((await room()).layout,tanks);
+    await action('edit');await click('[data-add=nano]');await setWater(17);await action('cancel');
+    assert.deepEqual((await room()).layout,tanks);
+    console.log('PASS all four tanks, live water height, zero, copy, undo, redo, save, reload and cancel');
     await action('land');assert.equal(await page.locator('[data-land]').count(),3);
     await op('delete');await op('apply');assert.equal((await room()).count,2);
     await action('land');await land(2);await op('apply');assert.equal((await room()).count,3);

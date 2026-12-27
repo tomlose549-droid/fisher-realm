@@ -321,6 +321,7 @@ for(const dialog of document.querySelectorAll('#warehouse-dialog,#inventory-dial
   });
 }
 export const gameUI={
+  aquarium:saveSlots.aquarium,
   accountOpen:prepareModal,accountClose:finishModal,
   prepareAccountChange:prepareWorldReturn,
   setWorldReturn(callback){worldReturn=callback;},

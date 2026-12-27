@@ -56,6 +56,15 @@ export function createSaveSlots({storage=localStorage,now=()=>new Date().toISOSt
     storage:adapter,
     get activeId(){return state.activeId;},
     snapshot:()=>structuredClone(state),
+    aquarium:{
+      read:()=>structuredClone(activeSlot()?.data.aquarium),
+      save(layout){return action(()=>{
+        const next=structuredClone(state);
+        next.slots.find(s=>s.id===sessionId).data.aquarium=structuredClone(layout);
+        commit(next);
+        return {ok:true};
+      });}
+    },
     clearRemoteEffects(ids){return action(()=>{const next=structuredClone(state),slot=next.slots.find(s=>s.id===sessionId);slot.data.remoteEffects=(slot.data.remoteEffects??[]).filter(e=>!ids.includes(e.id));commit(next);return {ok:true};});},
     create(){return action(()=>{
       if(state.slots.length>=MAX_SAVE_SLOTS)return {ok:false,error:'最多可保留 3 个存档，请先删除其他存档。'};

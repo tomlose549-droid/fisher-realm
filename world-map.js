@@ -58,6 +58,12 @@ document.querySelector('#world-version').textContent='V'+releaseVersion();
 const fishTypes=document.createElement('p');
 fishTypes.id='world-fish-types';
 document.querySelector('#world-preview-fallback').after(fishTypes);
+const aquariumButton=document.createElement('button');
+aquariumButton.type='button';aquariumButton.id='world-aquarium';
+aquariumButton.textContent='水族馆';
+const warehouseButton=document.querySelector('#world-warehouse');
+warehouseButton.before(aquariumButton);
+let aquarium=null;
 const storeGear=document.createElement('button');
 storeGear.type='button';storeGear.id='world-store-tackle';storeGear.hidden=true;
 storeGear.textContent='将受限装备存入仓库';
@@ -163,12 +169,36 @@ async function loadForEntry(id){
 }
 async function run(action){
   if(!cloudAccount.status().canPlay){say('云存档已暂停，请点击“好友 / 账号”处理同步。');return;}
-  if(busy)return;document.querySelector('#world-reload').hidden=true;const destination=selected?.id;if(action==='enter'&&!unlockedMaps.has(destination)){say('钓点尚未解锁');return;}busy=true;enableMarkers();document.querySelector('#world-warehouse').disabled=true;say(action==='enter'?'正在走向钓点…':'正在打开仓库…');
+  if(busy||root.hidden||document.querySelector('dialog[open]'))return;
+  document.querySelector('#world-reload').hidden=true;
+  const destination=selected?.id;
+  if(action==='enter'&&!unlockedMaps.has(destination)){say('钓点尚未解锁');return;}
+  busy=true;enableMarkers();warehouseButton.disabled=aquariumButton.disabled=true;
+  say({enter:'正在走向钓点…',warehouse:'正在打开仓库…',aquarium:'正在打开水族馆…'}[action]);
   if(action==='enter')preload(selected,'enter');
-  try{const runtime=await (action==='enter'?loadForEntry(destination):loadGame());if(action==='enter'){await runtime.enter(destination);root.hidden=true;}else runtime.openWarehouse();document.querySelector('#world-reload').hidden=true;say('点击白色光点选择钓点');}
+  try{
+    if(action==='aquarium'){
+      select(null);preload(null);
+      const {openAquarium}=await import('./aquarium.js');
+      if(!cloudAccount.status().canPlay||document.querySelector('dialog[open]'))return;
+      // Reuse an existing runtime's slot adapter so later inventory writes see the new revision.
+      const store=game?.aquarium??createSaveSlots({storage:cloudAccount.storage}).aquarium;
+      aquarium=openAquarium(store,error=>{
+        aquarium=null;showWorld();aquariumButton.focus({preventScroll:true});
+        if(error)say(error);
+      });
+      root.hidden=true;
+      return;
+    }
+    const runtime=await (action==='enter'?loadForEntry(destination):loadGame());
+    if(action==='enter'){await runtime.enter(destination);root.hidden=true;}else runtime.openWarehouse();
+    document.querySelector('#world-reload').hidden=true;say('点击白色光点选择钓点');
+  }
   catch(error){say(error.entryDenied?error.message:'暂时无法加载：'+error.message+'。可重新选择钓点或重新加载。');document.querySelector('#world-reload').hidden=!!error.entryDenied;storeGear.hidden=!error.blockedTackle||selected?.id!==destination;}
-  finally{preload(null);busy=false;enableMarkers();document.querySelector('#world-warehouse').disabled=false;}
+  finally{preload(null);busy=false;enableMarkers();warehouseButton.disabled=aquariumButton.disabled=false;}
 }
+aquariumButton.addEventListener('click',()=>void run('aquarium'));
+cloudAccount.subscribe(state=>{if(!state.canPlay)aquarium?.close();});
 document.querySelector('#world-preview-close').addEventListener('click',()=>select(null));
 document.querySelector('#world-warehouse').addEventListener('click',()=>void run('warehouse'));
 document.querySelector('#world-reload').addEventListener('click',()=>location.reload());
@@ -190,7 +220,7 @@ viewport.addEventListener('pointermove',event=>{
 function endPointer(event){if(!pointers.has(event.pointerId))return;pointers.delete(event.pointerId);pinch=null;if(!pointers.size&&!moved&&event.type==='pointerup')select(null);}
 for(const type of ['pointerup','pointercancel','lostpointercapture'])viewport.addEventListener(type,endPointer);
 window.addEventListener('resize',layout);window.addEventListener('keydown',event=>{if(!root.hidden&&!document.querySelector('dialog[open]')&&event.key==='Escape')select(null);});
-window.worldMap={getState:()=>({screen:root.hidden?'lake':'world',selected:!!selected,selectedMap:selected?.id??null,busy,ready,zoom,panX,panY,gameLoaded:!!game,unlockedMaps:[...unlockedMaps]})};
+window.worldMap={getState:()=>({screen:aquarium?'aquarium':root.hidden?'lake':'world',aquarium:aquarium?.snapshot()??null,selected:!!selected,selectedMap:selected?.id??null,busy,ready,zoom,panX,panY,gameLoaded:!!game,unlockedMaps:[...unlockedMaps]})};
 startBackgroundMusic();
 await cloudAccount.init();
 if(cloudAccount.status().profile&&cloudAccount.status().canPlay)await accountPanel.receiveRewards();

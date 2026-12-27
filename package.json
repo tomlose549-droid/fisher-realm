@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.113.4",
+  "version": "0.114.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -73,6 +73,9 @@
       "quest-rules.js",
       "shop-quests.js",
       "world-map.js",
+      "aquarium.js",
+      "aquarium-layout.js",
+      "rendering/aquarium.js",
       "world-map-data.js",
       "map-session.js",
       "maps/amazon-confluence.js",
@@ -184,6 +187,7 @@
     ],
     "styles": [
       "style.css",
+      "aquarium.css",
       "workbench.css"
     ],
     "preloadImages": [],

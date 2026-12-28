@@ -61,6 +61,10 @@ async function main(){
     await page.goto('http://127.0.0.1:'+server.address().port+'/');await ready();
     assert.ok(!requests.some(url=>url.includes('/aquarium.js')));
     let before=await save();
+    if(process.env.AQUARIUM_SANDBOX_ONLY){
+      await require('./aquarium-sandbox.cjs')({page,save,saveKey,ready,enter,room,action,click,snap,left});
+      assert.deepEqual(errors,[]);return;
+    }
     // An unavailable context must not leave an invisible room over the map.
     await page.evaluate(()=>{
       const getContext=HTMLCanvasElement.prototype.getContext;
@@ -105,7 +109,7 @@ async function main(){
     }
     await snap('sand115');await action('preview');await snap('landscape115');await action('save');
     const small=(await room()).layout;
-    assert.equal(small.objects[0].levels[0],22);assert.equal(small.objects[0].levels[31],2);
+    assert.equal(small.objects[0].levels[0],74);assert.equal(small.objects[0].levels[31],2);
     assert.equal(small.objects.length,8);assert.equal(small.objects.at(-1).y,2.4);
     await action('exit');await left();
     await require('./enter-lake.cjs')(page);await click('#settings-toggle');
@@ -393,6 +397,7 @@ async function main(){
     await action('exit');await left();await page.reload();await ready();await enter();
     assert.deepEqual((await room()).layout,{...migrated,wall:'white'});
     await action('exit');await left();
+    await require('./aquarium-sandbox.cjs')({page,save,saveKey,ready,enter,room,action,click,snap,left});
     assert.deepEqual(errors,[]);console.log('PASS legacy layout migration and refresh, no page or shader errors');
   }finally{await browser?.close();server.close();}
 }

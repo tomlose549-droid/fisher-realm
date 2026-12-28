@@ -162,16 +162,82 @@ export function attach(o,x,z,mask){
   return pose;
 }
 export const bedGrid=t=>({cols:['wide','vista','ocean','abyss'].includes(t.type)?8:4,rows:4});
-export const bedValues=t=>t.levels??Array(bedGrid(t).cols*4).fill(7.5);
+// Coarse zones remain readable in legacy saves. Only a brushed tank needs a
+// dense, centimetre-based height field. Samples include the glass perimeter.
+export const sandGrid=t=>['wide','vista','ocean'].includes(t.type)?{cols:65,rows:25}:{cols:41,rows:41};
+export const sandLimit=size=>Math.floor(size.height*80);
+export const bedValues=t=>t.sculpt??t.levels??Array(bedGrid(t).cols*4).fill(7.5);
+export function validBed(t,values,dense,size){
+  const {cols,rows}=dense?sandGrid(t):bedGrid(t);
+  return Array.isArray(values)&&values.length===cols*rows&&values.every(v=>Number.isFinite(v)&&v>=2&&v<=sandLimit(size));
+}
 export function sandHeight(t,x,z){
-  if(!t.levels)return .075;
-  const {cols,rows}=bedGrid(t);
-  const u=Math.max(0,Math.min(cols-1,(x+.5)*cols-.5)),v=Math.max(0,Math.min(rows-1,(z+.5)*rows-.5));
+  if(!t.sculpt&&!t.levels)return .075;
+  const dense=!!t.sculpt,values=t.sculpt??t.levels;
+  const {cols,rows}=dense?sandGrid(t):bedGrid(t);
+  const coord=(q,n)=>Math.max(0,Math.min(n-1,dense?(q+.5)*(n-1):(q+.5)*n-.5));
+  const u=coord(x,cols),v=coord(z,rows);
   const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j;
-  const row=k=>t.levels[k*cols+i]*(1-a)+t.levels[k*cols+Math.min(cols-1,i+1)]*a;
+  const row=k=>values[k*cols+i]*(1-a)+values[k*cols+Math.min(cols-1,i+1)]*a;
   return (row(j)*(1-b)+row(Math.min(j+1,rows-1))*b)/100;
 }
 export function resizeBed(t,previous){
   const {cols,rows}=bedGrid(t);
   return Array.from({length:cols*rows},(_,i)=>Math.round(sandHeight(previous,(i%cols+.5)/cols-.5,(Math.floor(i/cols)+.5)/rows-.5)*100));
+}
+export function sampleSand(t,previous=t){
+  const {cols,rows}=sandGrid(t);
+  return Array.from({length:cols*rows},(_,i)=>Math.round(1000*sandHeight(previous,(i%cols)/(cols-1)-.5,Math.floor(i/cols)/(rows-1)-.5))/10);
+}
+export function setZone(t,size,index,cm){
+  cm=Math.max(2,Math.min(sandLimit(size),cm));
+  if(index===-1){
+    delete t.sculpt;
+    t.levels=Array(bedGrid(t).cols*4).fill(cm);
+  }else if(!t.sculpt){
+    t.levels=bedValues(t).map((v,i)=>i===index?cm:v);
+  }else{
+    const {cols,rows}=bedGrid(t),{cols:w,rows:h}=sandGrid(t);
+    t.sculpt=t.sculpt.map((v,i)=>{
+      const dx=Math.abs(i%w/(w-1)*cols-index%cols-.5);
+      const dz=Math.abs(Math.floor(i/w)/(h-1)*rows-Math.floor(index/cols)-.5);
+      const d=Math.min(1,Math.max(dx,dz));
+      return Math.round(10*(cm+(v-cm)*d*d*(3-2*d)))/10;
+    });
+  }
+}
+// The tool radius is in world metres, even in long, narrow tanks.
+export function brushSand(t,size,tool,x,z,radius,amount){
+  const {width:w,depth:d,circle}=size;
+  if(circle?Math.hypot(x,z)>w/2:Math.abs(x)>w/2||Math.abs(z)>d/2)return false;
+  const {cols,rows}=sandGrid(t),dx=w/(cols-1),dz=d/(rows-1);
+  const old=t.sculpt??sampleSand(t),next=old.slice(),max=sandLimit(size);
+  const clamp=v=>Math.max(2,Math.min(max,v));
+  let changed=false;
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+    const q=Math.hypot(i*dx-w/2-x,j*dz-d/2-z)/radius;
+    if(q>=1)continue;
+    const k=j*cols+i,v=old[k],weight=(1-q)**2*(1+2*q);
+    const avg=((old[k-cols]??v)+(old[k+cols]??v)+(i?old[k-1]:v)+(i+1<cols?old[k+1]:v))/4;
+    const delta=tool==='smooth'?(avg-v)*Math.min(1,amount*1.5):(tool==='raise'?amount:-amount);
+    next[k]=clamp(v+weight*delta);
+    changed||=Math.abs(next[k]-v)>.001;
+  }
+  if(!changed)return false;
+  // Let steep material spill into adjacent samples rather than form vertical spikes.
+  function settle(a,b,step){
+    if(next[a]===old[a]&&next[b]===old[b])return;
+    const diff=next[a]-next[b],excess=Math.abs(diff)-step*80;
+    if(excess<=0)return;
+    const shift=Math.sign(diff)*excess*.32;
+    next[a]-=shift;next[b]+=shift;
+  }
+  for(let pass=0;pass<3;pass++)for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+    const k=j*cols+i;
+    if(i+1<cols)settle(k,k+1,dx);
+    if(j+1<rows)settle(k,k+cols,dz);
+  }
+  t.sculpt=next.map(v=>Math.round(10*clamp(v))/10);
+  delete t.levels;
+  return true;
 }

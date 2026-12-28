@@ -1,4 +1,4 @@
-import {START,FULL,plot,validMask,attach,sandHeight,resizeBed} from '../aquarium-plots.js';
+import {START,FULL,plot,validMask,attach,sandHeight,resizeBed,brushSand,sampleSand,setZone,sandLimit,validBed} from '../aquarium-plots.js';
 import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTiers,decorHeight,modelScale,shape} from '../aquarium-layout.js';
 import {wallArt,rectangle,withHeight,changeCell,inPlot} from '../aquarium-plots.js';
 import {buildCollectible} from '../rendering/aquarium-collection.js';
@@ -241,6 +241,40 @@ test('interpolated beds follow normalized zones and resize across tank types',()
   close(sandHeight(t,-.5,0),.22);close(sandHeight(t,.42,0),.02);
   close(sandHeight(t,-.25,0),.12);
   assert.equal(resizeBed({type:'wide'},t).length,32);
+});
+test('sand follows a soft brush in metres, relaxes slopes and restores terrain across all nine tank shapes',()=>{
+  for(const [type,size] of Object.entries(tanks)){
+    const t={...obj(type),items:[],bed:'sand',fill:82};
+    const radius=size.depth*.36;
+    assert.equal(brushSand(t,size,'raise',size.width,size.depth,radius,4),false);
+    if(size.circle)assert.equal(brushSand(t,size,'raise',size.width*.45,size.depth*.4,radius,4),false);
+    for(let i=0;i<14;i++)brushSand(t,size,'raise',0,0,radius,size.height*3);
+    assert.ok(validBed(t,t.sculpt,true,size));
+    const peak=sandHeight(t,0,0);
+    assert.ok(peak>sandHeight(t,radius*.65/size.width,0));
+    assert.ok(peak<=sandLimit(size)/100);
+    if(type==='wide')assert.ok(peak>.22);
+    const before=t.sculpt;
+    brushSand(t,size,'smooth',0,0,radius,3);
+    assert.ok(sandHeight(t,0,0)<=peak);
+    assert.notEqual(before,t.sculpt);
+    brushSand(t,size,'lower',0,0,radius,10);
+    assert.ok(sandHeight(t,0,0)<peak);
+    const mask=rectangle(36,34,12);t.z=-12;
+    assert.deepEqual(layoutFrom({version:2,mask,objects:[t]}).objects,[t]);
+    const resized=sampleSand({type:'wide'},t);
+    assert.equal(sandHeight({type:'wide',sculpt:resized},0,0),sandHeight(t,0,0));
+    setZone(t,size,-1,9999);assert.ok(!t.sculpt);assert.equal(t.levels[0],sandLimit(size));
+  }
+});
+test('brushing leaves distant zones intact, rejects corrupt saves and protects the tank lid',()=>{
+  const t={...obj('wide'),items:[],levels:Array.from({length:32},(_,i)=>i%8===0?70:5)};
+  brushSand(t,tanks.wide,'raise',1,0,.24,6);
+  close(sandHeight(t,-.5,0),.7);
+  setZone(t,tanks.wide,1,38);close(sandHeight(t,-.5,0),.7);
+  assert.ok(!layoutFrom({version:2,objects:[{...t,sculpt:[99]}]}).objects[0].sculpt);
+  setZone(t,tanks.wide,-1,60);
+  assert.match(problem({...obj('beacon'),tier:'medium'},[],t),/缸盖/);
 });
 test('a missing water setting means full, dry stays dry and invalid levels are bounded',()=>{
   const read=fill=>layoutFrom({version:2,objects:[{...obj('cube'),fill}]}).objects[0].fill;

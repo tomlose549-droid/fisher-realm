@@ -1,4 +1,4 @@
-import {START,FULL,attach,bedGrid,bedValues,hangings,inPlot,plot,sandHeight,validMask,wallItem} from './aquarium-plots.js';
+import {START,FULL,attach,bedValues,hangings,inPlot,plot,sandHeight,validBed,validMask,wallItem} from './aquarium-plots.js';
 // Metres. Positive local Z faces the viewer. Items in a tank use its own frame.
 export const ROOM={side:10,height:3,eye:1.52,radius:.24,speed:1.4};
 export const finishes={
@@ -221,7 +221,8 @@ export function layoutFrom(data){
       if(isTank(o)){
         o.bed=choose(finishes.bed,record.bed,'sand');o.items=[];
         o.fill=Number.isFinite(record.fill)?Math.max(0,Math.min(100,Math.round(record.fill))):100;
-        if(Array.isArray(record.levels)&&record.levels.length===bedGrid(o).cols*4&&record.levels.every(v=>Number.isFinite(v)&&v>=2&&v<=22))o.levels=[...record.levels];
+        if(validBed(o,record.sculpt,true,tanks[type]))o.sculpt=[...record.sculpt];
+        else if(validBed(o,record.levels,false,tanks[type]))o.levels=[...record.levels];
         load(record.items,o);
       }
     }

@@ -178,6 +178,21 @@
 #aquarium .aq-zones button{border-radius:5px;font-size:11px;background:rgba(40,142,123,calc(var(--depth)*.54));padding:0}
 #aquarium .aq-zones [aria-pressed=true]{outline:2px solid #155f54}
 #aquarium [data-action=allSand]{width:100%}
+#aquarium .aq-brush{background:#e1eee7;padding:12px;border-radius:14px;font-size:13px}
+#aquarium .aq-brush nav{margin:8px 0}
+#aquarium .aq-brush [aria-pressed=true]{color:white;background:#146b60}
+#aquarium .aq-brush label{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px}
+#aquarium .aq-brush span{min-width:50px;text-align:right;font-variant-numeric:tabular-nums}
+#aquarium .aq-brush p{margin:9px 0 0}
+#aquarium .aq-interact{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);max-width:min(390px,88vw);background:#0c3033f5;border:1px solid #ffffff54;color:#f3f2dc;border-radius:18px;padding:15px 20px;text-align:center;box-shadow:0 10px 40px #03181855}
+#aquarium .aq-interact b{letter-spacing:1px}
+#aquarium .aq-interact div{display:flex;gap:8px;justify-content:center;margin-top:12px}
+#aquarium .aq-interact button{background:#ffffff15;color:white;border:1px solid #ffffff47;padding:8px 16px;white-space:nowrap;cursor:pointer}
+#aquarium .aq-interact [data-use],#aquarium .aq-interact [data-rearrange][hidden]+button{background:#afe8d4;color:#0d3734;font-weight:600}
+#aquarium .aq-interact button:hover{border-color:white;filter:brightness(1.12)}
+#aquarium .aq-interact p{text-align:left;color:#e2f2e8;line-height:1.8}
+#aquarium.using .aq-help,#aquarium .aq-interact[hidden],#aquarium .aq-interact [hidden]{display:none}
+#aquarium.magnifying:before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 38vh,#09191a96 42vh,#031416 44vh)}
 #aquarium .aq-land{color:var(--ink);background:var(--paper);margin:auto;width:min(445px,95vw);padding:23px;border:0;border-radius:20px;box-shadow:0 12px 80px #00191e50;max-height:96vh;overflow:auto}
 #aquarium .aq-land::backdrop{background:#092829aa;backdrop-filter:blur(5px)}
 #aquarium .aq-land section{display:flex;gap:5px;margin:14px 0}

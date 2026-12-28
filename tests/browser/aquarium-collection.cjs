@@ -28,11 +28,11 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
     await page.mouse.move(...pixel(obj.x,obj.z));await page.mouse.down();
     await page.mouse.move(...pixel(x,z),{steps:3});await page.mouse.up();
     const moved=(await room()).layout;
-    const item=(tankId?moved.objects[0].items:moved.objects).find(o=>o.id===obj.id);
+    const item=(tankId?moved.objects.find(o=>o.id===tankId).items:moved.objects).find(o=>o.id===obj.id);
     assert.ok(Math.hypot(item.x-x,item.z-z)<.1,type+' was not placed '+JSON.stringify(item));
   }
   await place('vista',0,-3.35);await action('inside');
-  const scenes=await filter('ornaments',21);
+  const scenes=await filter('ornaments',25);
   const locations={
     beacon:[-2.12,-.41],wreck:[-1.21,-.36],torii:[.08,-.48],pagoda:[.74,-.39],
     ruins:[1.59,-.38],fanCoral:[-1.78,.35],tubes:[-1.3,.14],treasure:[-.89,.5],
@@ -47,8 +47,8 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   await action('walls');
   const walls=await filter('walls',6);
   for(const [i,{type}] of walls.entries())await place(type,[-3.61,-2.26,-.98,.45,1.83,3.43][i],-4.936);
-  assert.equal(new Set(catalog.map(o=>o.type)).size,35);
-  assert.equal(new Set(catalog.map(o=>o.img)).size,35);
+  assert.equal(new Set(catalog.map(o=>o.type)).size,39);
+  assert.equal(new Set(catalog.map(o=>o.img)).size,39);
   const sheet=await page.context().browser().newPage();
   await sheet.setViewportSize({width:1100,height:935});
   await sheet.setContent('<style>body{background:#173e40;color:#fff9e4;margin:28px;font:17px Microsoft YaHei,sans-serif}h2{font-size:24px;font-weight:500;letter-spacing:2px}main{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}div{background:#f0f5f0;color:#173e40;text-align:center;padding:6px 0 12px;border-radius:12px}img{display:block;margin:0 auto 4px}</style><h2>水族馆　·　缸内造景 / 展厅摆件 / 墙饰</h2><main></main>');
@@ -69,7 +69,7 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   assert.equal(draft.objects.length,14);assert.equal(draft.objects[0].items.length,12);
   await action('exit');await left();await page.reload();await ready();await enter();
   assert.deepEqual((await room()).layout,draft);await action('exit');await left();
-  console.log('PASS 35 collection thumbnails, filters, free placement, save and reload');
+  console.log('PASS 39 collection thumbnails, filters, free placement, save and reload');
   await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,slots]);
   await page.reload();await ready();await enter();await action('edit');
   await place('wide',0,-2);await action('inside');await click('[data-tier=large]');
@@ -89,4 +89,30 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   await action('save');await action('exit');await left();await page.reload();await ready();await enter();
   assert.deepEqual((await room()).layout,planted);await action('exit');await left();
   console.log('PASS four aquatic plants, independent placement, scaling, rotation, copy, undo and reload');
+  const {rectangle}=await import('../../aquarium-plots.js');
+  slots.slots[0].data.aquarium={version:3,active:0,plots:[{version:2,mask:rectangle(26,24,12),objects:[]}]};
+  await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,slots]);
+  await page.reload();await ready();await enter();await action('edit');
+  await click('[data-add=ocean]');await action('inside');
+  await place('giantKelp',0,0);
+  const kelp=(await room()).layout.objects[0].items[0];
+  assert.equal(kelp.tier,'titan');assert.equal(kelp.scale,1);
+  await place('giantKelp',-3.6,-1);await page.locator('.aq-size input').fill('75');await action('left');
+  await place('giantKelp',3.8,1);await page.locator('.aq-size input').fill('60');await action('right');
+  await action('preview');await snap('kelp122');await action('preview');await action('up');
+  await click('[data-add=nano]');await action('inside');
+  const anemones=['bubbleTip','violetTip','mintCarpet'];
+  for(const [i,type] of anemones.entries())await place(type,(i-1)*.11,i===1?-.057:.045);
+  const reef=(await room()).layout,group=reef.objects[1].items;
+  assert.deepEqual(group.map(o=>o.type),anemones);
+  assert.ok(group.every(o=>o.tier==='small'&&o.scale===1));
+  await action('preview');await snap('anemones122');await action('preview');
+  await click('[data-tier=micro]');await click('[data-add=bubbleTip]');
+  assert.equal((await room()).layout.objects[1].items.at(-1).tier,'micro');
+  await action('undo');await action('save');
+  assert.equal((await room()).mode,'walk',await page.innerText('#aquarium [role=status]'));
+  await action('exit');await left();
+  await page.reload();await ready();await enter();assert.deepEqual((await room()).layout,reef);
+  await action('exit');await left();
+  console.log('PASS giant kelp, three small anemones, manual tier override, save and reload');
 };

@@ -44,7 +44,12 @@ export const aquaticPlants={
   pennywort:disc('铜钱草',.42),rotala:disc('红宫廷',.38),
   corkscrew:disc('螺旋苦草',.31),cabomba:disc('绿菊草',.4)
 };
+export const reefLife={
+  giantKelp:disc('巨型海带',.36),bubbleTip:disc('泡泡海葵',.4),
+  violetTip:disc('紫须海葵',.4),mintCarpet:disc('薄荷地毯葵',.4)
+};
 export const decor={
+  ...reefLife,
   ...aquaticPlants,
   ...stackingStones,
   meadow:disc('翠叶',.39),ribbon:disc('长叶',.39),ruby:disc('红莲',.39),
@@ -61,6 +66,7 @@ export const decorTiers={
 };
 // Maximum height above the bed in metres, including all three detail levels.
 export const decorHeight={
+  giantKelp:1,bubbleTip:.26,violetTip:.32,mintCarpet:.15,
   pennywort:.31,rotala:.54,corkscrew:.7,cabomba:.5,
   slate:.085,sandstone:.115,quartz:.15,basaltRock:.19,jade:.22,
   meadow:.55,ribbon:.64,ruby:.48,rock:.46,wood:.52,moss:.13,arch:.42,branch:.44,shell:.15,
@@ -68,6 +74,17 @@ export const decorHeight={
   treasure:.31,divingBell:.40,anchor:.52,submarine:.39,pagoda:.56,torii:.49,ruins:.57,
   tubes:.43,fanCoral:.34,plates:.34
 };
+// Recommend the tallest legal kelp for an unscaled template. A tier chosen
+// explicitly in the editor always takes precedence over the suggestions.
+export function reefSize(tank,type){
+  if(type!=='giantKelp')return {tier:'small'};
+  const room=tanks[tank.type].height-.022-Math.min(...bedValues(tank))/100;
+  for(const tier of Object.keys(decorTiers).reverse()){
+    const scale=Math.min(1,Math.floor(room/decorTiers[tier].span*100)/100);
+    if(scale>=.4)return {tier,scale};
+  }
+  return {tier:'micro'};
+}
 export function modelScale(o){
   const scale=o.scale??1;
   // Pre-tier layouts retain their exact original geometry.
@@ -113,6 +130,7 @@ export function contains(o,x,z){
 // Centimetres at the substrate. Flexible foliage can mingle, but its roots
 // cannot overlap. Keep the entire outer silhouette for glass clearance.
 const bases={
+  giantKelp:[8],bubbleTip:[19],violetTip:[18],mintCarpet:[27],
   pennywort:[17],rotala:[15],corkscrew:[12],cabomba:[15],
   ...Object.fromEntries(Object.keys(stackingStones).map(type=>[type,[50]])),
   meadow:[18],ribbon:[17],ruby:[18],fern:[20],lotus:[19],branch:[22],

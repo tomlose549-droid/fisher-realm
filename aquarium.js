@@ -4,7 +4,7 @@ import {attach,bedGrid,bedValues,brushSand,hangings,plot,resizeBed,sampleSand,sa
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
 import {createGallery} from './rendering/aquarium.js';
 import {furnitureControls} from './aquarium-furniture.js';
-import {STAND,capacity,contains,decor,decorTiers,door,exhibits,finishes,footprintOf,freePlace,furniture,headroom,isTank,estateFrom,openEntrance,problem,safePosition,seascapes,shape,sizes,spawn,tanks,walk,isStone,stackingStones,stonePile,limits,nextPartition,aquaticPlants} from './aquarium-layout.js';
+import {STAND,capacity,contains,decor,decorTiers,door,exhibits,finishes,footprintOf,freePlace,furniture,headroom,isTank,estateFrom,openEntrance,problem,safePosition,seascapes,shape,sizes,spawn,tanks,walk,isStone,stackingStones,stonePile,limits,nextPartition,aquaticPlants,reefLife,reefSize} from './aquarium-layout.js';
 
 const drawings={
   wide:'M2 6h28v15H2z M2 10h28 M5 21v3h22v-3',
@@ -108,7 +108,7 @@ function createPanel(){
           <div data-tab="ornaments">
             <div class="aq-tier-title"><b>添加体型</b><small>参考长边 · 仅影响新造景</small></div>
             <div class="aq-tiers" role="group" aria-label="添加造景的体型">${tierOptions}</div>
-            ${catalog(decor,{...seascapes,...stackingStones,...aquaticPlants})}
+            ${catalog(decor,{...seascapes,...stackingStones,...aquaticPlants,...reefLife})}
           </div>
           <div data-tab="sand">
             <section class="aq-brush">
@@ -180,9 +180,10 @@ export function openAquarium(store,onExit){
   const history=[],future=[];
   let estate=estateFrom(store.read()),saved=estate.plots[estate.active],roomTab='furniture',tankTab='ornaments',zone=-1;
   let visibleTab=null,planDirty=false;
-  let tier='medium';
-  function chooseTier(id){
-    tier=id;
+  let tier='medium',suggestReef=true;
+  function chooseTier(id,suggest=false){
+    tier=id;suggestReef=suggest;
+    find('.aq-tier-title small').textContent=suggest?'海带按缸高 · 海葵小型 · 可手选':'参考长边 · 仅影响新造景';
     for(const b of panel.querySelectorAll('[data-tier]'))b.setAttribute('aria-pressed',String(b.dataset.tier===tier));
   }
   const mount=find('.aq-mount input'),sand=find('.aq-sand input');
@@ -373,7 +374,7 @@ export function openAquarium(store,onExit){
     furnitureUI.stop();
     zone=-1;tankTab='ornaments';
     resetInput();fit();mode='edit';tankId=inside;selectedId=id;
-    if(parent())chooseTier(sizes[parent().type].width<1?'small':'medium');
+    if(parent())chooseTier(sizes[parent().type].width<1?'small':'medium',true);
     refresh();focus();
   }
   function preview(front=false){
@@ -415,6 +416,7 @@ export function openAquarium(store,onExit){
     // Keep copies exact. A new ornament can start smaller in a crowded tank.
     if(!o&&parent()&&!source.id){
       for(const scale of [.8,.6,.4]){
+        if(scale>=(source.scale??1))continue;
         o=freePlace(list(),parent(),{...source,scale});
         if(o){say('已按剩余空间缩至 '+scale*100+'%');break;}
       }
@@ -491,7 +493,10 @@ export function openAquarium(store,onExit){
       return add(nextPartition(o,action==='extendLeft'?-1:1),true);
     }
     if(action==='copy'&&o)return add(o);
-    if(type)return add({type,x:0,z:0,yaw:0,...(parent()?{tier}:Object.hasOwn(tanks,type)?{bed:'sand',fill:100,items:[]}:{})});
+    if(type){
+      const size=suggestReef&&parent()&&Object.hasOwn(reefLife,type)?reefSize(parent(),type):{tier};
+      return add({type,x:0,z:0,yaw:0,...(parent()?size:Object.hasOwn(tanks,type)?{bed:'sand',fill:100,items:[]}:{})});
+    }
     if(o&&!wallItem(o)&&(action==='left'||action==='right'))return change({yaw:(o.yaw+(action==='left'?1:-1)*Math.PI/12)%(2*Math.PI)});
     const old=frame();
     if(o?.type==='partition'&&button.dataset.paint){

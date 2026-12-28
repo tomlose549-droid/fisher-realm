@@ -7,7 +7,7 @@ import * as THREE from '../vendor/three.module.js';
 import {PlayerStorage} from '../storage-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aquaticPlants,finishes,layoutFrom,ROOM,freePlace,openEntrance,overlaps,problem,safePosition,spawn,walk,walkable} from '../aquarium-layout.js';
+import {aquaticPlants,reefLife,reefSize,finishes,layoutFrom,ROOM,freePlace,openEntrance,overlaps,problem,safePosition,spawn,walk,walkable} from '../aquarium-layout.js';
 import {createSaveSlots,SAVE_SLOTS_KEY} from '../save-slots.js';
 
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
@@ -103,8 +103,8 @@ test('large displays and high wall mounts require enough floor area and headroom
     assert.ok(plotError(gallery,withHeight(mask,8)));
   }
 });
-test('all 36 decorations have six distinct ranges, legacy sizes and non-tank objects stay unchanged',()=>{
-  assert.equal(Object.keys(decor).length,36);
+test('all 40 decorations have six distinct ranges, legacy sizes and non-tank objects stay unchanged',()=>{
+  assert.equal(Object.keys(decor).length,40);
   assert.deepEqual(Object.keys(decorTiers),['micro','small','medium','large','giant','titan']);
   for(const type of Object.keys(decor)){
     let previous=0;
@@ -181,27 +181,49 @@ test('one metre partitions connect end to end at arbitrary rotation and block wa
     assert.equal(walkable(b.x/2,b.z/2,layout),false);
   }
 });
-test('four distinct aquatic plants share one mesh per clump and stay in bounds while swaying',()=>{
+test('kelp reaches nine metres, adapts to all tanks and respects raised sand, anemones default to small',()=>{
+  for(const type of Object.keys(tanks)){
+    const tank={...obj(type),items:[]};
+    const kelp={...obj('giantKelp'),...reefSize(tank,'giantKelp')};
+    assert.equal(problem(kelp,[],tank),'',type);
+    if(type==='ocean'){
+      close(modelScale(kelp),9);
+      setZone(tank,tanks[type],-1,200);
+      assert.match(problem(kelp,[],tank),/缸盖/);
+      assert.equal(problem({...kelp,...reefSize(tank,kelp.type)},[],tank),'');
+    }
+    if(type==='abyss')close(modelScale(kelp),6.84);
+    for(const name of ['bubbleTip','violetTip','mintCarpet']){
+      const small={...obj(name),...reefSize(tank,name)};
+      assert.equal(small.tier,'small');close(shape(small).width,.19);
+      assert.equal(problem(small,[],tank),'');
+    }
+  }
+});
+test('eight distinct aquatic plants and reef decorations stay in bounds while swaying',()=>{
   assert.equal(Object.keys(aquaticPlants).length,4);
+  assert.equal(Object.keys(reefLife).length,4);
   for(const detail of [.45,.7,1]){
     const forms=new Set();
-    for(const [type,spec] of Object.entries(aquaticPlants)){
+    for(const [type,spec] of Object.entries({...aquaticPlants,...reefLife})){
       const g=new THREE.Group();
       buildAquariumModel(g,type,{value:0},detail,true);
       assert.equal(g.children.length,1);
       const {geometry}=g.children[0],{position,motion,color}=geometry.attributes;
       forms.add(geometry.index.count);
       assert.equal(motion.count,position.count);assert.equal(color.count,position.count);
-      let minY=Infinity;
+      let minY=Infinity,maxY=0;
       for(let i=0;i<position.count;i++){
         const sway=.025*Math.abs(motion.getY(i));
         minY=Math.min(minY,position.getY(i));
+        maxY=Math.max(maxY,position.getY(i));
         if(position.getY(i)===0)assert.equal(sway,0);
         assert.ok(Math.hypot(Math.abs(position.getX(i))+sway,position.getZ(i))<=spec.width/2,type);
       }
       assert.equal(minY,0);
+      if(type==='giantKelp')close(maxY,1);
     }
-    assert.equal(forms.size,4);
+    assert.equal(forms.size,8);
   }
 });
 test('tiered geometry stays above the bed and within the glass clearance at all detail levels',()=>{

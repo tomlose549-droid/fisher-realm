@@ -1,8 +1,9 @@
 import {bedValues,hangings,plot,sandHeight,wallItem} from '../aquarium-plots.js';
 import * as T from '../vendor/three.module.js';
 import {createResourceScope} from '../scene-resources.js';
-import {ROOM,STAND,isTank,modelScale,sizes,footprintOf,decorHeight,isStone,limits,stoneHeight} from '../aquarium-layout.js';
+import {ROOM,STAND,isTank,modelScale,sizes,footprintOf,decorHeight,isStone,limits,stoneHeight,aquaticPlants} from '../aquarium-layout.js';
 import {buildCollectible} from './aquarium-collection.js';
+import {plantGeometry} from './aquarium-plants.js';
 
 const tau=Math.PI*2;
 function seed(n){return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);}
@@ -333,6 +334,9 @@ function plants(g,style,r,time,detail){
       }
     }
   }
+  foliageMesh(g,time,{positions,colors,motion,indices});
+}
+function foliageMesh(g,time,{positions,colors,motion,indices}){
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
@@ -562,6 +566,7 @@ function syncStones(node,tank){
   }
 }
 export function buildAquariumModel(g,type,time,detail,tiered=false){
+  if(Object.hasOwn(aquaticPlants,type))return foliageMesh(g,time,plantGeometry(type,seed(127),detail));
   const r=seed(51),wood=matte(0xbc8356),ink=matte(0x254142);
   const cylinder=(a,b,h,y,m)=>mesh(g,new T.CylinderGeometry(a,b,h,36),m,0,y,0);
   const brass=matte(0xd9aa5e,{metalness:.36}),stone=matte(0x627b79,{flatShading:true});

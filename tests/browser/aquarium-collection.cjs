@@ -32,7 +32,7 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
     assert.ok(Math.hypot(item.x-x,item.z-z)<.1,type+' was not placed '+JSON.stringify(item));
   }
   await place('vista',0,-3.35);await action('inside');
-  const scenes=await filter('ornaments',17);
+  const scenes=await filter('ornaments',21);
   const locations={
     beacon:[-2.12,-.41],wreck:[-1.21,-.36],torii:[.08,-.48],pagoda:[.74,-.39],
     ruins:[1.59,-.38],fanCoral:[-1.78,.35],tubes:[-1.3,.14],treasure:[-.89,.5],
@@ -47,8 +47,8 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   await action('walls');
   const walls=await filter('walls',6);
   for(const [i,{type}] of walls.entries())await place(type,[-3.61,-2.26,-.98,.45,1.83,3.43][i],-4.936);
-  assert.equal(new Set(catalog.map(o=>o.type)).size,31);
-  assert.equal(new Set(catalog.map(o=>o.img)).size,31);
+  assert.equal(new Set(catalog.map(o=>o.type)).size,35);
+  assert.equal(new Set(catalog.map(o=>o.img)).size,35);
   const sheet=await page.context().browser().newPage();
   await sheet.setViewportSize({width:1100,height:935});
   await sheet.setContent('<style>body{background:#173e40;color:#fff9e4;margin:28px;font:17px Microsoft YaHei,sans-serif}h2{font-size:24px;font-weight:500;letter-spacing:2px}main{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}div{background:#f0f5f0;color:#173e40;text-align:center;padding:6px 0 12px;border-radius:12px}img{display:block;margin:0 auto 4px}</style><h2>水族馆　·　缸内造景 / 展厅摆件 / 墙饰</h2><main></main>');
@@ -69,5 +69,24 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   assert.equal(draft.objects.length,14);assert.equal(draft.objects[0].items.length,12);
   await action('exit');await left();await page.reload();await ready();await enter();
   assert.deepEqual((await room()).layout,draft);await action('exit');await left();
-  console.log('PASS 31 collection thumbnails, filters, free placement, save and reload');
+  console.log('PASS 35 collection thumbnails, filters, free placement, save and reload');
+  await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,slots]);
+  await page.reload();await ready();await enter();await action('edit');
+  await place('wide',0,-2);await action('inside');await click('[data-tier=large]');
+  const plants=['pennywort','rotala','corkscrew','cabomba'];
+  for(const [i,type] of plants.entries()){
+    await place(type,[-1.23,-.4,.38,1.18][i],0);
+    await page.locator('.aq-size input').fill(String([51,56,60,52][i]));
+    await action('left');
+  }
+  const planted=(await room()).layout;
+  assert.deepEqual(planted.objects[0].items.map(o=>o.type),plants);
+  assert.ok(planted.objects[0].items.every(o=>o.tier==='large'&&o.yaw>0));
+  await action('copy');await action('undo');assert.deepEqual((await room()).layout,planted);
+  await page.locator('.aq-scroll').evaluate(el=>el.scrollTop=0);
+  await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});
+  await snap('plants121-plan');await action('preview');await snap('plants121');
+  await action('save');await action('exit');await left();await page.reload();await ready();await enter();
+  assert.deepEqual((await room()).layout,planted);await action('exit');await left();
+  console.log('PASS four aquatic plants, independent placement, scaling, rotation, copy, undo and reload');
 };

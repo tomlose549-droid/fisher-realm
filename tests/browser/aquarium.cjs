@@ -61,6 +61,14 @@ async function main(){
     await page.goto('http://127.0.0.1:'+server.address().port+'/');await ready();
     assert.ok(!requests.some(url=>url.includes('/aquarium.js')));
     let before=await save();
+    if(process.env.AQUARIUM_COLLECTION_ONLY){
+      if(!before){
+        await enter();await action('edit');await action('styles');await choice('sea');
+        await action('save');await action('exit');await left();
+      }
+      await require('./aquarium-collection.cjs')({page,save,saveKey,ready,enter,room,action,click,snap,left,out});
+      assert.deepEqual(errors,[]);return;
+    }
     if(process.env.AQUARIUM_STONES_ONLY){
       await require('./aquarium-stones.cjs')({page,save,saveKey,ready,enter,room,action,click,snap,left});
       assert.deepEqual(errors,[]);return;
@@ -95,16 +103,16 @@ async function main(){
     await action('styles');await choice('lagoon');await choice('ice');await snap('colors115');
     await action('preview');await snap('preview115');await action('preview');
     await page.mouse.click(480,110);await action('inside');await snap('catalog115');
-    assert.equal(await page.locator('[data-tab=ornaments] img').count(),32);
+    assert.equal(await page.locator('[data-tab=ornaments] img').count(),36);
     const previews=page.locator('#aquarium [data-add] img');
     await previews.evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
-    assert.equal(await previews.count(),54);
+    assert.equal(await previews.count(),58);
     assert.ok(await previews.evaluateAll(images=>images.every(img=>img.naturalWidth===150&&img.naturalHeight===104&&img.src.includes('/aquarium-images/')&&new URL(img.src).searchParams.has('v'))));
     const initialRequests=requests.filter(url=>url.includes('/aquarium-images/')).length;
     for(let i=0;i<6;i++){await action('sand');await action('ornaments');}
     assert.equal(requests.filter(url=>url.includes('/aquarium-images/')).length,initialRequests);
     assert.equal(await page.evaluate(()=>window.aquariumReads),0);
-    console.log('PASS 54 offline previews, repeated category switching, no live canvas readbacks or repeat downloads');
+    console.log('PASS 58 offline previews, repeated category switching, no live canvas readbacks or repeat downloads');
     await action('sand');await choice('coral');
     const level=page.locator('.aq-sand input');
     await level.press('Home');

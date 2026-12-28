@@ -40,7 +40,12 @@ export const stackingStones={
   basaltRock:disc('玄武岩',.5),jade:disc('翠河石',.5)
 };
 export const isStone=o=>!!o&&Object.hasOwn(stackingStones,o.type);
+export const aquaticPlants={
+  pennywort:disc('铜钱草',.42),rotala:disc('红宫廷',.38),
+  corkscrew:disc('螺旋苦草',.31),cabomba:disc('绿菊草',.4)
+};
 export const decor={
+  ...aquaticPlants,
   ...stackingStones,
   meadow:disc('翠叶',.39),ribbon:disc('长叶',.39),ruby:disc('红莲',.39),
   rock:disc('青岩',.52),wood:rect('沉木',.8,.32),moss:disc('苔石',.28),
@@ -56,6 +61,7 @@ export const decorTiers={
 };
 // Maximum height above the bed in metres, including all three detail levels.
 export const decorHeight={
+  pennywort:.31,rotala:.54,corkscrew:.7,cabomba:.5,
   slate:.085,sandstone:.115,quartz:.15,basaltRock:.19,jade:.22,
   meadow:.55,ribbon:.64,ruby:.48,rock:.46,wood:.52,moss:.13,arch:.42,branch:.44,shell:.15,
   jar:.37,spire:.60,lotus:.46,fern:.34,crystal:.47,bridge:.29,beacon:.76,wreck:.54,
@@ -107,6 +113,7 @@ export function contains(o,x,z){
 // Centimetres at the substrate. Flexible foliage can mingle, but its roots
 // cannot overlap. Keep the entire outer silhouette for glass clearance.
 const bases={
+  pennywort:[17],rotala:[15],corkscrew:[12],cabomba:[15],
   ...Object.fromEntries(Object.keys(stackingStones).map(type=>[type,[50]])),
   meadow:[18],ribbon:[17],ruby:[18],fern:[20],lotus:[19],branch:[22],
   rock:[42,28],wood:[76,21],moss:[20],shell:[26],jar:[30],spire:[31,14],

@@ -4,7 +4,7 @@ import {attach,bedGrid,bedValues,brushSand,hangings,plot,resizeBed,sampleSand,sa
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
 import {createGallery} from './rendering/aquarium.js';
 import {furnitureControls} from './aquarium-furniture.js';
-import {STAND,capacity,contains,decor,decorTiers,door,exhibits,finishes,footprintOf,freePlace,furniture,headroom,isTank,estateFrom,openEntrance,problem,safePosition,seascapes,shape,sizes,spawn,tanks,walk,isStone,stackingStones,stonePile,limits,nextPartition} from './aquarium-layout.js';
+import {STAND,capacity,contains,decor,decorTiers,door,exhibits,finishes,footprintOf,freePlace,furniture,headroom,isTank,estateFrom,openEntrance,problem,safePosition,seascapes,shape,sizes,spawn,tanks,walk,isStone,stackingStones,stonePile,limits,nextPartition,aquaticPlants} from './aquarium-layout.js';
 
 const drawings={
   wide:'M2 6h28v15H2z M2 10h28 M5 21v3h22v-3',
@@ -108,7 +108,7 @@ function createPanel(){
           <div data-tab="ornaments">
             <div class="aq-tier-title"><b>添加体型</b><small>参考长边 · 仅影响新造景</small></div>
             <div class="aq-tiers" role="group" aria-label="添加造景的体型">${tierOptions}</div>
-            ${catalog(decor,{...seascapes,...stackingStones})}
+            ${catalog(decor,{...seascapes,...stackingStones,...aquaticPlants})}
           </div>
           <div data-tab="sand">
             <section class="aq-brush">

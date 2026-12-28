@@ -7,7 +7,7 @@ import * as THREE from '../vendor/three.module.js';
 import {PlayerStorage} from '../storage-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {finishes,layoutFrom,ROOM,freePlace,openEntrance,overlaps,problem,safePosition,spawn,walk,walkable} from '../aquarium-layout.js';
+import {aquaticPlants,finishes,layoutFrom,ROOM,freePlace,openEntrance,overlaps,problem,safePosition,spawn,walk,walkable} from '../aquarium-layout.js';
 import {createSaveSlots,SAVE_SLOTS_KEY} from '../save-slots.js';
 
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
@@ -103,8 +103,8 @@ test('large displays and high wall mounts require enough floor area and headroom
     assert.ok(plotError(gallery,withHeight(mask,8)));
   }
 });
-test('all 32 decorations have six distinct ranges, legacy sizes and non-tank objects stay unchanged',()=>{
-  assert.equal(Object.keys(decor).length,32);
+test('all 36 decorations have six distinct ranges, legacy sizes and non-tank objects stay unchanged',()=>{
+  assert.equal(Object.keys(decor).length,36);
   assert.deepEqual(Object.keys(decorTiers),['micro','small','medium','large','giant','titan']);
   for(const type of Object.keys(decor)){
     let previous=0;
@@ -179,6 +179,29 @@ test('one metre partitions connect end to end at arbitrary rotation and block wa
     assert.deepEqual(layout.objects,[a,b]);
     assert.equal(walkable(0,0,layout),false);
     assert.equal(walkable(b.x/2,b.z/2,layout),false);
+  }
+});
+test('four distinct aquatic plants share one mesh per clump and stay in bounds while swaying',()=>{
+  assert.equal(Object.keys(aquaticPlants).length,4);
+  for(const detail of [.45,.7,1]){
+    const forms=new Set();
+    for(const [type,spec] of Object.entries(aquaticPlants)){
+      const g=new THREE.Group();
+      buildAquariumModel(g,type,{value:0},detail,true);
+      assert.equal(g.children.length,1);
+      const {geometry}=g.children[0],{position,motion,color}=geometry.attributes;
+      forms.add(geometry.index.count);
+      assert.equal(motion.count,position.count);assert.equal(color.count,position.count);
+      let minY=Infinity;
+      for(let i=0;i<position.count;i++){
+        const sway=.025*Math.abs(motion.getY(i));
+        minY=Math.min(minY,position.getY(i));
+        if(position.getY(i)===0)assert.equal(sway,0);
+        assert.ok(Math.hypot(Math.abs(position.getX(i))+sway,position.getZ(i))<=spec.width/2,type);
+      }
+      assert.equal(minY,0);
+    }
+    assert.equal(forms.size,4);
   }
 });
 test('tiered geometry stays above the bed and within the glass clearance at all detail levels',()=>{

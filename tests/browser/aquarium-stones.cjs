@@ -50,6 +50,82 @@ module.exports=async function({page,save,saveKey,ready,enter,room,action,click,s
   assert.deepEqual((await room()).layout,layout);
   await action('exit');await left();
   console.log('PASS mixed rock pile, independent layers, drag, one-metre wall, collision and reload');
+  const reef=['slate','branch','fanCoral','plates'].map((type,i)=>({
+    id:i+1,type,tier:'medium',scale:1,x:(i-1.5)*.8,z:0,yaw:0
+  }));
+  await start([tank(1,-2.7,reef)]);
+  const pick=i=>page.mouse.click(x+k*reef[i].x,y);
+  await pick(0);await action('cap');await place('shell');
+  assert.equal((await items()).length,4,'equal diameter rejected');
+  await click('[data-tier=small]');await place('shell');
+  assert.equal((await items()).at(-1).support,1);
+  await action('host');await action('remove');assert.equal((await items()).length,5);
+  await stack('jade');assert.equal((await items()).length,5);
+  await action('child');await action('detach');assert.ok(!(await items()).at(-1).support);
+  await action('undo');assert.equal((await items()).at(-1).support,1);
+  await click('[data-tier=titan]');await pick(1);await action('nest');
+  assert.equal(await page.locator('[data-tier]:visible').count(),2);
+  assert.equal(await page.locator('[data-add]:visible').count(),3);
+  await place('bubbleTip');
+  const a=(await items()).at(-1);
+  assert.equal(a.support,2);assert.equal(a.nest,true);assert.equal(a.tier,'small');
+  await action('micro');assert.equal((await items()).at(-1).tier,'micro');
+  await action('small');await action('seat');assert.ok(!(await items()).at(-1).nest);
+  await action('seat');await action('host');await scale.fill('40');
+  assert.equal((await items())[1].scale,1,'shrinking the coral into the animal is blocked');
+  await pick(2);await action('cap');await place('violetTip');
+  assert.equal((await items()).at(-1).support,3);
+  await place('mintCarpet');const carpet=(await items()).at(-1);
+  await page.mouse.move(x+carpet.x*k,y+carpet.z*k);await page.mouse.down();
+  await page.mouse.move(x+k*reef[3].x,y,{steps:7});await page.mouse.up();
+  assert.equal((await items()).at(-1).support,4);assert.equal((await items()).at(-1).nest,true);
+  await action('host');await page.keyboard.press('ArrowUp');
+  const moved=await items();assert.notEqual(moved[3].z,0);assert.equal(moved.at(-1).z,moved[3].z);
+  await action('undo');
+  const living=await items();
+  await action('child');await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});
+  await page.locator('.aq-scroll').evaluate(el=>el.scrollTop=0);await snap('reef-editor123');
+  await action('preview');await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});
+  // Sample the actual animated transform uploaded for the first small animal.
+  // Front view preserves the local X axis of the unrotated display.
+  const dx=await page.evaluate(async()=>{
+    const gl=WebGL2RenderingContext.prototype,upload=gl.uniformMatrix4fv,xs=[];
+    gl.uniformMatrix4fv=function(location,transpose,m,...args){
+      if(this.canvas.closest?.('#aquarium')&&Math.abs(m[0]-.475)<1e-5&&Math.abs(m[12]+.4)<.008)xs.push(m[12]);
+      return upload.call(this,location,transpose,m,...args);
+    };
+    try{
+      for(let i=0;i<120&&new Set(xs).size<5;i++)await new Promise(requestAnimationFrame);
+    }finally{gl.uniformMatrix4fv=upload;}
+    return Math.max(...xs)-Math.min(...xs);
+  });
+  assert.ok(dx>0&&dx<.016,'living anemone moves near its anchor');
+  await snap('reef123');assert.deepEqual(await items(),living);
+  await action('save');await action('exit');await left();await page.reload();await ready();await enter();
+  assert.deepEqual(await items(),living);
+  await action('exit');await left();
+  console.log('PASS stone sizing, occupied surfaces, detach, coral crown and pocket, drag, size cap, undo and reload');
+  const garden=[];
+  function piece(type,x,z,tier='medium',scale=1,extra={}){
+    garden.push({id:garden.length+1,type,x,z,tier,scale,yaw:0,...extra});
+  }
+  piece('sandstone',-.32,0,'large',.5);
+  piece('slate',-.32,0,'large',.41);
+  piece('branch',-.32,0,'medium',1,{support:2,yaw:-.21});
+  piece('bubbleTip',-.32,0,'small',1,{support:3,nest:true});
+  piece('plates',.34,.1,'medium',1,{yaw:.2});
+  piece('violetTip',.34,.1,'small',1,{support:5});
+  piece('fanCoral',.07,-.49);
+  piece('mintCarpet',.07,-.49,'small',1,{support:7,nest:true});
+  piece('corkscrew',-.56,-.43,'large',.56);
+  piece('rotala',.54,-.39,'large',.52);
+  piece('pennywort',.62,.43,'small');piece('moss',-.34,.46,'small');
+  piece('jade',-.12,.46,'small');piece('cabomba',-.61,.42,'medium',.7);
+  await start([{...tank(1,-2.7,garden),type:'cube',bed:'coral'}]);
+  assert.deepEqual(await items(),garden);
+  await action('preview');await snap('reef-garden123');
+  await action('cancel');await action('exit');await left();
+  console.log('PASS animated WebGL transform and coral on a two-layer stone support');
   const many=Array.from({length:120},(_,i)=>({id:i+1,type:types[i%5],tier:'micro',scale:1,
     x:(i%20-9.5)*.16,z:(Math.floor(i/20)-2.5)*.16,yaw:i*.17}));
   await start([tank(1,-2.7,many.slice(0,119)),tank(2,-1,many)]);

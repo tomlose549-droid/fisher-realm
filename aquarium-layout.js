@@ -48,6 +48,10 @@ export const reefLife={
   giantKelp:disc('巨型海带',.36),bubbleTip:disc('泡泡海葵',.4),
   violetTip:disc('紫须海葵',.4),mintCarpet:disc('薄荷地毯葵',.4)
 };
+export const isAnemone=o=>!!o&&['bubbleTip','violetTip','mintCarpet'].includes(o.type);
+export const isCoral=o=>!!o&&['branch','fanCoral','plates'].includes(o.type);
+export const anemoneTier=tier=>tier==='micro'?'micro':'small';
+export const coralCapacity=o=>shape(o).width*.4;
 export const decor={
   ...reefLife,
   ...aquaticPlants,
@@ -87,9 +91,10 @@ export function reefSize(tank,type){
 }
 export function modelScale(o){
   const scale=o.scale??1;
+  const tier=isAnemone(o)?anemoneTier(o.tier):o.tier;
   // Pre-tier layouts retain their exact original geometry.
-  if(!o.tier||!Object.hasOwn(decorTiers,o.tier)||!Object.hasOwn(decor,o.type))return scale;
-  return decorTiers[o.tier].span*Math.max(.4,Math.min(scale,1))/Math.max(decor[o.type].width,decorHeight[o.type]);
+  if(!tier||!Object.hasOwn(decorTiers,tier)||!Object.hasOwn(decor,o.type))return scale;
+  return decorTiers[tier].span*Math.max(.4,Math.min(scale,1))/Math.max(decor[o.type].width,decorHeight[o.type]);
 }
 export const isTank=o=>!!o&&Object.hasOwn(tanks,o.type);
 export const door={x:0,z:4.14,yaw:0,width:1.8,depth:1.72};
@@ -160,9 +165,64 @@ export function stonePile(o,items){
   return items.filter(b=>isStone(b)&&b.x===o.x&&b.z===o.z);
 }
 export const stoneHeight=o=>decorHeight[o.type]*modelScale(o);
+export const occupant=(o,list)=>o?.id?list.find(b=>b.support===o.id):undefined;
+export const supportOf=(o,list)=>o.support?list.find(b=>b.id===o.support):undefined;
+export const coralSeat=(type,nest)=>decorHeight[type]*(nest?.48:1);
+export function supportLift(o,list){
+  const host=supportOf(o,list);
+  if(!host)return 0;
+  const stone=isStone(host)?host:supportOf(host,list);
+  const base=stone&&isStone(stone)?stonePile(stone,list).reduce((sum,s)=>sum+stoneHeight(s),0):0;
+  return base+(isCoral(host)?coralSeat(host.type,o.nest)*modelScale(host):0);
+}
+// One central perch on an exposed stone, and one recessed or crown seat on a coral.
+// A stone may carry a coral which in turn carries an anemone. No arbitrary chains.
+export function mountItem(o,host,nest=false){
+  delete o.support;delete o.nest;
+  if(!host)return;
+  o.support=host.id;o.x=host.x;o.z=host.z;
+  if(nest&&isCoral(host))o.nest=true;
+}
+export function moveWithLoad(o,list){
+  const child=occupant(o,list);
+  if(!child)return;
+  child.x=o.x;child.z=o.z;
+  if(isCoral(child)){
+    const animal=occupant(child,list);
+    if(animal){animal.x=o.x;animal.z=o.z;}
+  }
+}
+function attachmentProblem(o,list){
+  if(!o.support)return '';
+  const host=supportOf(o,list);
+  if(!host||host===o||host.x!==o.x||host.z!==o.z||isStone(o))return '请将造景放在有效的支撑面上';
+  if(list.some(b=>b.id!==o.id&&b.support===host.id))return '这里已有造景，请先移开';
+  if(isStone(host)){
+    if(stonePile(host,list).at(-1)!==host)return '请放到最上层的石头上';
+    const s=shape(o);
+    if(Math.max(s.width,s.depth)>=shape(host).width-1e-7)return '造景底面要比顶层石头小';
+  }else if(isCoral(host)&&isAnemone(o)){
+    if(shape(o).width>coralCapacity(host)+1e-7)return '珊瑚空间不足，请缩小海葵或换用微型';
+  }else return '只有海葵能附着在珊瑚上';
+  return '';
+}
+function sameMount(child,base,list){
+  if(!child.support)return false;
+  if(child.support===base.id)return true;
+  if(!isStone(base)||child.x!==base.x||child.z!==base.z)return false;
+  const host=supportOf(child,list);
+  return isStone(host)||isStone(host&&supportOf(host,list));
+}
+// Motion is visual only and bounded by the spare space inside the declared
+// envelope, including tentacle sway. Coordinates in the save never drift.
+export function anemoneOffset(o,seconds){
+  const r=shape(o).width*.034,phase=o.id*2.39996;
+  return {x:r*Math.sin(seconds*.106+phase),z:r*.64*Math.cos(seconds*.079+phase)};
+}
 function pileProblem(o,list,parent){
   const pile=stonePile(o,list);
   if(!pile.includes(o))pile.push(o);
+  if(pile.length>1&&list.some(child=>child.support&&pile.some(b=>b!==pile.at(-1)&&b.id===child.support)))return '请先移开石面上的造景';
   const s=sizes[parent.type];
   let width=Infinity,y=sandHeight(parent,o.x/s.width,o.z/s.depth);
   for(const b of pile){
@@ -172,8 +232,13 @@ function pileProblem(o,list,parent){
   }
   return y>s.height-.022?'叠石超过缸盖，请缩小石头或降低底砂':'';
 }
-function crowded(a,b,tank){
+function needsClearance(a,b){
+  return isAnemone(a)&&(isCoral(b)||isStone(b))||isAnemone(b)&&(isCoral(a)||isStone(a));
+}
+function crowded(a,b,tank,list){
   if(isStone(a)&&isStone(b)&&a.x===b.x&&a.z===b.z)return false;
+  if(sameMount(a,b,list)||sameMount(b,a,list))return false;
+  if(a.support||b.support||needsClearance(a,b))return overlaps(a,b,.003);
   return overlaps(footprintOf(a),footprintOf(b),.003)&&!underGate(a,b,tank)&&!underGate(b,a,tank);
 }
 // Partitions may touch at their ends, but cannot cross or occupy the same strip.
@@ -195,11 +260,21 @@ export function problem(o,list,parent,mask=FULL){
       Math.abs(o.y-b.y)<(hangings[o.type].height+hangings[b.type].height)/2+.02))?'墙饰位置重叠':'';
   }
   const frame=parent&&sizes[parent.type],edge=.033;
+  if(parent&&isAnemone(o)&&!['micro','small'].includes(o.tier))return '海葵仅支持微型和小型';
+  if(parent&&o.support){
+    const error=attachmentProblem(o,list);
+    if(error)return error;
+  }
   if(parent&&isStone(o)){
     const error=pileProblem(o,list,parent);
     if(error)return error;
   }
-  if(parent&&o.tier&&decorHeight[o.type]*modelScale(o)+sandHeight(parent,o.x/frame.width,o.z/frame.depth)>frame.height-.022)return '造景超过缸盖，请缩小或降低底砂';
+  if(parent&&(o.tier||o.support)){
+    const host=supportOf(o,list);
+    const top=b=>decorHeight[b.type]*modelScale(b)+supportLift(b,list);
+    const height=isCoral(host)?Math.max(top(host),top(o)):top(o);
+    if(height+sandHeight(parent,o.x/frame.width,o.z/frame.depth)>frame.height-.022)return '造景超过缸盖，请缩小或降低底砂';
+  }
   if(!parent){
     if(!inPlot(o.x,o.z,mask)||plot(mask).edges.some(b=>overlaps(o,b,.085)))return '超出展厅边界';
   }else if(frame.circle){
@@ -211,7 +286,7 @@ export function problem(o,list,parent,mask=FULL){
     return '超出缸内边缘';
   }
   if(!parent&&overlaps(o,door,.03))return '请留出门口通道';
-  if(list.some(b=>b.id!==o.id&&(parent?crowded(o,b,parent):
+  if(list.some(b=>b.id!==o.id&&(parent?crowded(o,b,parent,list):
     (!wallItem(b)||b.y-hangings[b.type].height/2<clearance(o))&&roomOverlap(o,b))))return '与其他物件重叠';
   return '';
 }
@@ -270,7 +345,12 @@ export function layoutFrom(data){
   }
   function load(records,parent){
     const list=parent?parent.items:layout.objects;
-    for(const record of Array.isArray(records)?records:[]){
+    const ordered=Array.isArray(records)?records.slice():[];
+    // A dragged ornament can precede its support in older inventory order.
+    if(parent)ordered.sort((a,b)=>rank(a)-rank(b));
+    function rank(r){return isAnemone(r)?2:r?.support?1:0;}
+    const displaced=[];
+    for(const record of ordered){
       if(!record||!choose(parent?decor:{...furniture,...hangings},record.type,null))continue;
       const {id,type,x,z,yaw}=record;
       if(!Number.isSafeInteger(id)||id<1||id>1e9||list.some(o=>o.id===id)||![x,z,yaw].every(Number.isFinite))continue;
@@ -280,9 +360,21 @@ export function layoutFrom(data){
       if(parent){
         o.scale=Number.isFinite(record.scale)&&record.scale>=.4&&record.scale<=1?record.scale:1;
         if(choose(decorTiers,record.tier,null))o.tier=record.tier;
+        if(isAnemone(o))o.tier=anemoneTier(o.tier);
+        if(Number.isSafeInteger(record.support)&&record.support>0){
+          const host=list.find(b=>b.id===record.support);
+          if(host)mountItem(o,host,record.nest===true);
+        }
       }
       if(wallItem(o))o.y=Number.isFinite(record.y)?record.y:1.85;
-      if(capacity(layout,parent,o)||problem(o,list,parent,mask))continue;
+      if(capacity(layout,parent,o))continue;
+      if(problem(o,list,parent,mask)){
+        // Old sand placements only checked the foot of each animal. Defer
+        // relocation until all other valid positions have been reserved.
+        if(parent&&isAnemone(o)&&!record.support&&list.some(b=>needsClearance(o,b)&&
+          overlaps(o,b,.003)&&!overlaps(footprintOf(o),footprintOf(b),.003)))displaced.push(o);
+        continue;
+      }
       list.push(o);
       if(isTank(o)){
         o.bed=choose(finishes.bed,record.bed,'sand');o.items=[];
@@ -292,12 +384,22 @@ export function layoutFrom(data){
         load(record.items,o);
       }
     }
+    for(const o of displaced){
+      if(capacity(layout,parent,o)||list.some(b=>b.id===o.id))continue;
+      const safe=freePlace(list,parent,o)??freePlace(list,parent,{...o,tier:'micro',scale:.4});
+      if(safe)list.push({...safe,id:o.id});
+    }
+    if(parent&&list.some(b=>b.support||isAnemone(b))){
+      const order=new Map(records.map((r,i)=>[r?.id,i]));
+      list.sort((a,b)=>order.get(a.id)-order.get(b.id));
+    }
   }
   load(data.objects,null);
   return layout;
 }
 export function freePlace(list,parent,source,mask=FULL){
   const o=structuredClone(source);
+  if(parent)mountItem(o,null);
   o.id=1;while(list.some(b=>b.id===o.id))o.id++;
   if(isTank(o)&&headroom(o.type)>plot(mask).height)return null;
   if(parent){

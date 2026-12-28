@@ -143,6 +143,9 @@
 #aquarium .aq-stack>div:last-child{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
 #aquarium .aq-stack [data-stack]{font-size:11px;padding:0;background:white;border-color:#b7cec5}
 #aquarium .aq-stack [data-stack]:hover{background:#17665d;color:white}
+#aquarium .aq-support{flex-wrap:wrap}
+#aquarium .aq-support button{min-width:43%}
+#aquarium .aq-animal{align-items:center;color:#245950}
 #aquarium .aq-extend button{background:white;border-color:#b7cec5}
 #aquarium .aq-size span{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #aquarium .aq-tier-title{display:flex;align-items:center;justify-content:space-between;font-size:13px}

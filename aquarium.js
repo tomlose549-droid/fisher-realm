@@ -1,4 +1,5 @@
 import {chooseLand} from './aquarium-land-ui.js';
+import {anemoneTier,coralCapacity,isAnemone,isCoral,mountItem,moveWithLoad,occupant,supportOf} from './aquarium-layout.js';
 import {assetUrl} from './release-assets.js';
 import {attach,bedGrid,bedValues,brushSand,hangings,plot,resizeBed,sampleSand,sandHeight,sandLimit,setZone,wallArt,wallItem} from './aquarium-plots.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
@@ -85,6 +86,12 @@ function createPanel(){
             <small>点下方石头叠到顶部，或拖动单块到另一组</small>
             <div>${Object.entries(stackingStones).map(([key,s])=>'<button data-stack="'+key+'" title="叠放'+s.name+'">'+s.name+'</button>').join('')}</div>
           </div>
+          <nav class="aq-support" hidden>
+            ${action('cap','石面添加')}${action('nest','枝间添加海葵')}
+            ${action('host','选中底座')}${action('child','选中上层')}
+            ${action('detach','移回底砂')}${action('seat','移入枝间')}
+          </nav>
+          <nav class="aq-animal" hidden>海葵体型 ${action('micro','微型')}${action('small','小型')}</nav>
           <nav class="aq-extend" hidden>${action('extendLeft','← 接长 1 米')}${action('extendRight','接长 1 米 →')}</nav>
           <section class="aq-finishes" hidden>
             <div class="aq-heading"><strong>本段墙面</strong><button data-paint="auto"></button></div>
@@ -179,16 +186,30 @@ export function openAquarium(store,onExit){
   const sizeSlider=find('.aq-size input');
   const history=[],future=[];
   let estate=estateFrom(store.read()),saved=estate.plots[estate.active],roomTab='furniture',tankTab='ornaments',zone=-1;
-  let visibleTab=null,planDirty=false;
-  let tier='medium',suggestReef=true;
+  let visibleTab=null,planDirty=false,layoutDirty=true,guidesDirty=false,guideError='';
+  let tier='medium',suggestReef=true,seatMode='',coralTier=null;
   function chooseTier(id,suggest=false){
-    tier=id;suggestReef=suggest;
-    find('.aq-tier-title small').textContent=suggest?'海带按缸高 · 海葵小型 · 可手选':'参考长边 · 仅影响新造景';
-    for(const b of panel.querySelectorAll('[data-tier]'))b.setAttribute('aria-pressed',String(b.dataset.tier===tier));
+    if(coralTier)coralTier=anemoneTier(id);
+    else{tier=id;suggestReef=suggest;}
+    find('.aq-tier-title small').textContent=coralTier?'海葵 · 预留触手和移动空间':suggest?'海带按缸高 · 海葵仅微型或小型':'海葵仅微型或小型 · 其余按所选体型';
+    for(const b of panel.querySelectorAll('[data-tier]')){
+      b.hidden=!!coralTier&&anemoneTier(b.dataset.tier)!==b.dataset.tier;
+      b.setAttribute('aria-pressed',String(b.dataset.tier===(coralTier??tier)));
+    }
+  }
+  function setSurface(mode,o){
+    seatMode=mode;
+    for(const id of ['cap','nest'])btn(id).setAttribute('aria-pressed',String(id===mode));
+    if(!coralTier&&!(mode&&isCoral(o)))return;
+    coralTier=mode&&isCoral(o)?(coralCapacity(o)<decorTiers.small.span?'micro':anemoneTier(tier)):null;
+    const tab=find('[data-tab=ornaments]');
+    tab.querySelector('.aq-new').hidden=!!coralTier;
+    for(const b of tab.querySelectorAll('[data-add]'))b.hidden=!!coralTier&&!isAnemone({type:b.dataset.add});
+    chooseTier(coralTier??tier,suggestReef);
   }
   const mount=find('.aq-mount input'),sand=find('.aq-sand input');
   let layout=structuredClone(saved),p=safePosition(spawn(layout),layout),beforePreview;
-  let mode='walk',tankId=null,selectedId=null,scale=1,drag,rotation;
+  let mode='walk',tankId=null,selectedId=null,scale=1,drag,rotation,activeSlider;
   const view={x:0,z:0,zoom:1};
   let tool='raise',brush=null,tilted=true,hover=null;
   const radius=find('[aria-label="画笔半径"]'),strength=find('[aria-label="画笔力度"]');
@@ -224,13 +245,14 @@ export function openAquarium(store,onExit){
   const grid=()=>parent() ? .05 : .1;
   const frame=()=>({layout:structuredClone(layout),tankId,selectedId});
   function record(old){
+    layoutDirty=true;
     if(JSON.stringify(old.layout)===JSON.stringify(layout))return;
     history.push(old);if(history.length>40)history.shift();future.length=0;
   }
   function restore(from,to){
     if(!from.length)return;
     to.push(frame());
-    ({layout,tankId,selectedId}=from.pop());fit();refresh();
+    ({layout,tankId,selectedId}=from.pop());layoutDirty=true;fit();refresh();
   }
   function say(text){
     clearTimeout(notice);message.textContent=text;message.hidden=false;
@@ -244,13 +266,27 @@ export function openAquarium(store,onExit){
   function resetInput(){
     keys.clear();last=0;canvas.removeAttribute('data-target');
     const old=drag?.old??rotation;
-    drag=rotation=null;
-    if(old){layout=old.layout;refresh();}
+    drag=rotation=activeSlider=null;
+    if(old){layout=old.layout;layoutDirty=true;refresh();}
   }
-  function draw(){gallery.render(p,mode,viewTank(),scale,time,view,sculpting()?brush:null);}
+  function draw(){
+    if(layoutDirty){gallery.apply(layout);layoutDirty=false;}
+    gallery.render(p,mode,viewTank(),scale,time,view,sculpting()?brush:null);
+  }
+  function placementError(o){
+    const items=list(),tank=parent();
+    let error=problem(o,items,tank,layout.mask);
+    // At most two dependent levels, even during a pointer gesture.
+    for(let i=0;tank&&!error&&i<2;i++){
+      o=occupant(o,items);
+      if(!o)break;
+      error=problem(o,items,tank);
+    }
+    return error;
+  }
   function update(){
     const o=selected(),inside=parent(),edit=mode==='edit';
-    const problemText=o?problem(o,list(),inside,layout.mask):'';
+    const problemText=o?placementError(o):'';
     const tip=find('.aq-tip');
     tip.classList.toggle('invalid',!!problemText);
     tip.textContent=problemText?problemText+' · 松开撤回':edit&&wallItem(o)?'拖向任意墙面  ·  滑杆调节挂高':edit?'拖动放置 · Q/E 旋转 · 滚轮缩放 · 右键平移 · 0 复位':
@@ -276,12 +312,14 @@ export function openAquarium(store,onExit){
       const fmt=n=>(Math.round(n*100)/100).toFixed(2);
       find('output').textContent=fmt(o.x)+' / '+fmt(o.z)+' m  ·  '+slider.value+'°';
     }
-    const guides=find('.aq-guides');
     if(sculpting())tip.textContent='左键绘制 · 右键平移 · 滚轮缩放 · Ctrl + Z 撤销';
-    if(edit&&!sculpting())drawGuides(guides,plot(layout.mask),inside,list(),o,p,scale,canvas.clientWidth,canvas.clientHeight,problemText,snap.checked?grid():0,view);
-    else guides.replaceChildren();
+    if(seatMode&&!problemText)tip.textContent=(isStone(o)?'从目录选择比顶层石头小的造景':'从目录选择海葵')+' · 再点一次取消';
+    // Dragging and range inputs may report several positions before a paint.
+    // Only build the SVG for the last one, alongside the matching 3D frame.
+    guideError=problemText;guidesDirty=edit&&!sculpting();
+    if(!guidesDirty)find('.aq-guides').replaceChildren();
     if(edit)planDirty=true;
-    else{gallery.apply(layout);draw();}
+    else draw();
   }
   function resize(){
     if(mode!=='edit')gallery.resize();
@@ -305,10 +343,29 @@ export function openAquarium(store,onExit){
     find('.aq-sand span').textContent=zone===-1&&new Set(values).size>1?'分区':sand.value+' cm';
     const grid=find('.aq-zones');
     grid.style.setProperty('--cols',cols);
-    grid.innerHTML=values.map((v,i)=>'<button data-zone="'+i+'" aria-pressed="'+(i===zone)+'" style="--depth:'+(v/sand.max)+'">'+v+'</button>').join('');
+    if(grid.children.length!==values.length){
+      grid.innerHTML=values.map((_,i)=>'<button data-zone="'+i+'"></button>').join('');
+    }
+    values.forEach((v,i)=>{
+      const cell=grid.children[i];
+      if(cell.textContent!==String(v))cell.textContent=v;
+      cell.style.setProperty('--depth',String(v/sand.max));
+      cell.setAttribute('aria-pressed',String(i===zone));
+    });
     btn('allSand').setAttribute('aria-pressed',String(zone===-1));
   }
+  function showTab(tab){
+    if(visibleTab===tab)return;
+    for(const section of panel.querySelectorAll('[data-tab]')){
+      const active=section.dataset.tab===tab;
+      section.hidden=!active;
+      btn(section.dataset.tab).setAttribute('aria-pressed',String(active));
+      if(active)loadPreviews(section);
+    }
+    visibleTab=tab;
+  }
   function refresh(){
+    if(seatMode)setSurface('');
     brush=hover=null;
     const area=plot(layout.mask);
     find('header small').textContent=area.width+' × '+area.depth+' 米 · 层高 '+area.height+' 米';
@@ -319,10 +376,6 @@ export function openAquarium(store,onExit){
     el.classList.toggle('planning',edit);
     find('.aq-tip').hidden=panel.hidden;
     if(!panel.hidden){
-      for(const tab of panel.querySelectorAll('[data-tab]')){
-        const active=[roomTab,tankTab].includes(tab.dataset.tab);
-        tab.hidden=!active;btn(tab.dataset.tab).setAttribute('aria-pressed',String(active));
-      }
       if(inside&&tankTab==='sand')zones(inside);
       snap.parentElement.hidden=!!sculpting();
       find('h2').textContent=mode==='front'?'正面预览':inside?'缸内造景':'布置展厅';
@@ -337,6 +390,18 @@ export function openAquarium(store,onExit){
       find('.aq-hint').textContent=preview?'预览中，布置尚未保存。':'点击选中物件，或从下方添加。';
       if(o){
         find('.aq-stack').hidden=!isStone(o);
+        const host=supportOf(o,list()),child=occupant(o,list());
+        const canLoad=isStone(o)&&stonePile(o,list()).at(-1)===o;
+        find('.aq-support').hidden=!inside||!(canLoad||host||child);
+        btn('host').hidden=btn('detach').hidden=!host;
+        btn('child').hidden=!child;
+        btn('cap').hidden=!canLoad||!!child;
+        btn('cap').textContent=isCoral(o)?'顶部添加海葵':'石面添加造景';
+        btn('nest').hidden=true;
+        btn('seat').hidden=!isCoral(host);
+        btn('seat').textContent=o.nest?'移到珊瑚顶':'移入枝间';
+        find('.aq-animal').hidden=!isAnemone(o);
+        for(const id of ['micro','small'])btn(id).setAttribute('aria-pressed',String(o.tier===id));
         find('.aq-extend').hidden=o.type!=='partition';
         find('.aq-finishes').hidden=o.type!=='partition';
         if(o.type==='partition'){
@@ -357,11 +422,7 @@ export function openAquarium(store,onExit){
       find('.aq-caption').parentElement.hidden=preview;
       find('[data-library=room]').hidden=!!inside||preview;
       find('[data-library=tank]').hidden=!inside||preview;
-      const tab=inside?tankTab:roomTab;
-      if(edit&&visibleTab!==tab){
-        loadPreviews(find('[data-tab="'+tab+'"]'));
-        visibleTab=tab;
-      }
+      if(edit)showTab(inside?tankTab:roomTab);
       for(const button of panel.querySelectorAll('[data-choice]')){
         const {key,choice}=button.dataset;
         button.setAttribute('aria-pressed',String((key==='bed'?inside?.bed:layout[key])===choice));
@@ -392,7 +453,7 @@ export function openAquarium(store,onExit){
       const result=store.save(next);
       if(!result.ok){say(result.error);return;}
       estate=next;saved=estate.plots[estate.active];say('布置已保存');
-    }else{layout=structuredClone(saved);message.hidden=true;}
+    }else{layout=structuredClone(saved);layoutDirty=true;message.hidden=true;}
     if(mode==='preview'||mode==='front')p=beforePreview;
     selectedId=tankId=null;mode='walk';history.length=future.length=0;
     const safe=save?safePosition(p,layout):p;
@@ -437,14 +498,25 @@ export function openAquarium(store,onExit){
     const o=selected();
     if(!o)return;
     Object.assign(o,values);
-    let error=problem(o,list(),parent(),layout.mask);
+    if(parent())moveWithLoad(o,list());
+    let error=placementError(o);
     if(!error&&isTank(o)&&o.items.some(child=>problem(child,o.items,o)))error='造景超出新缸边界，请先移到缸中央';
-    if(error){layout=old.layout;say(error);}
+    if(error){layout=old.layout;layoutDirty=true;say(error);}
     else record(old);
     refresh();
   }
+  // Chrome can omit change when a range finishes at its starting value.
+  // End the gesture exactly once even when multiple release events arrive.
+  function finishSlider(input){
+    if(!rotation||activeSlider!==input)return;
+    const old=rotation;
+    rotation=activeSlider=null;
+    if(input===water){record(old);refresh();}
+    else change({},old);
+  }
   function select(button){
-    if(drag||rotation)return;
+    if(drag)return;
+    if(rotation)finishSlider(activeSlider);
     const {key,choice,action,add:type}=button.dataset,o=selected();
     if(action==='land'){
       furnitureUI.stop();
@@ -453,7 +525,7 @@ export function openAquarium(store,onExit){
         const result=store.save(next);
         if(result.ok){
           estate=next;saved=estate.plots[estate.active];layout=structuredClone(saved);
-          p=safePosition(spawn(layout),layout);refresh();say('地皮已保存');
+          layoutDirty=true;p=safePosition(spawn(layout),layout);refresh();say('地皮已保存');
         }
         return result;
       });
@@ -468,8 +540,10 @@ export function openAquarium(store,onExit){
     if(sculpting()&&button.dataset.brush){tool=button.dataset.brush;zones(parent());focus();return;}
     if(sculpting()&&action==='tilt'){tilted=!tilted;fit();refresh();focus();return;}
     if(action==='waterView'&&isTank(o))return preview(true);
-    if(['furniture','walls','styles'].includes(action)){roomTab=action;refresh();return;}
+    // The gallery, camera and selection don't change with a catalogue tab.
+    if(['furniture','walls','styles'].includes(action)){roomTab=action;showTab(action);return;}
     if(['sand','ornaments'].includes(action)){
+      if(tankTab===action)return;
       tankTab=action;selectedId=null;refresh();return;
     }
     if(button.dataset.zone!==undefined||action==='allSand'){
@@ -479,6 +553,28 @@ export function openAquarium(store,onExit){
     if(action==='redo')return restore(future,history);
     if(action==='inside'&&isTank(o))return edit(null,o.id);
     if(action==='up')return edit(tankId);
+    if(parent()&&o){
+      const host=supportOf(o,list()),child=occupant(o,list());
+      if(action==='remove'&&child)return say('请先移开上层造景');
+      if(action==='host'||action==='child'){
+        selectedId=(action==='host'?host:child)?.id;refresh();focus();return;
+      }
+      if(action==='cap'||action==='nest'){
+        setSurface(seatMode===action?'':action,o);
+        if(seatMode)find(coralTier?'[data-add=bubbleTip]':'.aq-tiers').scrollIntoView({block:'nearest'});
+        update();return;
+      }
+      if(action==='seat'&&isCoral(host)){
+        const old=frame();mountItem(o,host,!o.nest);return change({},old);
+      }
+      if(action==='detach'&&host){
+        const free=freePlace(list().filter(b=>b!==o&&b!==child),parent(),o);
+        if(!free)return say('砂面上没有足够的空间');
+        const old=frame();mountItem(o,null);
+        return change({x:free.x,z:free.z},old);
+      }
+      if(isAnemone(o)&&['micro','small'].includes(action))return change({tier:action});
+    }
     if(isStone(o)){
       const pile=stonePile(o,list());
       if(action==='layer'){
@@ -495,6 +591,17 @@ export function openAquarium(store,onExit){
     if(action==='copy'&&o)return add(o);
     if(type){
       const size=suggestReef&&parent()&&Object.hasOwn(reefLife,type)?reefSize(parent(),type):{tier};
+      if(isAnemone({type}))size.tier=coralTier??anemoneTier(size.tier);
+      if(parent()&&seatMode&&o){
+        const item={type,...size,yaw:0};
+        if(isStone(item))return say('请用「叠石」栏添加石头');
+        if(coralTier&&shape(item).width>coralCapacity(o)){
+          const scale=Math.floor(coralCapacity(o)/shape(item).width*100+1e-7);
+          if(scale>=40){item.scale=scale/100;say('海葵已按珊瑚空间缩至 '+scale+'%');}
+        }
+        mountItem(item,o,seatMode==='nest');
+        return add(item,true);
+      }
       return add({type,x:0,z:0,yaw:0,...(parent()?size:Object.hasOwn(tanks,type)?{bed:'sand',fill:100,items:[]}:{})});
     }
     if(o&&!wallItem(o)&&(action==='left'||action==='right'))return change({yaw:(o.yaw+(action==='left'?1:-1)*Math.PI/12)%(2*Math.PI)});
@@ -521,7 +628,13 @@ export function openAquarium(store,onExit){
       else if(hover&&sculpting()){brush=brushAt(hover);hover=null;}
       if(!planDirty||document.hidden)return;
       planDirty=false;
-      gallery.resize();gallery.apply(layout);draw();return;
+      gallery.resize();
+      if(guidesDirty){
+        guidesDirty=false;
+        drawGuides(find('.aq-guides'),plot(layout.mask),parent(),list(),selected(),p,scale,
+          canvas.clientWidth,canvas.clientHeight,guideError,snap.checked?grid():0,view);
+      }
+      draw();return;
     }
     if(now+.1<next||document.hidden)return;
     next=nextFrameTime(now,next,settings.maxFps);
@@ -541,6 +654,7 @@ export function openAquarium(store,onExit){
     const core=parent()&&list().slice().reverse().filter(o=>contains(footprintOf(o),X,Z))
       .sort((a,b)=>shape(footprintOf(a)).width-shape(footprintOf(b)).width)[0];
     const current=selected();
+    if(parent()&&current&&core?.support===current.id)return {x:X,z:Z,id:current.id};
     if(isStone(current)&&isStone(core)&&current.x===core.x&&current.z===core.z)return {x:X,z:Z,id:current.id};
     const hit=core??list().find(o=>contains(o,X,Z))??list().find(o=>wallItem(o)&&contains(o,X,Z+.05));
     return {x:X,z:Z,id:hit?.id??null};
@@ -564,7 +678,7 @@ export function openAquarium(store,onExit){
       const x=last.x+(point.x-last.x)*i/n,z=last.z+(point.z-last.z)*i/n;
       brushSand(t,s,tool,x,z,point.radius,amount);
     }
-    drag.point=point;planDirty=true;
+    drag.point=point;layoutDirty=planDirty=true;
     find('.aq-tip').textContent='砂高 '+lengthLabel(sandHeight(t,point.x/s.width,point.z/s.depth))+'   ·   松开完成   ·   Esc 取消';
   }
   function paintPending(now){
@@ -576,7 +690,7 @@ export function openAquarium(store,onExit){
   function finishSand(old){
     const t=parent();
     if(t.items.some(o=>problem(o,t.items,t))){
-      layout=old.layout;say('造景重叠或超过缸盖，已撤回这次调整');
+      layout=old.layout;layoutDirty=true;say('造景重叠或超过缸盖，已撤回这次调整');
     }else record(old);
     refresh();
   }
@@ -600,6 +714,7 @@ export function openAquarium(store,onExit){
     if(drag.pan){
       view.x=drag.pan.x-dx/scale;view.z=drag.pan.z-dy/scale/Math.cos(view.tilt);clampView();update();
     }else if(drag.old){
+      layoutDirty=true;
       const round=n=>snap.checked?Math.round(n/grid())*grid():n;
       const x=round(drag.ox+dx/scale),z=round(drag.oz+dy/scale);
       Object.assign(selected(),wallItem(selected())?attach(selected(),x,z,layout.mask):{x,z});
@@ -613,6 +728,15 @@ export function openAquarium(store,onExit){
           }
         }
       }
+      if(parent()){
+        const o=selected(),items=list();
+        if(!isStone(o)){
+          const near=b=>b!==o&&Math.hypot(b.x-x,b.z-z)<shape(b).width*.33;
+          const host=items.findLast(b=>isStone(b)&&near(b));
+          mountItem(o,host);
+        }
+        moveWithLoad(o,items);
+      }
       update();
     }else{
       p.yaw=drag.yaw-dx*.004;p.pitch=Math.max(-1.4,Math.min(1.4,drag.pitch-dy*.004));
@@ -624,6 +748,7 @@ export function openAquarium(store,onExit){
       e.preventDefault();
       if(e.repeat)return;
       if(drag||rotation)return resetInput();
+      if(seatMode){setSurface('');update();return;}
       if(furnitureUI.active){furnitureUI.clear();focus();return;}
       if(mode==='walk')return close();
       if(mode!=='edit')return preview();
@@ -668,18 +793,6 @@ export function openAquarium(store,onExit){
       }
       change(old.sculpt?{type,sculpt:sampleSand({type},old)}:old.levels?{type,levels:resizeBed({type},old)}:{type});focus();
     });
-    on(water,'input',()=>{
-      const t=currentTank();
-      if(!t||drag)return;
-      rotation??=frame();
-      t.fill=Number(water.value);showWater(t);
-      if(mode==='edit')planDirty=true;
-      else{gallery.apply(layout);draw();}
-    });
-    on(water,'change',()=>{
-      if(!rotation)return;
-      record(rotation);rotation=null;refresh();
-    });
     on(sand,'input',()=>{find('.aq-sand span').textContent=sand.value+' cm';});
     for(const input of [radius,strength])on(input,'input',()=>zones(parent()));
     on(sand,'change',()=>{
@@ -688,16 +801,27 @@ export function openAquarium(store,onExit){
       setZone(t,sizes[t.type],zone,Number(sand.value));finishSand(old);
     });
     on(snap,'change',()=>{say(snap.checked?'已开启吸附 · '+(grid()*100)+' cm':'已关闭吸附');update();focus();});
-    for(const input of [slider,sizeSlider,mount]){
+    for(const input of [slider,sizeSlider,mount,water]){
       on(input,'input',()=>{
-        if(!selected())return;
+        const target=input===water?currentTank():selected();
+        if(!target||drag)return;
         rotation??=frame();
-        if(input===slider)selected().yaw=+slider.value*Math.PI/180;
-        else if(input===mount)selected().y=+mount.value/100;
-        else selected().scale=+sizeSlider.value/100;
+        activeSlider=input;layoutDirty=true;
+        if(input===water){
+          target.fill=+water.value;showWater(target);
+          if(mode==='edit')planDirty=true;
+          else draw();
+          return;
+        }
+        if(input===slider)target.yaw=+slider.value*Math.PI/180;
+        else if(input===mount)target.y=+mount.value/100;
+        else target.scale=+sizeSlider.value/100;
         update();
       });
-      on(input,'change',()=>{if(rotation){const old=rotation;rotation=null;change({},old);}});
+      for(const event of ['change','pointerup','lostpointercapture','blur']){
+        on(input,event,()=>finishSlider(input));
+      }
+      on(input,'pointercancel',()=>{if(activeSlider===input)resetInput();});
     }
     on(window,'keydown',keydown);
     on(window,'keyup',e=>keys.delete(e.code));
@@ -731,7 +855,7 @@ export function openAquarium(store,onExit){
       else if(mode==='edit'){
         selectedId=pointer(e).id;refresh();
         const o=selected();if(!o)return;
-        drag={old:frame(),ox:o.x,oz:o.z};
+        drag={old:frame(),ox:o.x,oz:o.z,support:o.support,nest:o.nest};
       }else drag={yaw:p.yaw,pitch:p.pitch};
       canvas.setPointerCapture(e.pointerId);
       Object.assign(drag,{id:e.pointerId,x:e.clientX,y:e.clientY,moved:false});
@@ -749,7 +873,9 @@ export function openAquarium(store,onExit){
       if(id==='exit')close();
       else furnitureUI.offer(layout.objects.find(o=>o.id===id));
     });
-    on(canvas,'lostpointercapture',()=>{if(drag)resetInput();});
+    for(const event of ['lostpointercapture','pointercancel']){
+      on(canvas,event,e=>{if(drag?.id===e.pointerId)resetInput();});
+    }
     on(canvas,'webglcontextlost',()=>close('水族馆画面已中断，请重新进入。'));
     on(window,'pagehide',()=>close());
     focus();request=requestAnimationFrame(step);

@@ -5,6 +5,7 @@ import {ROOM,STAND,isTank,modelScale,sizes,footprintOf,decorHeight,isStone,limit
 import {buildCollectible} from './aquarium-collection.js';
 import {plantGeometry} from './aquarium-plants.js';
 import {reefGeometry} from './aquarium-reef.js';
+import {isAnemone,isCoral,coralSeat,supportLift,anemoneOffset} from '../aquarium-layout.js';
 
 const tau=Math.PI*2;
 function seed(n){return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);}
@@ -566,7 +567,7 @@ function syncStones(node,tank){
     batch.visible=batch.count>0;batch.instanceMatrix.needsUpdate=true;batch.boundingSphere=null;
   }
 }
-export function buildAquariumModel(g,type,time,detail,tiered=false){
+export function buildAquariumModel(g,type,time,detail,tiered=false,seat=null){
   if(Object.hasOwn(reefLife,type))return foliageMesh(g,time,reefGeometry(type,seed(231),detail));
   if(Object.hasOwn(aquaticPlants,type))return foliageMesh(g,time,plantGeometry(type,seed(127),detail));
   const r=seed(51),wood=matte(0xbc8356),ink=matte(0x254142);
@@ -747,11 +748,11 @@ export function createGallery(canvas,settings){
     renderer.setPixelRatio(Math.min(devicePixelRatio,settings.quality==='high'?1.65:1));
   }catch(error){dispose();throw error;}
   // Reuse a small, bounded set of meshes. Moving and rotating only update transforms.
-  function instance(parent,type,tiered){
-    const key=tiered?type+'-tiered':type;
+  function instance(parent,type,tiered,seat){
+    const key=(tiered?type+'-tiered':type)+(seat?'-'+seat:'');
     if(!templates.has(key)){
       const g=group(library);
-      buildAquariumModel(g,type,time,detail,tiered);
+      buildAquariumModel(g,type,time,detail,tiered,seat);
       if(!wallItem({type}))addContactShadow(g,type);
       g.userData.height=new T.Box3().setFromObject(g).max.y;
       templates.set(key,g);
@@ -794,10 +795,14 @@ export function createGallery(canvas,settings){
     }
     uv.needsUpdate=true;
   }
+  const animals=[];
   function sync(map,list,parent,inside){
+    const byId=new Map(list.map(o=>[o.id,o]));
+    const seats=new Map();
+    if(inside)for(const o of list)if(isAnemone(o)&&isCoral(byId.get(o.support)))seats.set(o.support,o.nest?'nest':'crown');
     for(const [id,node] of map){
-      const o=list.find(t=>t.id===id);
-      if(o&&node.type===o.type&&node.tiered===!!o.tier&&node.bed===o.bed)continue;
+      const o=byId.get(id);
+      if(o&&node.type===o.type&&node.tiered===!!o.tier&&node.bed===o.bed&&node.seat===seats.get(id))continue;
       // Detach borrowed decorations before releasing the tank's unique resources.
       node.items?.forEach(child=>child.root.removeFromParent());
       node.face?.geometry.dispose();
@@ -807,7 +812,8 @@ export function createGallery(canvas,settings){
       if(isStone(o))continue;
       let node=map.get(o.id);
       if(!node){
-        node=isTank(o)?buildDisplay(scene,o,time,detail):{root:instance(parent,o.type,!!o.tier)};
+        const seat=seats.get(o.id);
+        node=isTank(o)?buildDisplay(scene,o,time,detail):{root:instance(parent,o.type,!!o.tier,seat),seat};
         node.tiered=!!o.tier;
         node.type=o.type;node.bed=o.bed;map.set(o.id,node);
       }
@@ -815,7 +821,11 @@ export function createGallery(canvas,settings){
       if(inside){
         const size=sizes[inside.type];
         y=STAND+sandHeight(inside,o.x/size.width,o.z/size.depth);
-        if(inside.sculpt||inside.levels){
+        if(o.support)y+=supportLift(o,list);
+        const shadow=node.root.getObjectByName('contact-shadow');
+        if(shadow)shadow.visible=!o.support;
+        if(isAnemone(o))animals.push({root:node.root,o,inside,y});
+        else if(!o.support&&!node.seat&&(inside.sculpt||inside.levels)){
           const base=footprintOf(o),c=Math.cos(o.yaw),s=Math.sin(o.yaw);
           const center=y;
           for(let i=0;i<8;i++){
@@ -828,7 +838,7 @@ export function createGallery(canvas,settings){
       }
       place(node.root,o,y);
       if(o.type==='partition')partitionSurface(node,o);
-      if(inside&&!o.tier){
+      if(inside&&!o.tier&&!node.seat&&!o.support){
         const space=STAND+sizes[inside.type].height-.022-y;
         node.root.scale.y=Math.min(node.root.scale.y,space/node.root.userData.height);
       }
@@ -849,6 +859,7 @@ export function createGallery(canvas,settings){
       camera.far=Math.max(22,Math.hypot(room.area.width,room.area.depth,room.area.height)+4);
       camera.updateProjectionMatrix();
     }
+    animals.length=0;
     room.apply(layout);sync(objects,layout.objects,scene,false);
     for(const [id,material] of finishes){
       if(id!==layout.wall&&layout.objects.some(o=>o.finish===id))continue;
@@ -940,6 +951,14 @@ export function createGallery(canvas,settings){
   function render(p,mode,parent,scale,seconds,view,brush){
     time.value=seconds;
     const top=mode==='edit',first=!top&&mode!=='front';
+    for(const {root,o,inside,y} of animals){
+      const s=sizes[inside.type],p=root.position;
+      p.set(o.x,y,o.z);
+      if(top||inside.fill*s.height<=100*(y-STAND))continue;
+      const shift=anemoneOffset(o,seconds);
+      p.x+=shift.x;p.z+=shift.z;
+      if(!o.support)p.y=STAND+sandHeight(inside,p.x/s.width,p.z/s.depth);
+    }
     showBrush(parent,top&&parent&&brush);
     halo.visible=lamp.intensity>0&&first&&!p.inspect;
     room.scene.visible=first&&!p.inspect;room.ground.visible=!parent&&!p.inspect;

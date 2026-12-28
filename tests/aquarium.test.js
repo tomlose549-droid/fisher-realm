@@ -3,6 +3,7 @@ import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTie
 import {wallArt,rectangle,withHeight,changeCell,inPlot} from '../aquarium-plots.js';
 import {buildCollectible} from '../rendering/aquarium-collection.js';
 import {buildAquariumModel} from '../rendering/aquarium.js';
+import {isAnemone,coralSeat,supportLift,mountItem,moveWithLoad,stoneHeight,anemoneOffset} from '../aquarium-layout.js';
 import * as THREE from '../vendor/three.module.js';
 import {PlayerStorage} from '../storage-rules.js';
 import test from 'node:test';
@@ -103,15 +104,20 @@ test('large displays and high wall mounts require enough floor area and headroom
     assert.ok(plotError(gallery,withHeight(mask,8)));
   }
 });
-test('all 40 decorations have six distinct ranges, legacy sizes and non-tank objects stay unchanged',()=>{
+test('six decoration ranges except the two living anemone sizes, non-tank objects stay unchanged',()=>{
   assert.equal(Object.keys(decor).length,40);
   assert.deepEqual(Object.keys(decorTiers),['micro','small','medium','large','giant','titan']);
   for(const type of Object.keys(decor)){
     let previous=0;
     const original={...obj(type),scale:.72};
-    close(modelScale(original),.72);
+    if(!isAnemone(original))close(modelScale(original),.72);
     for(const [tier,{span}] of Object.entries(decorTiers)){
       const item={...original,tier,scale:1};
+      if(isAnemone(item)&&!['small','micro'].includes(tier)){
+        assert.match(problem(item,[],obj('wide')),/海葵/);
+        close(shape(item).width,.19);
+        continue;
+      }
       close(Math.max(shape(item).width,decorHeight[type]*modelScale(item)),span);
       assert.ok(modelScale({...item,scale:.4})>previous);
       previous=modelScale(item);
@@ -136,6 +142,16 @@ test('five stones stack in order, respect sand height and do not overlap neighbo
   stones.splice(1,1);
   assert.equal(problem(stones[0],stones,tank),'');
   assert.deepEqual(layoutFrom({version:2,objects:[tank]}).objects[0].items,stones);
+});
+test('coral attachment migration',()=>{
+  const coral={...obj('branch',0,0,0,1),tier:'medium',scale:1};
+  const animal={...obj('bubbleTip',0,0,0,2),tier:'small',scale:1};
+  mountItem(animal,coral,true);
+  const tank={...obj('wide'),items:[coral,animal],fill:100,bed:'sand'};
+  assert.ok(problem(animal,tank.items,tank));
+  const saved=layoutFrom({version:2,objects:[tank]}).objects[0].items;
+  assert.equal(saved.length,2);assert.equal(saved[1].id,2);
+  assert.equal(saved[1].support,undefined);assert.equal(problem(saved[1],saved,tank),'');
 });
 test('two tanks independently hold 120 pieces, including copies and restored layouts',()=>{
   const layout={version:2,objects:[]};
@@ -219,6 +235,7 @@ test('eight distinct aquatic plants and reef decorations stay in bounds while sw
         maxY=Math.max(maxY,position.getY(i));
         if(position.getY(i)===0)assert.equal(sway,0);
         assert.ok(Math.hypot(Math.abs(position.getX(i))+sway,position.getZ(i))<=spec.width/2,type);
+        if(isAnemone({type}))assert.ok((Math.hypot(Math.abs(position.getX(i))+sway,position.getZ(i))/spec.width+.034*Math.hypot(1,.64))*.4<.19,type);
       }
       assert.equal(minY,0);
       if(type==='giantKelp')close(maxY,1);

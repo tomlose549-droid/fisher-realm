@@ -50,6 +50,19 @@ module.exports=async function({page,save,saveKey,ready,enter,room,action,click,s
   assert.deepEqual((await room()).layout,layout);
   await action('exit');await left();
   console.log('PASS mixed rock pile, independent layers, drag, one-metre wall, collision and reload');
+  const reef=[{id:1,type:'branch',tier:'medium',scale:1,x:0,z:0,yaw:0}];
+  await start([tank(1,-2.7,reef)]);
+  await page.mouse.click(x,y);
+  assert.equal(await page.locator('[data-action=cap]').isVisible(),false);
+  assert.equal(await page.locator('[data-action=nest]').isVisible(),false);
+  await place('bubbleTip');
+  assert.equal((await items()).at(-1).tier,'small');
+  await action('preview');await snap('coral-no-platform');
+  await action('save');await action('exit');await left();
+  await page.reload();await ready();await enter();
+  assert.equal((await items()).length,2);
+  await action('exit');await left();
+  console.log('PASS natural coral, disabled unsupported attachment and animal save');
   const many=Array.from({length:120},(_,i)=>({id:i+1,type:types[i%5],tier:'micro',scale:1,
     x:(i%20-9.5)*.16,z:(Math.floor(i/20)-2.5)*.16,yaw:i*.17}));
   await start([tank(1,-2.7,many.slice(0,119)),tank(2,-1,many)]);

@@ -795,8 +795,9 @@ export function createGallery(canvas,settings){
     uv.needsUpdate=true;
   }
   function sync(map,list,parent,inside){
+    const byId=new Map(list.map(o=>[o.id,o]));
     for(const [id,node] of map){
-      const o=list.find(t=>t.id===id);
+      const o=byId.get(id);
       if(o&&node.type===o.type&&node.tiered===!!o.tier&&node.bed===o.bed)continue;
       // Detach borrowed decorations before releasing the tank's unique resources.
       node.items?.forEach(child=>child.root.removeFromParent());

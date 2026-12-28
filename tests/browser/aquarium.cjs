@@ -61,6 +61,10 @@ async function main(){
     await page.goto('http://127.0.0.1:'+server.address().port+'/');await ready();
     assert.ok(!requests.some(url=>url.includes('/aquarium.js')));
     let before=await save();
+    if(process.env.AQUARIUM_EDITOR_ONLY){
+      await require('./aquarium-editor.cjs')({page,room,enter,left,click,action,save});
+      assert.deepEqual(errors,[]);return;
+    }
     if(process.env.AQUARIUM_COLLECTION_ONLY){
       if(!before){
         await enter();await action('edit');await action('styles');await choice('sea');
@@ -92,6 +96,9 @@ async function main(){
     await page.evaluate(()=>window.restoreCanvas());
     await enter();assert.equal((await room()).unlocked,false);await snap('start115');
     assert.ok(!requests.some(url=>url.includes('/aquarium-images/')));
+    await action('exit');await left();
+    await require('./aquarium-editor.cjs')({page,room,enter,left,click,action,save});
+    await enter();
     await action('land');assert.equal(await page.locator('[data-land]').count(),1);
     const op=k=>click('[data-op="'+k+'"]'),land=i=>click('[data-land="'+i+'"]'),cell=i=>click('[data-cell="'+i+'"]');
     await op('back');

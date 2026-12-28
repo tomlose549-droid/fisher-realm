@@ -61,9 +61,9 @@
 #aquarium [data-choice=sand]{--swatch:#ebdcba}
 #aquarium [data-choice=gravel]{--swatch:radial-gradient(#71695d 25%,transparent 29%) 0 0/6px 6px,#a79e8b}
 #aquarium [data-choice=basalt]{--swatch:#343b3a}
-#aquarium [data-choice=white]{--swatch:#fcfcf8}
-#aquarium [data-choice=wood]{--swatch:repeating-linear-gradient(90deg,#d0a875 0 2px,#eac897 2px 7px)}
-#aquarium [data-choice=sea]{--swatch:#286168}
+#aquarium :is([data-choice=white],[data-paint=white]){--swatch:#fcfcf8}
+#aquarium :is([data-choice=wood],[data-paint=wood]){--swatch:repeating-linear-gradient(90deg,#d0a875 0 2px,#eac897 2px 7px)}
+#aquarium :is([data-choice=sea],[data-paint=sea]){--swatch:#286168}
 #aquarium [data-choice=day]{--swatch:linear-gradient(120deg,#f8efd3,#d4e8ef)}
 #aquarium [data-choice=warm]{--swatch:linear-gradient(120deg,#ffe5a4,#eca174)}
 #aquarium [data-choice=blue]{--swatch:linear-gradient(120deg,#89caea,#2d5483)}
@@ -170,16 +170,22 @@
 #aquarium [data-tab=sand] p{font-size:12px;color:#426862}
 #aquarium [data-choice=coral]{--swatch:#f5ae92}
 #aquarium [data-choice=clay]{--swatch:#a45231}
-#aquarium [data-choice=linen]{--swatch:#dac9ae}
-#aquarium [data-choice=slate]{--swatch:#475568}
-#aquarium [data-choice=blush]{--swatch:linear-gradient(#ffe9df,#d8a3a6)}
-#aquarium [data-choice=lagoon]{--swatch:linear-gradient(#cff0f0,#72b6c9)}
-#aquarium [data-choice=bamboo]{--swatch:repeating-linear-gradient(90deg,#97b190 0 3px,#ccddb7 3px 7px)}
+#aquarium :is([data-choice=linen],[data-paint=linen]){--swatch:#dac9ae}
+#aquarium :is([data-choice=slate],[data-paint=slate]){--swatch:#475568}
+#aquarium :is([data-choice=blush],[data-paint=blush]){--swatch:linear-gradient(#ffe9df,#d8a3a6)}
+#aquarium :is([data-choice=lagoon],[data-paint=lagoon]){--swatch:linear-gradient(#cff0f0,#72b6c9)}
+#aquarium :is([data-choice=bamboo],[data-paint=bamboo]){--swatch:repeating-linear-gradient(90deg,#97b190 0 3px,#ccddb7 3px 7px)}
 #aquarium [data-choice=sunset]{--swatch:linear-gradient(120deg,#ffb584,#ff9b4e)}
 #aquarium [data-choice=ice]{--swatch:linear-gradient(120deg,#bce1ff,#c1f3ff)}
 #aquarium [data-choice=rose]{--swatch:linear-gradient(120deg,#ffb8cf,#ff9aac)}
 #aquarium [data-choice=mint]{--swatch:linear-gradient(120deg,#b6f3d9,#caffce)}
 #aquarium [data-choice=violet]{--swatch:linear-gradient(120deg,#b3a1de,#d5acff)}
+#aquarium .aq-finishes{margin-top:12px;padding-top:10px;border-top:1px solid #bbd5cc}
+#aquarium .aq-finishes fieldset{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}
+#aquarium .aq-finishes button{padding:3px;background:white;border-color:#c8dcd4;font-size:12px;transition:none}
+#aquarium .aq-finishes .aq-heading button{padding:0 9px}
+#aquarium .aq-finishes [aria-pressed=true]{background:#17665d;color:white;border-color:#17665d}
+#aquarium .aq-finishes i{width:84%}
 #aquarium .aq-zones{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:3px;margin:12px 0}
 #aquarium .aq-zones button{border-radius:5px;font-size:11px;background:rgba(40,142,123,calc(var(--depth)*.54));padding:0}
 #aquarium .aq-zones [aria-pressed=true]{outline:2px solid #155f54}

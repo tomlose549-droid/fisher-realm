@@ -7,7 +7,7 @@ import * as THREE from '../vendor/three.module.js';
 import {PlayerStorage} from '../storage-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {layoutFrom,ROOM,freePlace,openEntrance,overlaps,problem,safePosition,spawn,walk,walkable} from '../aquarium-layout.js';
+import {finishes,layoutFrom,ROOM,freePlace,openEntrance,overlaps,problem,safePosition,spawn,walk,walkable} from '../aquarium-layout.js';
 import {createSaveSlots,SAVE_SLOTS_KEY} from '../save-slots.js';
 
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
@@ -152,6 +152,19 @@ test('two tanks independently hold 120 pieces, including copies and restored lay
     assert.match(capacity(layout,tank,tank.items[0]),/120/);
   }
   assert.deepEqual(layoutFrom(layout).objects,layout.objects);
+});
+test('partition finishes survive extension and reload, with old and invalid selections following the hall',()=>{
+  const panel=obj('partition',0,0,0);
+  const read=(...objects)=>layoutFrom({version:2,wall:'sea',objects}).objects;
+  for(const finish of Object.keys(finishes.wall)){
+    const a={...panel,finish},b={...nextPartition(a),id:2};
+    assert.equal(b.finish,finish);
+    assert.deepEqual(read(a,b),[a,b]);
+  }
+  assert.deepEqual(read(panel),[panel]);
+  assert.deepEqual(read({...panel,finish:'constructor'}),[panel]);
+  const bench=obj('bench',0,0,0);
+  assert.deepEqual(read({...bench,finish:'wood'}),[bench]);
 });
 test('one metre partitions connect end to end at arbitrary rotation and block walking',()=>{
   assert.equal(sizes.partition.width,1);

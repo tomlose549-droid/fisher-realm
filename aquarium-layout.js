@@ -250,6 +250,8 @@ export function layoutFrom(data){
       const {id,type,x,z,yaw}=record;
       if(!Number.isSafeInteger(id)||id<1||id>1e9||list.some(o=>o.id===id)||![x,z,yaw].every(Number.isFinite))continue;
       const o={id,type,x,z,yaw};
+      // A missing or unknown finish follows the current hall, including old partitions.
+      if(type==='partition'&&choose(finishes.wall,record.finish,null))o.finish=record.finish;
       if(parent){
         o.scale=Number.isFinite(record.scale)&&record.scale>=.4&&record.scale<=1?record.scale:1;
         if(choose(decorTiers,record.tier,null))o.tier=record.tier;

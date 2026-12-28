@@ -171,7 +171,7 @@ function buildHall(world,mask){
     for(const mat of [wall,floor,ceiling])mat.color.set(tone);
     light.color.set(bulb);sky.intensity=1.9*power;sun.intensity=1.7*power;sun.color.set(bulb);
   }
-  return {mask,scene,scope,apply,ground,walls,area};
+  return {mask,scene,scope,apply,ground,walls,wall,area,get finish(){return current;}};
 }
 
 function waterMaterial(time,mode){
@@ -572,14 +572,14 @@ export function buildAquariumModel(g,type,time,detail,tiered=false){
   if(isStone({type})){
     const {geo,material}=stoneModel(type);mesh(g,geo,material);return;
   }else if(type==='partition'){
-    box(g,1,2.85,.102,matte(0xf2eee1),0,1.515,0);
     box(g,1,.09,.12,ink,0,.045,0);
-    box(g,1,.06,.12,wood,0,2.97,0);
     for(const side of [-1,1]){
+      box(g,1,.045,.008,wood,0,2.975,side*.055);
       box(g,1,.026,.008,brass,0,.106,side*.055);
       box(g,.026,2.82,.008,wood,-.48,1.53,side*.055);
     }
     bakeParts(g);
+    box(g,1,2.91,.102,flat(0xfaf9f4),0,1.545,0).name='partition-face';
   }else if(buildCollectible(g,type,sizes[type],hangings[type])){
     bakeParts(g);
   }else if(type==='print'){
@@ -755,12 +755,45 @@ export function createGallery(canvas,settings){
   function place(root,o,y){
     root.position.set(o.x,y,o.z);root.rotation.y=o.yaw;root.scale.setScalar(modelScale(o));
   }
+  // All panels with the same finish share one wall texture. The default
+  // follows the live hall material, including its lighting tint.
+  const finishes=new Map();
+  function partitionSurface(node,o){
+    node.root.scale.y=room.area.height/3;
+    if(!node.face){
+      node.face=node.root.getObjectByName('partition-face');
+      node.face.geometry=node.face.geometry.clone();
+    }
+    let material=room.wall;
+    if(o.finish&&o.finish!==room.finish){
+      if(!finishes.has(o.finish)){
+        const map=wallMap(o.finish);map.wrapS=T.RepeatWrapping;
+        finishes.set(o.finish,flat(0xffffff,{map}));
+      }
+      material=finishes.get(o.finish);
+      material.color.copy(room.wall.color);
+    }
+    node.face.material=material;
+    // Project along the wall so adjacent one-metre sections form a single
+    // continuous pattern on both faces. The cap shows the finish in plan view.
+    const offset=o.x*Math.cos(o.yaw)-o.z*Math.sin(o.yaw);
+    if(node.offset===offset)return;
+    node.offset=offset;
+    const {position,normal,uv}=node.face.geometry.attributes;
+    for(let i=0;i<uv.count;i++){
+      const u=.5+(offset+position.getX(i))/10;
+      const v=normal.getY(i)===0?(position.getY(i)+1.545)/3:.5+position.getZ(i);
+      uv.setXY(i,u,v);
+    }
+    uv.needsUpdate=true;
+  }
   function sync(map,list,parent,inside){
     for(const [id,node] of map){
       const o=list.find(t=>t.id===id);
       if(o&&node.type===o.type&&node.tiered===!!o.tier&&node.bed===o.bed)continue;
       // Detach borrowed decorations before releasing the tank's unique resources.
       node.items?.forEach(child=>child.root.removeFromParent());
+      node.face?.geometry.dispose();
       node.root.removeFromParent();node.scope?.dispose();map.delete(id);
     }
     for(const o of list){
@@ -787,7 +820,7 @@ export function createGallery(canvas,settings){
         }
       }
       place(node.root,o,y);
-      if(o.type==='partition')node.root.scale.y=room.area.height/3;
+      if(o.type==='partition')partitionSurface(node,o);
       if(inside&&!o.tier){
         const space=STAND+sizes[inside.type].height-.022-y;
         node.root.scale.y=Math.min(node.root.scale.y,space/node.root.userData.height);
@@ -810,6 +843,10 @@ export function createGallery(canvas,settings){
       camera.updateProjectionMatrix();
     }
     room.apply(layout);sync(objects,layout.objects,scene,false);
+    for(const [id,material] of finishes){
+      if(id!==layout.wall&&layout.objects.some(o=>o.finish===id))continue;
+      material.map.dispose();material.dispose();finishes.delete(id);
+    }
   }
   const ray=new T.Raycaster();
   const cursor=new T.LineLoop(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xfff1b5,depthTest:false,transparent:true,depthWrite:false}));

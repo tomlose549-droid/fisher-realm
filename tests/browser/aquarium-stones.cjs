@@ -61,4 +61,37 @@ module.exports=async function({page,save,saveKey,ready,enter,room,action,click,s
   assert.deepEqual((await room()).layout.objects.map(o=>o.items.length),[120,120]);
   await action('exit');await left();
   console.log('PASS independent 120-item limits, blocked 121st item, both tanks restored');
+  const colors=['white','wood','sea','linen','slate','blush','lagoon','bamboo'];
+  const slot=await save();
+  slot.slots[0].data.aquarium={version:2,mask:'1'.repeat(100),wall:'white',light:'day',
+    objects:[{id:1,type:'partition',x:-3.5,z:-2.6,yaw:0}]};
+  await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,slot]);
+  await page.reload();await ready();await enter();await action('edit');
+  async function selectFirst(){
+    const canvas=await page.locator('#aquarium canvas').boundingBox(),factor=(await room()).scale;
+    await page.mouse.click(canvas.x+canvas.width/2-3.5*factor,canvas.y+canvas.height/2-2.6*factor);
+  }
+  await selectFirst();
+  const paint=c=>click('[data-paint="'+c+'"]'),pieces=async()=>(await room()).layout.objects;
+  assert.equal(await page.locator('[data-paint=auto]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('.aq-finishes fieldset button').count(),colors.length);
+  for(const [i,key] of colors.entries()){
+    if(i){await action('extendRight');assert.equal((await pieces()).at(-1).finish,colors[i-1]);}
+    await paint(key);assert.equal((await pieces()).at(-1).finish,key);
+  }
+  await action('copy');assert.equal((await pieces()).at(-1).finish,'bamboo');await action('undo');
+  await paint('auto');assert.equal((await pieces()).at(-1).finish,undefined);
+  await action('styles');await click('[data-choice=sea]');
+  assert.match(await page.innerText('[data-paint=auto]'),/青碧/);
+  assert.equal((await pieces())[0].finish,'white');
+  await action('undo');await action('undo');
+  assert.deepEqual((await pieces()).map(o=>o.finish),colors);
+  await page.locator('.aq-scroll').evaluate(el=>el.scrollTop=0);await snap('palette1201');
+  await action('save');await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});await snap('walls1201');
+  await action('exit');await left();await page.reload();await ready();await enter();
+  assert.deepEqual((await pieces()).map(o=>o.finish),colors);
+  await action('edit');await selectFirst();await paint('wood');await action('cancel');
+  assert.deepEqual((await pieces()).map(o=>o.finish),colors);
+  await action('exit');await left();
+  console.log('PASS all eight partition finishes, extension, copy, hall following, undo, reload and cancel');
 };

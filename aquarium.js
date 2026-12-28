@@ -86,6 +86,11 @@ function createPanel(){
             <div>${Object.entries(stackingStones).map(([key,s])=>'<button data-stack="'+key+'" title="叠放'+s.name+'">'+s.name+'</button>').join('')}</div>
           </div>
           <nav class="aq-extend" hidden>${action('extendLeft','← 接长 1 米')}${action('extendRight','接长 1 米 →')}</nav>
+          <section class="aq-finishes" hidden>
+            <div class="aq-heading"><strong>本段墙面</strong><button data-paint="auto"></button></div>
+            <fieldset aria-label="隔墙颜色">${Object.entries(finishes.wall).map(([id,name])=>
+              '<button data-paint="'+id+'"><i></i>'+name+'</button>').join('')}</fieldset>
+          </section>
           <label class="aq-mount">挂高<input type="range" min="60" max="240"><span></span></label>
           <label class="aq-type">更换缸型<select aria-label="更换缸型">${Object.entries(tanks).map(([k,v])=>'<option value="'+k+'">'+v.name+'</option>').join('')}</select></label>
         </div>
@@ -332,6 +337,13 @@ export function openAquarium(store,onExit){
       if(o){
         find('.aq-stack').hidden=!isStone(o);
         find('.aq-extend').hidden=o.type!=='partition';
+        find('.aq-finishes').hidden=o.type!=='partition';
+        if(o.type==='partition'){
+          find('[data-paint=auto]').textContent='跟随展厅 · '+finishes.wall[layout.wall];
+          for(const b of panel.querySelectorAll('[data-paint]')){
+            b.setAttribute('aria-pressed',String(b.dataset.paint===(o.finish??'auto')));
+          }
+        }
         find('.aq-mount').hidden=!wallItem(o);
         find('.aq-angle').hidden=wallItem(o);
         find('.aq-size').hidden=!inside;
@@ -482,7 +494,11 @@ export function openAquarium(store,onExit){
     if(type)return add({type,x:0,z:0,yaw:0,...(parent()?{tier}:Object.hasOwn(tanks,type)?{bed:'sand',fill:100,items:[]}:{})});
     if(o&&!wallItem(o)&&(action==='left'||action==='right'))return change({yaw:(o.yaw+(action==='left'?1:-1)*Math.PI/12)%(2*Math.PI)});
     const old=frame();
-    if(action==='remove'&&o){list().splice(list().indexOf(o),1);selectedId=null;}
+    if(o?.type==='partition'&&button.dataset.paint){
+      const id=button.dataset.paint;
+      if(id==='auto')delete o.finish;
+      else if(Object.hasOwn(finishes.wall,id))o.finish=id;
+    }else if(action==='remove'&&o){list().splice(list().indexOf(o),1);selectedId=null;}
     else if(key)(key==='bed'?parent():layout)[key]=choice;
     else return;
     record(old);refresh();focus();

@@ -21,7 +21,7 @@ export const tanks={
   abyss:{...disc('深蓝穹柱缸',10),height:7}
 };
 export const headroom=type=>Math.ceil((STAND+tanks[type].height+.06)*10)/10;
-const clearance=o=>isTank(o)?STAND+tanks[o.type].height+.09:1.7;
+const clearance=o=>o.type==='partition'?Infinity:isTank(o)?STAND+tanks[o.type].height+.09:1.7;
 export const exhibits={
   lounge:rect('湖绿单椅',.89,.82),tea:rect('午后茶几',.88,.56),bookcase:rect('藏书架',1.12,.4),
   telescope:rect('黄铜望远镜',1.04,.79),porcelain:disc('青花瓶插花',.76),
@@ -33,8 +33,15 @@ export const seascapes={
   pagoda:disc('五重塔',.43),torii:rect('朱红鸟居',.62,.21),ruins:rect('古柱遗迹',.57,.28),
   tubes:disc('蓝管海绵',.36),fanCoral:rect('晚霞海扇',.53,.21),plates:disc('紫叶珊瑚',.44)
 };
-export const furniture={...tanks,bench:rect('橡木凳',1.46,.48),pot:disc('盆栽',.74),lantern:disc('落地灯',.46),...exhibits};
+export const partition=rect('隔墙 · 1 米',1,.12);
+export const furniture={...tanks,partition,bench:rect('橡木凳',1.46,.48),pot:disc('盆栽',.74),lantern:disc('落地灯',.46),...exhibits};
+export const stackingStones={
+  slate:disc('青板岩',.5),sandstone:disc('赤砂岩',.5),quartz:disc('白纹石',.5),
+  basaltRock:disc('玄武岩',.5),jade:disc('翠河石',.5)
+};
+export const isStone=o=>!!o&&Object.hasOwn(stackingStones,o.type);
 export const decor={
+  ...stackingStones,
   meadow:disc('翠叶',.39),ribbon:disc('长叶',.39),ruby:disc('红莲',.39),
   rock:disc('青岩',.52),wood:rect('沉木',.8,.32),moss:disc('苔石',.28),
   arch:rect('石拱门',.72,.32),branch:disc('红枝珊瑚',.47),shell:disc('扇贝壳',.34),
@@ -49,6 +56,7 @@ export const decorTiers={
 };
 // Maximum height above the bed in metres, including all three detail levels.
 export const decorHeight={
+  slate:.085,sandstone:.115,quartz:.15,basaltRock:.19,jade:.22,
   meadow:.55,ribbon:.64,ruby:.48,rock:.46,wood:.52,moss:.13,arch:.42,branch:.44,shell:.15,
   jar:.37,spire:.60,lotus:.46,fern:.34,crystal:.47,bridge:.29,beacon:.76,wreck:.54,
   treasure:.31,divingBell:.40,anchor:.52,submarine:.39,pagoda:.56,torii:.49,ruins:.57,
@@ -99,6 +107,7 @@ export function contains(o,x,z){
 // Centimetres at the substrate. Flexible foliage can mingle, but its roots
 // cannot overlap. Keep the entire outer silhouette for glass clearance.
 const bases={
+  ...Object.fromEntries(Object.keys(stackingStones).map(type=>[type,[50]])),
   meadow:[18],ribbon:[17],ruby:[18],fern:[20],lotus:[19],branch:[22],
   rock:[42,28],wood:[76,21],moss:[20],shell:[26],jar:[30],spire:[31,14],
   crystal:[31,14],bridge:[70,31],arch:[69,22],beacon:[34],wreck:[76,27],
@@ -120,10 +129,37 @@ function underGate(gate,small,tank){
   return project(gate,small,axes(gate)[0])+shape(small).width/2<=.18*k&&
     base(small)+height*modelScale(small)<=base(gate)+opening*k;
 }
+// Exact shared centres define a pile. The saved item array orders its layers
+// from bottom to top. Removing a layer just lets the remaining stones settle.
+export function stonePile(o,items){
+  return items.filter(b=>isStone(b)&&b.x===o.x&&b.z===o.z);
+}
+export const stoneHeight=o=>decorHeight[o.type]*modelScale(o);
+function pileProblem(o,list,parent){
+  const pile=stonePile(o,list);
+  if(!pile.includes(o))pile.push(o);
+  const s=sizes[parent.type];
+  let width=Infinity,y=sandHeight(parent,o.x/s.width,o.z/s.depth);
+  for(const b of pile){
+    const diameter=shape(b).width;
+    if(diameter>width+1e-7)return '上层石头不能比下层更宽';
+    width=diameter;y+=stoneHeight(b);
+  }
+  return y>s.height-.022?'叠石超过缸盖，请缩小石头或降低底砂':'';
+}
 function crowded(a,b,tank){
+  if(isStone(a)&&isStone(b)&&a.x===b.x&&a.z===b.z)return false;
   return overlaps(footprintOf(a),footprintOf(b),.003)&&!underGate(a,b,tank)&&!underGate(b,a,tank);
 }
+// Partitions may touch at their ends, but cannot cross or occupy the same strip.
+function roomOverlap(a,b){
+  return overlaps(a,b,a.type==='partition'&&b.type==='partition'?-1e-6:.035);
+}
+export function nextPartition(o,end=1){
+  return {...o,x:o.x+end*Math.cos(o.yaw),z:o.z-end*Math.sin(o.yaw)};
+}
 export function problem(o,list,parent,mask=FULL){
+  if(!Number.isFinite(o.x)||!Number.isFinite(o.z))return '物件位置无效';
   if(isTank(o)&&plot(mask).height<headroom(o.type))return '含底座和缸盖，层高至少需要 '+headroom(o.type)+' 米';
   if(wallItem(o)){
     const anchor=attach(o,o.x,o.z,mask);
@@ -134,6 +170,10 @@ export function problem(o,list,parent,mask=FULL){
       Math.abs(o.y-b.y)<(hangings[o.type].height+hangings[b.type].height)/2+.02))?'墙饰位置重叠':'';
   }
   const frame=parent&&sizes[parent.type],edge=.033;
+  if(parent&&isStone(o)){
+    const error=pileProblem(o,list,parent);
+    if(error)return error;
+  }
   if(parent&&o.tier&&decorHeight[o.type]*modelScale(o)+sandHeight(parent,o.x/frame.width,o.z/frame.depth)>frame.height-.022)return '造景超过缸盖，请缩小或降低底砂';
   if(!parent){
     if(!inPlot(o.x,o.z,mask)||plot(mask).edges.some(b=>overlaps(o,b,.085)))return '超出展厅边界';
@@ -147,7 +187,7 @@ export function problem(o,list,parent,mask=FULL){
   }
   if(!parent&&overlaps(o,door,.03))return '请留出门口通道';
   if(list.some(b=>b.id!==o.id&&(parent?crowded(o,b,parent):
-    (!wallItem(b)||b.y-hangings[b.type].height/2<clearance(o))&&overlaps(o,b,.035))))return '与其他物件重叠';
+    (!wallItem(b)||b.y-hangings[b.type].height/2<clearance(o))&&roomOverlap(o,b))))return '与其他物件重叠';
   return '';
 }
 const initial=[
@@ -182,13 +222,12 @@ function legacy(data){
     return [tank];
   });
 }
-export const limits={objects:32,tanks:12,items:36,total:180};
+export const limits={objects:32,tanks:12,items:120};
 export function capacity(layout,parent,o){
-  if(parent&&parent.items.length>=limits.items)return '单缸最多 36 件造景';
+  if(parent&&parent.items.length>=limits.items)return '单缸最多 '+limits.items+' 件造景';
   if(!parent&&layout.objects.length>=limits.objects)return '展厅最多 32 件物件';
   if(!parent&&isTank(o)&&layout.objects.filter(isTank).length>=limits.tanks)return '最多布置 12 个鱼缸';
-  const total=layout.objects.reduce((n,t)=>n+(t.items?.length??0),0);
-  return total+(parent?1:o.items?.length??0)>limits.total?'全馆最多 180 件缸内造景':'';
+  return '';
 }
 export function layoutFrom(data){
   const mask=validMask(data?.mask)?data.mask:data?FULL:START;
@@ -247,9 +286,20 @@ export function freePlace(list,parent,source,mask=FULL){
     const x=Math.max(-w,Math.min(w,source.x)),z=Math.max(-d,Math.min(d,source.z));
     const left=Math.ceil((x+w)/step),right=Math.ceil((w-x)/step);
     const back=Math.ceil((z+d)/step),front=Math.ceil((d-z)/step);
+    // Cheap inscribed circles skip occupied samples without repeating a full
+    // collision scan at each grid point. Keep openings under gates accessible.
+    const blockers=list.filter(b=>!underGateType(o,b)&&!underGateType(b,o)).map(b=>{
+      const footprint=footprintOf(b);
+      const r=(Math.min(base.width,base.depth)+Math.min(footprint.width,footprint.depth))/2+.003;
+      return {x:b.x,z:b.z,squared:r*r};
+    });
+    function underGateType(a,b){
+      return (a.type==='arch'||a.type==='torii')&&(b.type==='shell'||b.type==='moss');
+    }
     function fits(i,j){
       o.x=Math.max(-w,Math.min(w,x+i*step));
       o.z=Math.max(-d,Math.min(d,z+j*step));
+      for(const b of blockers)if((o.x-b.x)**2+(o.z-b.z)**2<b.squared)return false;
       return !problem(o,list,parent,mask);
     }
     if(fits(0,0))return o;

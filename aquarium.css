@@ -138,6 +138,12 @@
 #aquarium .aq-size{display:flex;gap:8px;align-items:center;margin-top:10px}
 #aquarium .aq-size span{min-width:38px;text-align:right}
 #aquarium .aq-size b{font-size:12px}
+#aquarium .aq-stack{margin-top:10px;padding-top:8px;border-top:1px solid #bbd5cc}
+#aquarium .aq-stack small{display:block;color:#38605a;margin:6px 0}
+#aquarium .aq-stack>div:last-child{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+#aquarium .aq-stack [data-stack]{font-size:11px;padding:0;background:white;border-color:#b7cec5}
+#aquarium .aq-stack [data-stack]:hover{background:#17665d;color:white}
+#aquarium .aq-extend button{background:white;border-color:#b7cec5}
 #aquarium .aq-size span{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #aquarium .aq-tier-title{display:flex;align-items:center;justify-content:space-between;font-size:13px}
 #aquarium .aq-tier-title small{color:#53736b;font-size:11px}

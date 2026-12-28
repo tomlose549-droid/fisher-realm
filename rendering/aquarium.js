@@ -1,7 +1,7 @@
 import {bedValues,hangings,plot,sandHeight,wallItem} from '../aquarium-plots.js';
 import * as T from '../vendor/three.module.js';
 import {createResourceScope} from '../scene-resources.js';
-import {ROOM,STAND,isTank,modelScale,sizes,footprintOf} from '../aquarium-layout.js';
+import {ROOM,STAND,isTank,modelScale,sizes,footprintOf,decorHeight,isStone,limits,stoneHeight} from '../aquarium-layout.js';
 import {buildCollectible} from './aquarium-collection.js';
 
 const tau=Math.PI*2;
@@ -482,6 +482,85 @@ function bakeParts(g){
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   mesh(g,geo,matte(0xffffff,{vertexColors:true}));
 }
+// Each stone has a flat landing on both ends and its own eroded outer profile.
+function stoneModel(type){
+  const [sides,depth,profile,dark,light,seedValue]={
+    slate:[10,.70,[.74,.98,1,.90,.69],0x273549,0x788da0,67],
+    sandstone:[15,.78,[.70,.89,1,.93,.62],0x863b25,0xf3b67c,45],
+    quartz:[9,.84,[.53,.91,1,.77,.54],0x908780,0xfff5df,21],
+    basaltRock:[8,.87,[.69,.96,1,.91,.58],0x171e29,0x515864,81],
+    jade:[22,.81,[.55,.85,1,.84,.49],0x163b38,0x91cbb0,39]
+  }[type];
+  const random=seed(seedValue),height=decorHeight[type],positions=[],colors=[],indices=[];
+  const lo=new T.Color(dark),hi=new T.Color(light),color=new T.Color();
+  const radii=Array.from({length:sides},()=>.84+random()*.16);
+  const ringCount=type==='sandstone'||type==='slate'?12:8;
+  for(let j=0;j<=ringCount;j++){
+    const v=j/ringCount,band=Math.min(3,Math.floor(v*4)),t=v*4-band;
+    const size=profile[band]*(1-t)+profile[band+1]*t;
+    for(let i=0;i<sides;i++){
+      const a=tau*i/sides+.06*Math.sin(3*i+v);
+      const r=.25*radii[i]*size*(.89+.06*random()+.05*Math.sin(a*3+v*5));
+      const y=v+.06*Math.sin(a*3+v*4)*Math.sin(Math.PI*v);
+      positions.push(r*Math.cos(a),height*y,r*depth*Math.sin(a));
+      const streak=type==='quartz'?Math.sin(a*3+v*8):Math.cos(j*2.65+.35*Math.sin(a*2));
+      color.copy(lo).lerp(hi,.25+.34*v+.16*random()+.19*streak);
+      colors.push(color.r,color.g,color.b);
+      if(j){
+        const p=j*sides+i,q=j*sides+(i+1)%sides;
+        indices.push(p-sides,p,q,q,q-sides,p-sides);
+      }
+    }
+  }
+  const last=ringCount*sides;
+  for(let i=1;i<sides-1;i++)indices.push(0,i,i+1,last,last+i+1,last+i);
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  const material=matte(0xffffff,{vertexColors:true,flatShading:type!=='jade',roughness:type==='jade' ? .35 : .83});
+  const mineral={slate:[330,.18],sandstone:[175,.27],quartz:[54,.46],basaltRock:[68,.09],jade:[38,.19]}[type];
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.mineral={value:new T.Vector2(...mineral)};
+    shader.vertexShader='varying vec3 localStone;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nlocalStone=position;');
+    shader.fragmentShader='varying vec3 localStone; uniform vec2 mineral;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 p=localStone;
+      float vein=(p.y+.009*sin(p.x*20.+p.z*18.)+.003*cos(p.z*52.-p.x*51.))*mineral.x;
+      float stripe=sin(vein+sin(vein*.52)+.3*sin(p.x*94.));
+      vec3 fleck=fract(floor(p*490.)*vec3(.1137,.1093,.13787));
+      fleck+=dot(fleck,fleck.yzx+19.19);
+      float grain=fract((fleck.x+fleck.y)*fleck.z)-.5;
+      diffuseColor.rgb*=.95+mineral.y*(.16*stripe+.76*smoothstep(.72,.99,stripe))+.39*grain;
+    `);
+  };
+  return {geo,material};
+}
+// One draw per stone type per tank. The tank owns and releases the batches.
+function syncStones(node,tank){
+  const batches=node.stones??=new Map();
+  if(!batches.size&&!tank.items.some(isStone))return;
+  for(const batch of batches.values())batch.count=0;
+  const tops=new Map(),pose=new T.Object3D(),s=sizes[tank.type];
+  for(const o of tank.items){
+    if(!isStone(o))continue;
+    let batch=batches.get(o.type);
+    if(!batch){
+      const {geo,material}=stoneModel(o.type);
+      batch=new T.InstancedMesh(geo,material,limits.items);
+      batch.count=0;node.root.add(batch);batches.set(o.type,batch);
+    }
+    const key=o.x+','+o.z;
+    const y=tops.get(key)??(STAND+sandHeight(tank,o.x/s.width,o.z/s.depth));
+    pose.position.set(o.x,y,o.z);pose.rotation.y=o.yaw;pose.scale.setScalar(modelScale(o));pose.updateMatrix();
+    batch.setMatrixAt(batch.count++,pose.matrix);
+    tops.set(key,y+stoneHeight(o));
+  }
+  for(const batch of batches.values()){
+    batch.visible=batch.count>0;batch.instanceMatrix.needsUpdate=true;batch.boundingSphere=null;
+  }
+}
 export function buildAquariumModel(g,type,time,detail,tiered=false){
   const r=seed(51),wood=matte(0xbc8356),ink=matte(0x254142);
   const cylinder=(a,b,h,y,m)=>mesh(g,new T.CylinderGeometry(a,b,h,36),m,0,y,0);
@@ -490,7 +569,18 @@ export function buildAquariumModel(g,type,time,detail,tiered=false){
     const curve=new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a)));
     return mesh(g,new T.TubeGeometry(curve,14,radius,7,false),mat);
   }
-  if(buildCollectible(g,type,sizes[type],hangings[type])){
+  if(isStone({type})){
+    const {geo,material}=stoneModel(type);mesh(g,geo,material);return;
+  }else if(type==='partition'){
+    box(g,1,2.85,.102,matte(0xf2eee1),0,1.515,0);
+    box(g,1,.09,.12,ink,0,.045,0);
+    box(g,1,.06,.12,wood,0,2.97,0);
+    for(const side of [-1,1]){
+      box(g,1,.026,.008,brass,0,.106,side*.055);
+      box(g,.026,2.82,.008,wood,-.48,1.53,side*.055);
+    }
+    bakeParts(g);
+  }else if(buildCollectible(g,type,sizes[type],hangings[type])){
     bakeParts(g);
   }else if(type==='print'){
     box(g,.78,.86,.05,wood,0,0,-.025);
@@ -674,6 +764,7 @@ export function createGallery(canvas,settings){
       node.root.removeFromParent();node.scope?.dispose();map.delete(id);
     }
     for(const o of list){
+      if(isStone(o))continue;
       let node=map.get(o.id);
       if(!node){
         node=isTank(o)?buildDisplay(scene,o,time,detail):{root:instance(parent,o.type,!!o.tier)};
@@ -696,6 +787,7 @@ export function createGallery(canvas,settings){
         }
       }
       place(node.root,o,y);
+      if(o.type==='partition')node.root.scale.y=room.area.height/3;
       if(inside&&!o.tier){
         const space=STAND+sizes[inside.type].height-.022-y;
         node.root.scale.y=Math.min(node.root.scale.y,space/node.root.userData.height);
@@ -706,6 +798,7 @@ export function createGallery(canvas,settings){
           node.terrain.update(o);node.heights=heights;node.lowest=Math.min(...bedValues(o));
         }
         node.setWater(o.fill??100,node.lowest);
+        syncStones(node,o);
         sync(node.items,o.items,node.root,o);
       }
     }

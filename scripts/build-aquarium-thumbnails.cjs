@@ -17,7 +17,7 @@ async function main(){
       await route.fulfill({path:path.join(root,url.pathname),contentType:'text/javascript'});
     });
     await page.goto('http://aquarium.local/');
-    const pictures=await page.evaluate(async()=>{
+    const pictures=await page.evaluate(async only=>{
       const T=await import('/vendor/three.module.js');
       const {buildAquariumModel}=await import('/rendering/aquarium.js');
       const {furniture,decor,isTank}=await import('/aquarium-layout.js');
@@ -32,7 +32,7 @@ async function main(){
       stage.add(floor,key,new T.HemisphereLight(0xffffff,0xa0bbac,1.8));
       const images={};
       for(const type of Object.keys({...furniture,...decor,...hangings})){
-        if(isTank({type}))continue;
+        if(isTank({type})||(only.length&&!only.includes(type)))continue;
         const g=new T.Group();
         buildAquariumModel(g,type,{value:0},1);
         stage.add(g);
@@ -48,7 +48,7 @@ async function main(){
         g.removeFromParent();
       }
       renderer.dispose();return images;
-    });
+    },process.argv.slice(2));
     await fs.mkdir(output,{recursive:true});
     for(const [type,data] of Object.entries(pictures)){
       if(!/^[a-z]+$/i.test(type)||!data.startsWith('data:image/webp;base64,'))throw Error('Invalid preview '+type);

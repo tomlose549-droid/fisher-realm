@@ -32,23 +32,23 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
     assert.ok(Math.hypot(item.x-x,item.z-z)<.1,type+' was not placed '+JSON.stringify(item));
   }
   await place('vista',0,-3.35);await action('inside');
-  const scenes=await filter('ornaments',12);
+  const scenes=await filter('ornaments',17);
   const locations={
     beacon:[-2.12,-.41],wreck:[-1.21,-.36],torii:[.08,-.48],pagoda:[.74,-.39],
     ruins:[1.59,-.38],fanCoral:[-1.78,.35],tubes:[-1.3,.14],treasure:[-.89,.5],
     divingBell:[.36,.38],anchor:[-.43,.29],plates:[2.06,.27],submarine:[1.07,.41]
   };
-  for(const {type} of scenes)await place(type,...locations[type]);
+  for(const {type} of scenes)if(locations[type])await place(type,...locations[type]);
   await action('preview');await page.locator('.aq-water input').fill('68');await snap('reef117');
   await action('preview');await action('up');
-  const furniture=await filter('furniture',7);
+  const furniture=(await filter('furniture',8)).filter(o=>o.type!=='partition');
   const positions=[[-2.36,-.78],[-1.34,-.94],[-3.55,-3.8],[2.39,-1.05],[3.34,-3.72],[1.32,-1.48],[-3.45,-2]];
   for(const [i,{type}] of furniture.entries())await place(type,...positions[i]);
   await action('walls');
   const walls=await filter('walls',6);
   for(const [i,{type}] of walls.entries())await place(type,[-3.61,-2.26,-.98,.45,1.83,3.43][i],-4.936);
-  assert.equal(new Set(catalog.map(o=>o.type)).size,25);
-  assert.equal(new Set(catalog.map(o=>o.img)).size,25);
+  assert.equal(new Set(catalog.map(o=>o.type)).size,31);
+  assert.equal(new Set(catalog.map(o=>o.img)).size,31);
   const sheet=await page.context().browser().newPage();
   await sheet.setViewportSize({width:1100,height:935});
   await sheet.setContent('<style>body{background:#173e40;color:#fff9e4;margin:28px;font:17px Microsoft YaHei,sans-serif}h2{font-size:24px;font-weight:500;letter-spacing:2px}main{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}div{background:#f0f5f0;color:#173e40;text-align:center;padding:6px 0 12px;border-radius:12px}img{display:block;margin:0 auto 4px}</style><h2>水族馆　·　缸内造景 / 展厅摆件 / 墙饰</h2><main></main>');
@@ -69,5 +69,5 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   assert.equal(draft.objects.length,14);assert.equal(draft.objects[0].items.length,12);
   await action('exit');await left();await page.reload();await ready();await enter();
   assert.deepEqual((await room()).layout,draft);await action('exit');await left();
-  console.log('PASS 25 collection thumbnails, filters, free placement, save and reload');
+  console.log('PASS 31 collection thumbnails, filters, free placement, save and reload');
 };

@@ -1,5 +1,5 @@
 import {START,FULL,plot,validMask,attach,sandHeight,resizeBed,brushSand,sampleSand,setZone,sandLimit,validBed} from '../aquarium-plots.js';
-import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTiers,decorHeight,modelScale,shape} from '../aquarium-layout.js';
+import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTiers,decorHeight,modelScale,shape,stackingStones,stonePile,capacity,nextPartition} from '../aquarium-layout.js';
 import {wallArt,rectangle,withHeight,changeCell,inPlot} from '../aquarium-plots.js';
 import {buildCollectible} from '../rendering/aquarium-collection.js';
 import {buildAquariumModel} from '../rendering/aquarium.js';
@@ -103,8 +103,8 @@ test('large displays and high wall mounts require enough floor area and headroom
     assert.ok(plotError(gallery,withHeight(mask,8)));
   }
 });
-test('all 27 decorations have six distinct ranges, legacy sizes and non-tank objects stay unchanged',()=>{
-  assert.equal(Object.keys(decor).length,27);
+test('all 32 decorations have six distinct ranges, legacy sizes and non-tank objects stay unchanged',()=>{
+  assert.equal(Object.keys(decor).length,32);
   assert.deepEqual(Object.keys(decorTiers),['micro','small','medium','large','giant','titan']);
   for(const type of Object.keys(decor)){
     let previous=0;
@@ -120,6 +120,53 @@ test('all 27 decorations have six distinct ranges, legacy sizes and non-tank obj
     }
   }
   for(const type of ['bench','clock','ocean'])close(modelScale({type,tier:'titan'}),1);
+});
+test('five stones stack in order, respect sand height and do not overlap neighbouring decorations',()=>{
+  const stones=Object.keys(stackingStones).map((type,i)=>({...obj(type,0,0,i*.6,i+1),scale:1,tier:'medium'}));
+  const tank={...obj('wide'),items:stones,fill:100,bed:'sand'};
+  assert.equal(stones.length,5);
+  for(const o of stones)assert.equal(problem(o,stones,tank),'');
+  const loaded=layoutFrom({version:2,objects:[tank]});
+  assert.deepEqual(stonePile(stones[0],loaded.objects[0].items),stones);
+  assert.match(problem({...stones[0],id:6,z:.1},stones,tank),/重叠/);
+  assert.match(problem(obj('moss',0,0,0,7),stones,tank),/重叠/);
+  assert.match(problem(stones[0],stones,{...tank,levels:Array(32).fill(30)}),/缸盖/);
+  stones[1].scale=.6;
+  assert.match(problem(stones[1],stones,tank),/更宽/);
+  stones.splice(1,1);
+  assert.equal(problem(stones[0],stones,tank),'');
+  assert.deepEqual(layoutFrom({version:2,objects:[tank]}).objects[0].items,stones);
+});
+test('two tanks independently hold 120 pieces, including copies and restored layouts',()=>{
+  const layout={version:2,objects:[]};
+  for(const id of [1,2]){
+    const tank={...obj('wide',0,-id*2,0,id),items:[],bed:'sand',fill:100};
+    layout.objects.push(tank);
+    for(let i=0;i<120;i++){
+      const source={...obj(i%2?'slate':'moss'),tier:'micro',scale:1};
+      assert.equal(capacity(layout,tank,source),'');
+      const item=freePlace(tank.items,tank,source);
+      assert.ok(item&&Number.isFinite(item.x)&&Number.isFinite(item.z));
+      tank.items.push(item);
+    }
+    assert.match(capacity(layout,tank,tank.items[0]),/120/);
+  }
+  assert.deepEqual(layoutFrom(layout).objects,layout.objects);
+});
+test('one metre partitions connect end to end at arbitrary rotation and block walking',()=>{
+  assert.equal(sizes.partition.width,1);
+  for(const angle of [0,.73,Math.PI/2]){
+    const a=obj('partition',0,0,angle),b={...nextPartition(a),id:2};
+    close(Math.hypot(b.x,b.z),1);
+    assert.equal(problem(b,[a]),'');
+    assert.match(problem({...a,id:3},[a]),/重叠/);
+    assert.match(problem({...a,z:4.2},[]),/门口/);
+    assert.match(problem({...a,x:5},[]),/边界/);
+    const layout=layoutFrom({version:2,objects:[a,b]});
+    assert.deepEqual(layout.objects,[a,b]);
+    assert.equal(walkable(0,0,layout),false);
+    assert.equal(walkable(b.x/2,b.z/2,layout),false);
+  }
 });
 test('tiered geometry stays above the bed and within the glass clearance at all detail levels',()=>{
   const point=new THREE.Vector3();

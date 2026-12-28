@@ -202,7 +202,7 @@ function attachmentProblem(o,list){
     const s=shape(o);
     if(Math.max(s.width,s.depth)>=shape(host).width-1e-7)return '造景底面要比顶层石头小';
   }else if(isCoral(host)&&isAnemone(o)){
-    if(shape(o).width>coralCapacity(host)+1e-7)return '珊瑚空间不足，请缩小海葵或换用微型';
+    return '这株珊瑚没有合适的天然附着面，请放在底砂或石面上';
   }else return '只有海葵能附着在珊瑚上';
   return '';
 }
@@ -371,8 +371,8 @@ export function layoutFrom(data){
       if(problem(o,list,parent,mask)){
         // Old sand placements only checked the foot of each animal. Defer
         // relocation until all other valid positions have been reserved.
-        if(parent&&isAnemone(o)&&!record.support&&list.some(b=>needsClearance(o,b)&&
-          overlaps(o,b,.003)&&!overlaps(footprintOf(o),footprintOf(b),.003)))displaced.push(o);
+        if(parent&&isAnemone(o)&&((record.support&&isCoral(supportOf(o,list)))||(!record.support&&list.some(b=>needsClearance(o,b)&&
+          overlaps(o,b,.003)&&!overlaps(footprintOf(o),footprintOf(b),.003)))))displaced.push(o);
         continue;
       }
       list.push(o);
@@ -388,6 +388,7 @@ export function layoutFrom(data){
       if(capacity(layout,parent,o)||list.some(b=>b.id===o.id))continue;
       const safe=freePlace(list,parent,o)??freePlace(list,parent,{...o,tier:'micro',scale:.4});
       if(safe)list.push({...safe,id:o.id});
+      else throw Error('海葵无法安全安放，已停止加载以保护原存档');
     }
     if(parent&&list.some(b=>b.support||isAnemone(b))){
       const order=new Map(records.map((r,i)=>[r?.id,i]));

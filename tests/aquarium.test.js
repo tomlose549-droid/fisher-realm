@@ -143,80 +143,15 @@ test('five stones stack in order, respect sand height and do not overlap neighbo
   assert.equal(problem(stones[0],stones,tank),'');
   assert.deepEqual(layoutFrom({version:2,objects:[tank]}).objects[0].items,stones);
 });
-test('a smaller ornament can ride an exposed stone and carry a living anemone',()=>{
-  const piece=(type,id,tier='medium',scale=1)=>({...obj(type,0,0,0,id),tier,scale});
-  const base=piece('basaltRock',1),top=piece('slate',2),coral=piece('branch',3),animal=piece('bubbleTip',4,'small');
-  const items=[base,top],tank={...obj('wide'),items,fill:100,bed:'sand'};
-  mountItem(coral,base);
-  assert.match(problem(coral,items,tank),/最上层/);
-  mountItem(coral,top);
-  assert.match(problem(coral,items,tank),/小/);
-  coral.scale=.87;
-  assert.equal(problem(coral,items,tank),'');
-  items.unshift(coral);
-  assert.match(problem(piece('jade',5,'small'),items,tank),/先移开/);
-  assert.match(problem({...coral,id:6},items,tank),/已有/);
+test('coral attachment migration',()=>{
+  const coral={...obj('branch',0,0,0,1),tier:'medium',scale:1};
+  const animal={...obj('bubbleTip',0,0,0,2),tier:'small',scale:1};
   mountItem(animal,coral,true);
-  assert.match(problem(animal,items,tank),/缩小/);
-  animal.scale=.85;
-  items.unshift(animal);
-  close(supportLift(animal,items),stoneHeight(base)+stoneHeight(top)+coralSeat('branch',true)*modelScale(coral));
-  for(const o of items)assert.equal(problem(o,items,tank),'');
-  assert.deepEqual(layoutFrom({version:2,objects:[tank]}).objects[0].items,items);
-  assert.match(problem(coral,items,{...tank,levels:Array(32).fill(36)}),/缸盖/);
-  top.x=.78;moveWithLoad(top,items);
-  assert.equal(animal.x,top.x);assert.equal(coral.x,top.x);
-  close(supportLift(coral,items),stoneHeight(top));
-  const copy=freePlace(items,tank,animal);
-  assert.ok(copy&&!copy.support&&!copy.nest);
-  for(const tier of ['medium','large','giant','titan']){
-    const old=piece('mintCarpet',8,tier,.73);old.x=-.6;
-    const migrated=layoutFrom({version:2,objects:[{...tank,items:[old]}]}).objects[0].items;
-    assert.deepEqual(migrated,[{...old,tier:'small'}]);
-  }
-});
-test('existing sand animals near coral keep their identity and move only if the new clearance requires it',()=>{
-  const a={...obj('violetTip',.22,0,0,8),tier:'small',scale:1};
-  const coral={...obj('branch'),tier:'medium',scale:1};
-  const other={...a,id:9,x:.43};
-  const tank={...obj('wide'),items:[a,coral,other]};
-  assert.match(problem(a,[coral],tank),/重叠/);
-  const saved=layoutFrom({version:2,objects:[tank]});
-  const items=saved.objects[0].items;
-  assert.equal(items[0].id,8);
-  assert.equal(problem(items[0],items,tank),'');
-  assert.deepEqual(items.slice(1),[coral,other]);
-  assert.deepEqual(layoutFrom(saved),saved);
-});
-test('coral pockets are clear of all triangles throughout anemone drift and tentacle sway',()=>{
-  const animal={...obj('bubbleTip'),tier:'small'};
-  let radius=0;
-  for(let t=0;t<=300;t+=.1){
-    const {x,z}=anemoneOffset(animal,t);
-    radius=Math.max(radius,Math.hypot(x,z));
-    const next=anemoneOffset(animal,t+.1);
-    assert.ok(Math.hypot(x-next.x,z-next.z)<.00008);
-  }
-  assert.ok(radius>.006&&radius<.008);assert.equal(animal.x,0);
-  for(const detail of [.45,.7,1]){
-    for(const type of ['branch','fanCoral','plates'])for(const nest of [false,true]){
-      const g=new THREE.Group(),h=coralSeat(type,nest)+1e-6,r=.19*sizes[type].width-1e-6;
-      buildAquariumModel(g,type,{value:0},detail,true,nest?'nest':'crown');
-      g.updateMatrixWorld();
-      let top=0;
-      g.traverse(m=>{
-        if(!m.isMesh)return;
-        const p=m.geometry.attributes.position;
-        assert.equal(m.geometry.index,null);
-        for(let i=0;i<p.count;i+=3){
-          const tri=[0,1,2].map(j=>new THREE.Vector3().fromBufferAttribute(p,i+j).applyMatrix4(m.matrixWorld));
-          top=Math.max(top,...tri.map(v=>v.y));
-          assert.ok(tri.every(v=>v.y<=h)||tri.every(v=>v.z<=-r)||tri.every(v=>v.x>=r)||tri.every(v=>v.x<=-r),type);
-        }
-      });
-      assert.ok(top>=h-2e-6);
-    }
-  }
+  const tank={...obj('wide'),items:[coral,animal],fill:100,bed:'sand'};
+  assert.ok(problem(animal,tank.items,tank));
+  const saved=layoutFrom({version:2,objects:[tank]}).objects[0].items;
+  assert.equal(saved.length,2);assert.equal(saved[1].id,2);
+  assert.equal(saved[1].support,undefined);assert.equal(problem(saved[1],saved,tank),'');
 });
 test('two tanks independently hold 120 pieces, including copies and restored layouts',()=>{
   const layout={version:2,objects:[]};

@@ -567,47 +567,6 @@ function syncStones(node,tank){
     batch.visible=batch.count>0;batch.instanceMatrix.needsUpdate=true;batch.boundingSphere=null;
   }
 }
-// Reserve a pocket in the coral itself, including room for the tentacles
-// and slow drift. Move shared vertices together so the branches stay closed.
-function buildSeat(g,type,nest){
-  const w=sizes[type].width,h=coralSeat(type,nest),r=.19*w;
-  const pigment={branch:0xe56553,plates:0xb362ba,fanCoral:0xec665c}[type];
-  if(nest){
-    const geo=g.children[0].geometry,p=geo.attributes.position;
-    const move=new Set(),key=i=>[p.getX(i),p.getY(i),p.getZ(i)].join(',');
-    // The baked model is non-indexed. Include whole triangles crossing the
-    // pocket boundary, not just vertices whose centres happen to be inside.
-    for(let i=0;i<p.count;i+=3){
-      const tri=[i,i+1,i+2];
-      if(tri.every(j=>p.getY(j)<h)||tri.every(j=>p.getX(j)<-r)||tri.every(j=>p.getX(j)>r))continue;
-      for(const j of tri)move.add(key(j));
-    }
-    for(let i=0;i<p.count;i++){
-      if(!move.has(key(i)))continue;
-      const depth=type==='fanCoral'?.104:Math.sqrt(Math.max(0,w*w/4-p.getX(i)**2));
-      const extra=Math.max(0,Math.min(.06,depth-r));
-      p.setZ(i,-r-extra*(.5-p.getZ(i)/w));
-    }
-    geo.computeVertexNormals();
-  }
-  const stone=matte(pigment),pad=group(g);
-  // Forks grow up to a level, scalloped lip under the pedal disc.
-  for(const side of [-1,1]){
-    const curve=new T.CatmullRomCurve3([
-      new T.Vector3(0,w*.018,0),new T.Vector3(w*side*.045,h*.38,w*.012),
-      new T.Vector3(w*side*.025,h*.68,-w*.013),new T.Vector3(w*side*.061,h*.95,0)
-    ]);
-    mesh(pad,new T.TubeGeometry(curve,14,w*.016,7),stone);
-  }
-  mesh(pad,new T.CylinderGeometry(w*.115,w*.032,h*.118,24),stone,0,h*.94,0);
-  mesh(pad,new T.CylinderGeometry(w*.116,w*.119,h*.018,24),matte(type==='plates'?0xffacdc:0xffac89),0,h*.991,0);
-  for(let i=0;i<14;i++){
-    const a=i*tau/14;
-    const lobe=mesh(pad,new T.SphereGeometry(w*(.021+.006*Math.sin(i*7)),8,5),stone,w*.108*Math.cos(a),h*.96-w*.019,w*.108*Math.sin(a));
-    lobe.scale.y=.75;
-  }
-  bakeParts(pad);
-}
 export function buildAquariumModel(g,type,time,detail,tiered=false,seat=null){
   if(Object.hasOwn(reefLife,type))return foliageMesh(g,time,reefGeometry(type,seed(231),detail));
   if(Object.hasOwn(aquaticPlants,type))return foliageMesh(g,time,plantGeometry(type,seed(127),detail));
@@ -760,7 +719,6 @@ export function buildAquariumModel(g,type,time,detail,tiered=false,seat=null){
       }
     }
   }
-  if(seat&&isCoral({type}))buildSeat(g,type,seat==='nest');
   if(wallItem({type})){
     // Keep the space between openwork strips clickable from the walkway.
     const target=hangings[type];

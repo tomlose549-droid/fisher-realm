@@ -391,13 +391,13 @@ export function openAquarium(store,onExit){
       if(o){
         find('.aq-stack').hidden=!isStone(o);
         const host=supportOf(o,list()),child=occupant(o,list());
-        const canLoad=(isStone(o)&&stonePile(o,list()).at(-1)===o)||isCoral(o);
+        const canLoad=isStone(o)&&stonePile(o,list()).at(-1)===o;
         find('.aq-support').hidden=!inside||!(canLoad||host||child);
         btn('host').hidden=btn('detach').hidden=!host;
         btn('child').hidden=!child;
         btn('cap').hidden=!canLoad||!!child;
         btn('cap').textContent=isCoral(o)?'顶部添加海葵':'石面添加造景';
-        btn('nest').hidden=!isCoral(o)||!!child;
+        btn('nest').hidden=true;
         btn('seat').hidden=!isCoral(host);
         btn('seat').textContent=o.nest?'移到珊瑚顶':'移入枝间';
         find('.aq-animal').hidden=!isAnemone(o);
@@ -732,9 +732,8 @@ export function openAquarium(store,onExit){
         const o=selected(),items=list();
         if(!isStone(o)){
           const near=b=>b!==o&&Math.hypot(b.x-x,b.z-z)<shape(b).width*.33;
-          const coral=isAnemone(o)&&items.find(b=>isCoral(b)&&near(b));
-          const host=coral||items.findLast(b=>isStone(b)&&near(b));
-          mountItem(o,host,!!coral&&(drag.support!==host.id||drag.nest));
+          const host=items.findLast(b=>isStone(b)&&near(b));
+          mountItem(o,host);
         }
         moveWithLoad(o,items);
       }

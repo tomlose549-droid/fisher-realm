@@ -1,5 +1,5 @@
-import {START,FULL,plot,validMask,attach,sandHeight,resizeBed} from '../aquarium-plots.js';
-import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTiers,decorHeight,modelScale,shape} from '../aquarium-layout.js';
+import {START,FULL,plot,validMask,attach,sandHeight,resizeBed,brushSand,sampleSand,setZone,sandLimit,validBed} from '../aquarium-plots.js';
+import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTiers,decorHeight,modelScale,shape,stackingStones,stonePile,capacity,nextPartition} from '../aquarium-layout.js';
 import {wallArt,rectangle,withHeight,changeCell,inPlot} from '../aquarium-plots.js';
 import {buildCollectible} from '../rendering/aquarium-collection.js';
 import {buildAquariumModel} from '../rendering/aquarium.js';
@@ -7,7 +7,7 @@ import * as THREE from '../vendor/three.module.js';
 import {PlayerStorage} from '../storage-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {layoutFrom,ROOM,freePlace,openEntrance,overlaps,problem,safePosition,spawn,walk,walkable} from '../aquarium-layout.js';
+import {aquaticPlants,reefLife,reefSize,finishes,layoutFrom,ROOM,freePlace,openEntrance,overlaps,problem,safePosition,spawn,walk,walkable} from '../aquarium-layout.js';
 import {createSaveSlots,SAVE_SLOTS_KEY} from '../save-slots.js';
 
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
@@ -103,8 +103,8 @@ test('large displays and high wall mounts require enough floor area and headroom
     assert.ok(plotError(gallery,withHeight(mask,8)));
   }
 });
-test('all 27 decorations have six distinct ranges, legacy sizes and non-tank objects stay unchanged',()=>{
-  assert.equal(Object.keys(decor).length,27);
+test('all 40 decorations have six distinct ranges, legacy sizes and non-tank objects stay unchanged',()=>{
+  assert.equal(Object.keys(decor).length,40);
   assert.deepEqual(Object.keys(decorTiers),['micro','small','medium','large','giant','titan']);
   for(const type of Object.keys(decor)){
     let previous=0;
@@ -120,6 +120,111 @@ test('all 27 decorations have six distinct ranges, legacy sizes and non-tank obj
     }
   }
   for(const type of ['bench','clock','ocean'])close(modelScale({type,tier:'titan'}),1);
+});
+test('five stones stack in order, respect sand height and do not overlap neighbouring decorations',()=>{
+  const stones=Object.keys(stackingStones).map((type,i)=>({...obj(type,0,0,i*.6,i+1),scale:1,tier:'medium'}));
+  const tank={...obj('wide'),items:stones,fill:100,bed:'sand'};
+  assert.equal(stones.length,5);
+  for(const o of stones)assert.equal(problem(o,stones,tank),'');
+  const loaded=layoutFrom({version:2,objects:[tank]});
+  assert.deepEqual(stonePile(stones[0],loaded.objects[0].items),stones);
+  assert.match(problem({...stones[0],id:6,z:.1},stones,tank),/重叠/);
+  assert.match(problem(obj('moss',0,0,0,7),stones,tank),/重叠/);
+  assert.match(problem(stones[0],stones,{...tank,levels:Array(32).fill(30)}),/缸盖/);
+  stones[1].scale=.6;
+  assert.match(problem(stones[1],stones,tank),/更宽/);
+  stones.splice(1,1);
+  assert.equal(problem(stones[0],stones,tank),'');
+  assert.deepEqual(layoutFrom({version:2,objects:[tank]}).objects[0].items,stones);
+});
+test('two tanks independently hold 120 pieces, including copies and restored layouts',()=>{
+  const layout={version:2,objects:[]};
+  for(const id of [1,2]){
+    const tank={...obj('wide',0,-id*2,0,id),items:[],bed:'sand',fill:100};
+    layout.objects.push(tank);
+    for(let i=0;i<120;i++){
+      const source={...obj(i%2?'slate':'moss'),tier:'micro',scale:1};
+      assert.equal(capacity(layout,tank,source),'');
+      const item=freePlace(tank.items,tank,source);
+      assert.ok(item&&Number.isFinite(item.x)&&Number.isFinite(item.z));
+      tank.items.push(item);
+    }
+    assert.match(capacity(layout,tank,tank.items[0]),/120/);
+  }
+  assert.deepEqual(layoutFrom(layout).objects,layout.objects);
+});
+test('partition finishes survive extension and reload, with old and invalid selections following the hall',()=>{
+  const panel=obj('partition',0,0,0);
+  const read=(...objects)=>layoutFrom({version:2,wall:'sea',objects}).objects;
+  for(const finish of Object.keys(finishes.wall)){
+    const a={...panel,finish},b={...nextPartition(a),id:2};
+    assert.equal(b.finish,finish);
+    assert.deepEqual(read(a,b),[a,b]);
+  }
+  assert.deepEqual(read(panel),[panel]);
+  assert.deepEqual(read({...panel,finish:'constructor'}),[panel]);
+  const bench=obj('bench',0,0,0);
+  assert.deepEqual(read({...bench,finish:'wood'}),[bench]);
+});
+test('one metre partitions connect end to end at arbitrary rotation and block walking',()=>{
+  assert.equal(sizes.partition.width,1);
+  for(const angle of [0,.73,Math.PI/2]){
+    const a=obj('partition',0,0,angle),b={...nextPartition(a),id:2};
+    close(Math.hypot(b.x,b.z),1);
+    assert.equal(problem(b,[a]),'');
+    assert.match(problem({...a,id:3},[a]),/重叠/);
+    assert.match(problem({...a,z:4.2},[]),/门口/);
+    assert.match(problem({...a,x:5},[]),/边界/);
+    const layout=layoutFrom({version:2,objects:[a,b]});
+    assert.deepEqual(layout.objects,[a,b]);
+    assert.equal(walkable(0,0,layout),false);
+    assert.equal(walkable(b.x/2,b.z/2,layout),false);
+  }
+});
+test('kelp reaches nine metres, adapts to all tanks and respects raised sand, anemones default to small',()=>{
+  for(const type of Object.keys(tanks)){
+    const tank={...obj(type),items:[]};
+    const kelp={...obj('giantKelp'),...reefSize(tank,'giantKelp')};
+    assert.equal(problem(kelp,[],tank),'',type);
+    if(type==='ocean'){
+      close(modelScale(kelp),9);
+      setZone(tank,tanks[type],-1,200);
+      assert.match(problem(kelp,[],tank),/缸盖/);
+      assert.equal(problem({...kelp,...reefSize(tank,kelp.type)},[],tank),'');
+    }
+    if(type==='abyss')close(modelScale(kelp),6.84);
+    for(const name of ['bubbleTip','violetTip','mintCarpet']){
+      const small={...obj(name),...reefSize(tank,name)};
+      assert.equal(small.tier,'small');close(shape(small).width,.19);
+      assert.equal(problem(small,[],tank),'');
+    }
+  }
+});
+test('eight distinct aquatic plants and reef decorations stay in bounds while swaying',()=>{
+  assert.equal(Object.keys(aquaticPlants).length,4);
+  assert.equal(Object.keys(reefLife).length,4);
+  for(const detail of [.45,.7,1]){
+    const forms=new Set();
+    for(const [type,spec] of Object.entries({...aquaticPlants,...reefLife})){
+      const g=new THREE.Group();
+      buildAquariumModel(g,type,{value:0},detail,true);
+      assert.equal(g.children.length,1);
+      const {geometry}=g.children[0],{position,motion,color}=geometry.attributes;
+      forms.add(geometry.index.count);
+      assert.equal(motion.count,position.count);assert.equal(color.count,position.count);
+      let minY=Infinity,maxY=0;
+      for(let i=0;i<position.count;i++){
+        const sway=.025*Math.abs(motion.getY(i));
+        minY=Math.min(minY,position.getY(i));
+        maxY=Math.max(maxY,position.getY(i));
+        if(position.getY(i)===0)assert.equal(sway,0);
+        assert.ok(Math.hypot(Math.abs(position.getX(i))+sway,position.getZ(i))<=spec.width/2,type);
+      }
+      assert.equal(minY,0);
+      if(type==='giantKelp')close(maxY,1);
+    }
+    assert.equal(forms.size,8);
+  }
 });
 test('tiered geometry stays above the bed and within the glass clearance at all detail levels',()=>{
   const point=new THREE.Vector3();
@@ -241,6 +346,40 @@ test('interpolated beds follow normalized zones and resize across tank types',()
   close(sandHeight(t,-.5,0),.22);close(sandHeight(t,.42,0),.02);
   close(sandHeight(t,-.25,0),.12);
   assert.equal(resizeBed({type:'wide'},t).length,32);
+});
+test('sand follows a soft brush in metres, relaxes slopes and restores terrain across all nine tank shapes',()=>{
+  for(const [type,size] of Object.entries(tanks)){
+    const t={...obj(type),items:[],bed:'sand',fill:82};
+    const radius=size.depth*.36;
+    assert.equal(brushSand(t,size,'raise',size.width,size.depth,radius,4),false);
+    if(size.circle)assert.equal(brushSand(t,size,'raise',size.width*.45,size.depth*.4,radius,4),false);
+    for(let i=0;i<14;i++)brushSand(t,size,'raise',0,0,radius,size.height*3);
+    assert.ok(validBed(t,t.sculpt,true,size));
+    const peak=sandHeight(t,0,0);
+    assert.ok(peak>sandHeight(t,radius*.65/size.width,0));
+    assert.ok(peak<=sandLimit(size)/100);
+    if(type==='wide')assert.ok(peak>.22);
+    const before=t.sculpt;
+    brushSand(t,size,'smooth',0,0,radius,3);
+    assert.ok(sandHeight(t,0,0)<=peak);
+    assert.notEqual(before,t.sculpt);
+    brushSand(t,size,'lower',0,0,radius,10);
+    assert.ok(sandHeight(t,0,0)<peak);
+    const mask=rectangle(36,34,12);t.z=-12;
+    assert.deepEqual(layoutFrom({version:2,mask,objects:[t]}).objects,[t]);
+    const resized=sampleSand({type:'wide'},t);
+    assert.equal(sandHeight({type:'wide',sculpt:resized},0,0),sandHeight(t,0,0));
+    setZone(t,size,-1,9999);assert.ok(!t.sculpt);assert.equal(t.levels[0],sandLimit(size));
+  }
+});
+test('brushing leaves distant zones intact, rejects corrupt saves and protects the tank lid',()=>{
+  const t={...obj('wide'),items:[],levels:Array.from({length:32},(_,i)=>i%8===0?70:5)};
+  brushSand(t,tanks.wide,'raise',1,0,.24,6);
+  close(sandHeight(t,-.5,0),.7);
+  setZone(t,tanks.wide,1,38);close(sandHeight(t,-.5,0),.7);
+  assert.ok(!layoutFrom({version:2,objects:[{...t,sculpt:[99]}]}).objects[0].sculpt);
+  setZone(t,tanks.wide,-1,60);
+  assert.match(problem({...obj('beacon'),tier:'medium'},[],t),/缸盖/);
 });
 test('a missing water setting means full, dry stays dry and invalid levels are bounded',()=>{
   const read=fill=>layoutFrom({version:2,objects:[{...obj('cube'),fill}]}).objects[0].fill;

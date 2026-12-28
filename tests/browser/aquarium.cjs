@@ -61,6 +61,22 @@ async function main(){
     await page.goto('http://127.0.0.1:'+server.address().port+'/');await ready();
     assert.ok(!requests.some(url=>url.includes('/aquarium.js')));
     let before=await save();
+    if(process.env.AQUARIUM_COLLECTION_ONLY){
+      if(!before){
+        await enter();await action('edit');await action('styles');await choice('sea');
+        await action('save');await action('exit');await left();
+      }
+      await require('./aquarium-collection.cjs')({page,save,saveKey,ready,enter,room,action,click,snap,left,out});
+      assert.deepEqual(errors,[]);return;
+    }
+    if(process.env.AQUARIUM_STONES_ONLY){
+      await require('./aquarium-stones.cjs')({page,save,saveKey,ready,enter,room,action,click,snap,left});
+      assert.deepEqual(errors,[]);return;
+    }
+    if(process.env.AQUARIUM_SANDBOX_ONLY){
+      await require('./aquarium-sandbox.cjs')({page,save,saveKey,ready,enter,room,action,click,snap,left});
+      assert.deepEqual(errors,[]);return;
+    }
     // An unavailable context must not leave an invisible room over the map.
     await page.evaluate(()=>{
       const getContext=HTMLCanvasElement.prototype.getContext;
@@ -87,16 +103,16 @@ async function main(){
     await action('styles');await choice('lagoon');await choice('ice');await snap('colors115');
     await action('preview');await snap('preview115');await action('preview');
     await page.mouse.click(480,110);await action('inside');await snap('catalog115');
-    assert.equal(await page.locator('[data-tab=ornaments] img').count(),27);
+    assert.equal(await page.locator('[data-tab=ornaments] img').count(),40);
     const previews=page.locator('#aquarium [data-add] img');
     await previews.evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
-    assert.equal(await previews.count(),48);
+    assert.equal(await previews.count(),62);
     assert.ok(await previews.evaluateAll(images=>images.every(img=>img.naturalWidth===150&&img.naturalHeight===104&&img.src.includes('/aquarium-images/')&&new URL(img.src).searchParams.has('v'))));
     const initialRequests=requests.filter(url=>url.includes('/aquarium-images/')).length;
     for(let i=0;i<6;i++){await action('sand');await action('ornaments');}
     assert.equal(requests.filter(url=>url.includes('/aquarium-images/')).length,initialRequests);
     assert.equal(await page.evaluate(()=>window.aquariumReads),0);
-    console.log('PASS 48 offline previews, repeated category switching, no live canvas readbacks or repeat downloads');
+    console.log('PASS 62 offline previews, repeated category switching, no live canvas readbacks or repeat downloads');
     await action('sand');await choice('coral');
     const level=page.locator('.aq-sand input');
     await level.press('Home');
@@ -105,7 +121,7 @@ async function main(){
     }
     await snap('sand115');await action('preview');await snap('landscape115');await action('save');
     const small=(await room()).layout;
-    assert.equal(small.objects[0].levels[0],22);assert.equal(small.objects[0].levels[31],2);
+    assert.equal(small.objects[0].levels[0],74);assert.equal(small.objects[0].levels[31],2);
     assert.equal(small.objects.length,8);assert.equal(small.objects.at(-1).y,2.4);
     await action('exit');await left();
     await require('./enter-lake.cjs')(page);await click('#settings-toggle');
@@ -393,6 +409,8 @@ async function main(){
     await action('exit');await left();await page.reload();await ready();await enter();
     assert.deepEqual((await room()).layout,{...migrated,wall:'white'});
     await action('exit');await left();
+    await require('./aquarium-sandbox.cjs')({page,save,saveKey,ready,enter,room,action,click,snap,left});
+    await require('./aquarium-stones.cjs')({page,save,saveKey,ready,enter,room,action,click,snap,left});
     assert.deepEqual(errors,[]);console.log('PASS legacy layout migration and refresh, no page or shader errors');
   }finally{await browser?.close();server.close();}
 }

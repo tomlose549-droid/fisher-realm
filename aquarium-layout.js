@@ -352,6 +352,7 @@ export function layoutFrom(data){
     const displaced=[];
     for(const record of ordered){
       if(!record||!choose(parent?decor:{...furniture,...hangings},record.type,null))continue;
+      if(parent&&isAnemone(record)&&['medium','large','giant','titan'].includes(record.tier))continue;
       const {id,type,x,z,yaw}=record;
       if(!Number.isSafeInteger(id)||id<1||id>1e9||list.some(o=>o.id===id)||![x,z,yaw].every(Number.isFinite))continue;
       const o={id,type,x,z,yaw};

@@ -153,6 +153,16 @@ test('coral attachment migration',()=>{
   assert.equal(saved.length,2);assert.equal(saved[1].id,2);
   assert.equal(saved[1].support,undefined);assert.equal(problem(saved[1],saved,tank),'');
 });
+test('stored medium and larger anemones are removed without affecting other ornaments',()=>{
+  const items=['micro','small','medium','large','giant','titan'].map((tier,i)=>({
+    ...obj('bubbleTip',(i-2.5)*.32,0,0,i+1),tier,scale:1
+  }));
+  items.push({...obj('branch',.8,0,0,7),tier:'medium',scale:1});
+  const tank={...obj('wide'),items,fill:100,bed:'sand'};
+  const restored=layoutFrom({version:2,objects:[tank]}).objects[0].items;
+  assert.deepEqual(restored.map(o=>o.id),[1,2,7]);
+  assert.deepEqual(restored.slice(0,2).map(o=>o.tier),['micro','small']);
+});
 test('two tanks independently hold 120 pieces, including copies and restored layouts',()=>{
   const layout={version:2,objects:[]};
   for(const id of [1,2]){

@@ -107,7 +107,7 @@ test('large displays and high wall mounts require enough floor area and headroom
   }
 });
 test('ordinary decorations have six tiers and anemones have two, non-tank objects stay unchanged',()=>{
-  assert.equal(Object.keys(decor).length,40);
+  assert.equal(Object.keys(decor).length,45);
   assert.deepEqual(Object.keys(decorTiers),['micro','small','medium','large','giant','titan']);
   for(const type of Object.keys(decor)){
     let previous=0;
@@ -332,8 +332,20 @@ test('kelp reaches nine metres, adapts to all tanks and respects raised sand, an
     }
   }
 });
-test('eight distinct aquatic plants and reef decorations stay in bounds while swaying',()=>{
-  assert.equal(Object.keys(aquaticPlants).length,4);
+test('riverbed decorations and broadleaf plants fit larger stone mounts and survive reload',()=>{
+  for(const type of ['anubias','dragonRidge','tangledRoots','pebbleBar','tigerLotus']){
+    const host={...obj('slate'),tier:'medium',scale:1};
+    const child={...obj(type,0,0,.4,2),tier:'small',scale:1};
+    const tank={...obj('wide'),items:[host,child],fill:100,bed:'sand'};
+    mountItem(child,host);
+    assert.equal(problem(child,tank.items,tank),'',type);
+    assert.deepEqual(layoutFrom({version:2,objects:[tank]}).objects,[tank]);
+    assert.ok(problem({...child,tier:'medium'},tank.items,tank),type);
+    assert.ok(problem({...child,support:undefined,x:1.76},tank.items,tank),type);
+  }
+});
+test('ten distinct aquatic plants and reef decorations stay in bounds while swaying',()=>{
+  assert.equal(Object.keys(aquaticPlants).length,6);
   assert.equal(Object.keys(reefLife).length,4);
   for(const detail of [.45,.7,1]){
     const forms=new Set();
@@ -356,7 +368,7 @@ test('eight distinct aquatic plants and reef decorations stay in bounds while sw
       assert.equal(minY,0);
       if(type==='giantKelp')close(maxY,1);
     }
-    assert.equal(forms.size,8);
+    assert.equal(forms.size,10);
   }
 });
 test('tiered geometry stays above the bed and within the glass clearance at all detail levels',()=>{

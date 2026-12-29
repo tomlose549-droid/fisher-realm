@@ -5,8 +5,9 @@ import {createResourceScope} from '../scene-resources.js';
 import {ROOM,STAND,isTank,modelScale,sizes,footprintOf,decorHeight,isStone,limits,stoneHeight,aquaticPlants,reefLife} from '../aquarium-layout.js';
 import {buildCollectible} from './aquarium-collection.js';
 import {plantGeometry} from './aquarium-plants.js';
+import {riverbedGeometry} from './aquarium-riverbed.js';
 import {reefGeometry} from './aquarium-reef.js';
-import {isAnemone,isCoral,coralSeat,supportLift,anemoneOffset,showpieces} from '../aquarium-layout.js';
+import {isAnemone,isCoral,coralSeat,supportLift,anemoneOffset,showpieces,riverbed} from '../aquarium-layout.js';
 
 const tau=Math.PI*2;
 function seed(n){return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);}
@@ -569,6 +570,11 @@ function syncStones(node,tank){
   }
 }
 export function buildAquariumModel(g,type,time,detail,tiered=false,seat=null){
+  if(Object.hasOwn(riverbed,type)){
+    const {width,depth}=riverbed[type];
+    mesh(g,riverbedGeometry(type,seed(267),detail,width,depth,decorHeight[type]),matte(0xffffff,{vertexColors:true}));
+    return;
+  }
   if(Object.hasOwn(reefLife,type))return foliageMesh(g,time,reefGeometry(type,seed(231),detail));
   if(Object.hasOwn(aquaticPlants,type))return foliageMesh(g,time,plantGeometry(type,seed(127),detail));
   const r=seed(51),wood=matte(0xbc8356),ink=matte(0x254142);

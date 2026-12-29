@@ -13,6 +13,9 @@ async function main(){
       const url=new URL(route.request().url());
       if(url.origin!=='http://aquarium.local')return route.abort();
       if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html>'});
+      if(/^\/aquarium-images\/paintings\/[a-z]+\.webp$/i.test(url.pathname)){
+        return route.fulfill({path:path.join(root,url.pathname),contentType:'image/webp'});
+      }
       if(!/^\/(?:vendor\/|rendering\/)?[a-z0-9.-]+\.js$/i.test(url.pathname))return route.abort();
       await route.fulfill({path:path.join(root,url.pathname),contentType:'text/javascript'});
     });
@@ -21,7 +24,7 @@ async function main(){
       const T=await import('/vendor/three.module.js');
       const {buildAquariumModel}=await import('/rendering/aquarium.js');
       const {furniture,decor,isTank}=await import('/aquarium-layout.js');
-      const {hangings,wallItem}=await import('/aquarium-plots.js');
+      const {hangings,paintings,wallItem}=await import('/aquarium-plots.js');
       const renderer=new T.WebGLRenderer({antialias:true});
       renderer.setSize(150,104,false);
       const stage=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.01,10);
@@ -34,7 +37,12 @@ async function main(){
       for(const type of Object.keys({...furniture,...decor,...hangings})){
         if(isTank({type})||(only.length&&!only.includes(type)))continue;
         const g=new T.Group();
+        const loaded=paintings[type]&&new Promise((resolve,reject)=>{
+          T.DefaultLoadingManager.onLoad=resolve;
+          T.DefaultLoadingManager.onError=reject;
+        });
         buildAquariumModel(g,type,{value:0},1);
+        if(loaded)await loaded;
         stage.add(g);
         const bounds=new T.Box3().setFromObject(g);
         floor.visible=!wallItem({type});

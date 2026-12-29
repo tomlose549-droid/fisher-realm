@@ -279,20 +279,89 @@ function crowded(a,b,tank,list){
 }
 // Partitions may touch at their ends, but cannot cross or occupy the same strip.
 function roomOverlap(a,b){
-  return overlaps(a,b,a.type==='partition'&&b.type==='partition'?-1e-6:.035);
+  const flush=a.type==='partition'&&(b.type==='partition'||wallItem(b))||b.type==='partition'&&wallItem(a);
+  return overlaps(a,b,flush?-1e-6:.035);
 }
-export function nextPartition(o,end=1){
-  return {...o,x:o.x+end*Math.cos(o.yaw),z:o.z-end*Math.sin(o.yaw)};
+export function nextPartition(o,end=1,list=[]){
+  const dx=end*partition.width*Math.cos(o.yaw),dz=-end*partition.width*Math.sin(o.yaw);
+  let next={...o,x:o.x+dx,z:o.z+dz};
+  // A middle segment can extend the whole row, including reversed panels.
+  for(let i=0;i<list.length;i++){
+    const neighbor=list.find(b=>b.type==='partition'&&Math.hypot(b.x-next.x,b.z-next.z)<1e-6&&
+      Math.abs(Math.sin(b.yaw-o.yaw))<1e-6);
+    if(!neighbor)break;
+    next={...neighbor,x:neighbor.x+dx,z:neighbor.z+dz,yaw:o.yaw};
+  }
+  return next;
+}
+export function snapPartition(o,list,mask){
+  let nearest=null,distance=.18;
+  for(const b of list){
+    if(b.type!=='partition'||b.id===o.id)continue;
+    for(const end of [-1,1]){
+      const {x,z,yaw}=nextPartition(b,end);
+      const d=Math.hypot(x-o.x,z-o.z);
+      if(d>=distance||problem({...o,x,z,yaw},list,null,mask))continue;
+      nearest={x,z,yaw};
+      distance=d;
+    }
+  }
+  return nearest;
+}
+// Join collinear panels into mounting surfaces, even across colour boundaries.
+// Anchors use the same x/z/yaw representation as perimeter art in legacy saves.
+const mountOffset=partition.depth/2+.064;
+export function partitionFaces(list){
+  const pending=new Set(list.filter(o=>o.type==='partition')),faces=[];
+  for(const start of pending){
+    pending.delete(start);
+    const panels=[start],c=Math.cos(start.yaw),s=Math.sin(start.yaw);
+    for(const dir of [-1,1]){
+      let last=start;
+      while(pending.size){
+        const next=[...pending].find(o=>Math.abs(Math.sin(o.yaw-start.yaw))<1e-6&&
+          Math.hypot(o.x-last.x-dir*c*partition.width,o.z-last.z+dir*s*partition.width)<1e-6);
+        if(!next)break;
+        pending.delete(next);
+        if(dir<0)panels.unshift(next);else panels.push(next);
+        last=next;
+      }
+    }
+    const x=(panels[0].x+panels.at(-1).x)/2,z=(panels[0].z+panels.at(-1).z)/2;
+    for(const side of [1,-1])faces.push({panels,width:panels.length*partition.width,
+      x:x+side*s*partition.depth/2,z:z+side*c*partition.depth/2,yaw:start.yaw+(side<0?Math.PI:0)});
+  }
+  return faces;
+}
+export function wallPose(o,x,z,mask,list){
+  return attach(o,x,z,mask,[...plot(mask).edges,...partitionFaces(list)]);
+}
+export function mountedOn(art,panel){
+  if(!wallItem(art)||panel.type!=='partition'||Math.abs(Math.sin(art.yaw-panel.yaw))>1e-6)return false;
+  const [along,normal]=axes(panel);
+  return Math.abs(project(art,panel,normal)-mountOffset)<1e-5&&
+    project(art,panel,along)<(partition.width+hangings[art.type].width)/2-1e-6;
+}
+// Recompute from the start of the gesture so dragging back never accumulates drift.
+export function moveWallArt(panel,list,before){
+  const original=before.find(o=>o.id===panel.id),angle=panel.yaw-original.yaw;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  for(const old of before){
+    if(!mountedOn(old,original))continue;
+    const x=old.x-original.x,z=old.z-original.z;
+    Object.assign(list.find(o=>o.id===old.id),{x:panel.x+x*c+z*s,z:panel.z-x*s+z*c,yaw:old.yaw+angle});
+  }
 }
 export function problem(o,list,parent,mask=FULL){
   if(!Number.isFinite(o.x)||!Number.isFinite(o.z))return '物件位置无效';
   if(isTank(o)&&plot(mask).height<headroom(o.type))return '含底座和缸盖，层高至少需要 '+headroom(o.type)+' 米';
   if(wallItem(o)){
-    const anchor=attach(o,o.x,o.z,mask);
-    if(!anchor||Math.hypot(o.x-anchor.x,o.z-anchor.z)>.001||anchor.yaw!==o.yaw)return '请将墙饰放在墙面上';
+    const anchor=wallPose(o,o.x,o.z,mask,list);
+    if(!anchor||Math.hypot(o.x-anchor.x,o.z-anchor.z)>.001||Math.cos(anchor.yaw-o.yaw)<.99999999)return '请将墙饰放在足够宽的墙面上';
     if(o.z>4.8&&Math.abs(o.x)<.83+sizes[o.type].width/2)return '请留出门口';
     if(o.y<hangings[o.type].height/2+.15||o.y>plot(mask).height-hangings[o.type].height/2-.12)return '墙饰超出墙面';
-    return list.some(b=>b.id!==o.id&&overlaps(o,b,.035)&&(!wallItem(b)?o.y-hangings[o.type].height/2<clearance(b):
+    if(plot(mask).edges.some(b=>overlaps(o,b,-1e-6)))return '墙饰超出展厅边界';
+    return list.some(b=>b.id!==o.id&&roomOverlap(o,b)&&(!wallItem(b)?o.y-hangings[o.type].height/2<clearance(b):
       Math.abs(o.y-b.y)<(hangings[o.type].height+hangings[b.type].height)/2+.02))?'墙饰位置重叠':'';
   }
   const frame=parent&&sizes[parent.type],edge=.033;
@@ -388,6 +457,7 @@ export function layoutFrom(data){
     const ordered=Array.isArray(records)?records.slice():[];
     // A dragged ornament can precede its support in older inventory order.
     if(parent)ordered.sort((a,b)=>rank(a)-rank(b));
+    else ordered.sort((a,b)=>Number(wallItem(a))-Number(wallItem(b)));
     function rank(r){return isAnemone(r)?2:r?.support?1:0;}
     const displaced=[];
     for(const record of ordered){
@@ -432,7 +502,7 @@ export function layoutFrom(data){
       if(safe)list.push({...safe,id:o.id});
       else throw Error('海葵无法安全安放，已停止加载以保护原存档');
     }
-    if(parent&&list.some(b=>b.support||isAnemone(b))){
+    if(parent?list.some(b=>b.support||isAnemone(b)):list.some(wallItem)){
       const order=new Map(records.map((r,i)=>[r?.id,i]));
       list.sort((a,b)=>order.get(a.id)-order.get(b.id));
     }
@@ -440,7 +510,7 @@ export function layoutFrom(data){
   load(data.objects,null);
   return layout;
 }
-export function freePlace(list,parent,source,mask=FULL){
+export function freePlace(list,parent,source,mask=FULL,preferred=null){
   const o=structuredClone(source);
   if(parent)mountItem(o,null);
   o.id=1;while(list.some(b=>b.id===o.id))o.id++;
@@ -488,10 +558,32 @@ export function freePlace(list,parent,source,mask=FULL){
   }
   if(wallItem(o)){
     o.y??=2.19;
+    const faces=partitionFaces(list);
+    if(preferred?.type==='partition'){
+      for(const face of faces.filter(f=>f.panels.includes(preferred))){
+        const pose=attach(o,preferred.x,preferred.z,mask,[face]);
+        if(pose&&!problem({...o,...pose},list,null,mask))return {...o,...pose};
+      }
+      return null;
+    }
+    if(wallItem(preferred)||source.id){
+      const ref=preferred??source;
+      for(const face of faces.filter(f=>f.panels.some(p=>mountedOn(ref,p)))){
+        const step=(hangings[ref.type].width+hangings[o.type].width)/2+.05;
+        for(const delta of [step,-step,0]){
+          const pose=attach(o,ref.x+delta*Math.cos(face.yaw),ref.z-delta*Math.sin(face.yaw),mask,[face]);
+          if(pose&&!problem({...o,...pose},list,null,mask))return {...o,...pose};
+        }
+      }
+    }
     for(const e of plot(mask).edges)for(let i=.5;i<e.width&&i<=1+list.length*3;i+=.25){
       const offset=e.width>10?Math.min(e.width/2-.01,i-.5):i-e.width/2;
       Object.assign(o,attach(o,e.x+offset*Math.cos(e.yaw),e.z-offset*Math.sin(e.yaw),mask));
       if(!problem(o,list,null,mask))return o;
+    }
+    for(const face of faces)for(const panel of face.panels){
+      const pose=attach(o,panel.x,panel.z,mask,[face]);
+      if(pose&&!problem({...o,...pose},list,null,mask))return {...o,...pose};
     }
     return null;
   }

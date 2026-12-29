@@ -68,6 +68,9 @@ export const seascapes={
   pagoda:disc('五重塔',.43),torii:rect('朱红鸟居',.62,.21),ruins:rect('古柱遗迹',.57,.28),
   tubes:disc('蓝管海绵',.36),fanCoral:rect('晚霞海扇',.53,.21),plates:disc('紫叶珊瑚',.44)
 };
+export const riverbed={
+  dragonRidge:rect('青龙石峰',.66,.39),tangledRoots:rect('盘根沉木',.78,.44),pebbleBar:rect('溪谷卵石',.63,.37)
+};
 export const partition=rect('隔墙 · 1 米',1,.12);
 export const furniture={...tanks,...showpieces,partition,bench:rect('橡木凳',1.46,.48),pot:disc('盆栽',.74),lantern:disc('落地灯',.46),...exhibits};
 export const stackingStones={
@@ -77,7 +80,8 @@ export const stackingStones={
 export const isStone=o=>!!o&&Object.hasOwn(stackingStones,o.type);
 export const aquaticPlants={
   pennywort:disc('铜钱草',.42),rotala:disc('红宫廷',.38),
-  corkscrew:disc('螺旋苦草',.31),cabomba:disc('绿菊草',.4)
+  corkscrew:disc('螺旋苦草',.31),cabomba:disc('绿菊草',.4),
+  anubias:disc('波叶水榕',.48),tigerLotus:disc('红虎斑睡莲',.54)
 };
 export const reefLife={
   giantKelp:disc('巨型海带',.36),bubbleTip:disc('泡泡海葵',.4),
@@ -88,6 +92,7 @@ export const isCoral=o=>!!o&&['branch','fanCoral','plates'].includes(o.type);
 export const anemoneTier=tier=>tier==='micro'?'micro':'small';
 export const coralCapacity=o=>shape(o).width*.4;
 export const decor={
+  ...riverbed,
   ...reefLife,
   ...aquaticPlants,
   ...stackingStones,
@@ -111,7 +116,8 @@ export const decorHeight={
   meadow:.55,ribbon:.64,ruby:.48,rock:.46,wood:.52,moss:.13,arch:.42,branch:.44,shell:.15,
   jar:.37,spire:.60,lotus:.46,fern:.34,crystal:.47,bridge:.29,beacon:.76,wreck:.54,
   treasure:.31,divingBell:.40,anchor:.52,submarine:.39,pagoda:.56,torii:.49,ruins:.57,
-  tubes:.43,fanCoral:.34,plates:.34
+  tubes:.43,fanCoral:.34,plates:.34,
+  dragonRidge:.51,tangledRoots:.52,pebbleBar:.16,anubias:.35,tigerLotus:.49
 };
 // Recommend the tallest legal kelp for an unscaled template. A tier chosen
 // explicitly in the editor always takes precedence over the suggestions.
@@ -178,7 +184,8 @@ const bases={
   rock:[42,28],wood:[76,21],moss:[20],shell:[26],jar:[30],spire:[31,14],
   crystal:[31,14],bridge:[70,31],arch:[69,22],beacon:[34],wreck:[76,27],
   treasure:[35,29],divingBell:[32],anchor:[42,19],submarine:[49,20],
-  pagoda:[30,30],torii:[60,17],ruins:[54,24],tubes:[31],fanCoral:[52,13],plates:[40]
+  pagoda:[30,30],torii:[60,17],ruins:[54,24],tubes:[31],fanCoral:[52,13],plates:[40],
+  dragonRidge:[64,38],tangledRoots:[68,36],pebbleBar:[62,36],anubias:[16],tigerLotus:[14]
 };
 export function footprintOf(o){
   const base=bases[o.type];

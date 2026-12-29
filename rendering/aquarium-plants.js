@@ -40,7 +40,53 @@ export function plantGeometry(type,random,detail){
       }
     }
   }
-  if(type==='pennywort'){
+  if(type==='anubias'){
+    // Young leaves stand upright in the centre. Mature blades spread out
+    // from the rhizome, with a raised midrib and rippled, rolled margins.
+    const n=low?13:19,rows=high?18:12,cols=low?6:10;
+    for(let i=0;i<n;i++){
+      const a=i*2.4+.63,f=Math.sqrt(i/n),h=.178-.132*f+.029*random();
+      const path=t=>radial([0,h*t,0],a,.074*f*(.22+.78*t*t),0);
+      stalk(path,.004,new Color(0x79b748));
+      const base=path(1),width=.04+.018*random(),roll=random()-.5;
+      const green=new Color(0x197142).lerp(new Color(0x9ed943),.66*(1-f)+.26*random());
+      for(let j=0;j<=rows;j++){
+        const t=j/rows,w=width*Math.sin(Math.PI*t)**.65*(1.17-.4*t);
+        const axis=radial(base,a,(.068+.074*f)*t,(.118-.148*f)*t+.045*Math.sin(t*Math.PI));
+        for(let l=0;l<=cols;l++){
+          const u=2*l/cols-1,ripple=Math.sin(t*27+u*2+i);
+          const side=w*u*(1+.065*ripple),vein=Math.cos(37*t-5*Math.abs(u));
+          const p=radial(axis,a+tau/4,side,side*roll+w*u*u*(.16*ripple-.36)+w*.035*vein);
+          const k=vertex(p,green,(.64+.44*t+.16*u+.088*vein)*(u===0?1.53:1));
+          if(j&&l)join(k,cols+1);
+        }
+      }
+    }
+  }else if(type==='tigerLotus'){
+    // Leave the sinus open behind the petiole. Each pad has its own
+    // radial veins, copper highlights and irregular wine-red markings.
+    const n=low?8:11,sectors=high?48:low?24:36,rings=low?5:8;
+    for(let i=0;i<n;i++){
+      const a=i*2.4+.15,f=Math.sqrt(i/n),h=.364-.288*f*f+random()*.042;
+      const path=t=>radial(radial([0,h*t,0],a,.169*f*(.1+.9*t),0),a+tau/4,.024*Math.sin(Math.PI*t),0);
+      stalk(path,.0036,new Color(0xbc683c));
+      const base=path(1),r=.074+.022*random(),roll=.064*(random()-.5),tilt=.032+.026*Math.cos(4*i);
+      const red=new Color(0x9d2636).lerp(new Color(0xf69141),random()*.73);
+      const wine=new Color(0x651339),tone=new Color();
+      for(let j=0;j<=sectors;j++){
+        const b=(2*j/sectors-1)*(Math.PI-.16),u=Math.cos(b),v=Math.sin(b);
+        for(let l=0;l<=rings;l++){
+          const t=l/rings,d=r*t*(.96+.04*Math.sin(7*b+i));
+          const p=radial(radial(base,a,d*u,tilt*t*u),a+tau/4,d*v,
+            .014*t*t+.009*t*Math.sin(5*b+i)+roll*t*v);
+          const spots=Math.sin(11*t*u+i)*Math.cos(14*t*v)+.38*Math.sin(20*t*v+i);
+          tone.copy(red).lerp(wine,Math.max(0,Math.min(.82,spots*1.6-.58)));
+          const k=vertex(p,tone,(.89+.22*Math.sin(a+b)+.33*(j%(sectors/12)===0)+.2*(1-t))*(1-.34*f*f));
+          if(j&&l)join(k,rings+1);
+        }
+      }
+    }
+  }else if(type==='pennywort'){
     // Tilted, shallow cups with scalloped rims and spokes radiating from the petiole.
     const n=low?12:17,sectors=high?40:20;
     for(let i=0;i<n;i++){

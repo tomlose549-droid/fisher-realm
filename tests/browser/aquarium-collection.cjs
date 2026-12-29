@@ -45,10 +45,10 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   const positions=[[-2.36,-.78],[-1.34,-.94],[-3.55,-3.8],[2.39,-1.05],[3.34,-3.72],[1.32,-1.48],[-3.45,-2]];
   for(const [i,{type}] of furniture.entries())await place(type,...positions[i]);
   await action('walls');
-  const walls=await filter('walls',6);
+  const walls=(await filter('walls',11)).slice(0,6);
   for(const [i,{type}] of walls.entries())await place(type,[-3.61,-2.26,-.98,.45,1.83,3.43][i],-4.936);
-  assert.equal(new Set(catalog.map(o=>o.type)).size,45);
-  assert.equal(new Set(catalog.map(o=>o.img)).size,45);
+  assert.equal(new Set(catalog.map(o=>o.type)).size,50);
+  assert.equal(new Set(catalog.map(o=>o.img)).size,50);
   const sheet=await page.context().browser().newPage();
   await sheet.setViewportSize({width:1100,height:935});
   await sheet.setContent('<style>body{background:#173e40;color:#fff9e4;margin:28px;font:17px Microsoft YaHei,sans-serif}h2{font-size:24px;font-weight:500;letter-spacing:2px}main{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}div{background:#f0f5f0;color:#173e40;text-align:center;padding:6px 0 12px;border-radius:12px}img{display:block;margin:0 auto 4px}</style><h2>水族馆　·　缸内造景 / 展厅摆件 / 墙饰</h2><main></main>');
@@ -69,7 +69,7 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   assert.equal(draft.objects.length,14);assert.equal(draft.objects[0].items.length,12);
   await action('exit');await left();await page.reload();await ready();await enter();
   assert.deepEqual((await room()).layout,draft);await action('exit');await left();
-  console.log('PASS 45 collection thumbnails, filters, free placement, save and reload');
+  console.log('PASS 50 collection thumbnails, filters, free placement, save and reload');
   await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,slots]);
   await page.reload();await ready();await enter();await action('edit');
   await place('wide',0,-2);await action('inside');await click('[data-tier=large]');

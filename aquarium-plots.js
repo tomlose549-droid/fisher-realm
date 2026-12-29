@@ -140,17 +140,24 @@ export const wallArt={
   porthole:{name:'落日舷窗',width:.85,height:.85},compass:{name:'罗盘星',width:.84,height:.84},
   weaving:{name:'山岚挂毯',width:.83,height:1.04},lunar:{name:'月相挂饰',width:1.32,height:.37}
 };
+export const paintings={
+  mistPeaks:{name:'云岫归舟',width:.88,height:.88},
+  tideTower:{name:'潮汐灯塔',width:.88,height:.88},
+  moonJellies:{name:'海月流光',width:.88,height:.88},
+  lilyRain:{name:'雨后新荷',width:.88,height:.88},
+  starHarbor:{name:'极光夜航',width:.88,height:.88}
+};
 export const hangings={
-  ...wallArt,
+  ...wallArt,...paintings,
   print:{name:'林影画',width:.78,height:.86},clock:{name:'黄铜钟',width:.61,height:.61},
   sconce:{name:'月弧壁灯',width:.44,height:.68},shelf:{name:'绿植架',width:.84,height:.67},
   wave:{name:'浪纹浮雕',width:.91,height:.47}
 };
 export const wallItem=o=>!!o&&Object.hasOwn(hangings,o.type);
 // Project onto the inward side of the closest wall run. Recesses and islands use the same data.
-export function attach(o,x,z,mask){
+export function attach(o,x,z,mask,edges=plot(mask).edges){
   let best=Infinity,pose=null;
-  for(const edge of plot(mask).edges){
+  for(const edge of edges){
     const limit=(edge.width-hangings[o.type].width)/2-.025;
     if(limit<0)continue;
     const a=Math.cos(edge.yaw),b=Math.sin(edge.yaw);

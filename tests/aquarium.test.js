@@ -2,7 +2,8 @@ import {START,FULL,plot,validMask,attach,sandHeight,resizeBed,brushSand,sampleSa
 import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTiers,decorHeight,modelScale,shape,stackingStones,stonePile,capacity,nextPartition} from '../aquarium-layout.js';
 import {wallArt,rectangle,withHeight,changeCell,inPlot} from '../aquarium-plots.js';
 import {buildCollectible} from '../rendering/aquarium-collection.js';
-import {exhibitLimit,exhibitStart,placeExhibit,showpieces} from '../aquarium-layout.js';
+import {exhibitLimit,exhibitStart,placeExhibit,showpieces,snapPartition,wallPose,mountedOn,moveWallArt} from '../aquarium-layout.js';
+import {hangings,paintings} from '../aquarium-plots.js';
 import {buildAquariumModel} from '../rendering/aquarium.js';
 import {isAnemone,coralSeat,supportLift,mountItem,moveWithLoad,stoneHeight,anemoneOffset} from '../aquarium-layout.js';
 import * as THREE from '../vendor/three.module.js';
@@ -250,6 +251,52 @@ test('partition finishes survive extension and reload, with old and invalid sele
   assert.deepEqual(read({...panel,finish:'constructor'}),[panel]);
   const bench=obj('bench',0,0,0);
   assert.deepEqual(read({...bench,finish:'wood'}),[bench]);
+});
+test('drag joins both ends of a rotated wall and skips occupied ends and borders',()=>{
+  const first=obj('partition',0,0,.7),second={...nextPartition(first),id:2};
+  const reversed={...second,yaw:second.yaw+Math.PI};
+  const third=nextPartition(first,1,[first,reversed]);
+  close(third.x,2*Math.cos(.7));close(third.z,-2*Math.sin(.7));
+  const moving=obj('partition',third.x+.08,third.z,0,3);
+  const joint=snapPartition(moving,[first,second,moving],FULL);
+  assert.deepEqual(joint,{x:third.x,z:third.z,yaw:.7});
+  assert.equal(snapPartition({...moving,x:second.x,z:second.z},[first,second],FULL),null);
+  assert.equal(snapPartition(obj('partition',-2,0,0,3),[obj('partition',-1,0)],START),null);
+  const left=nextPartition(first,-1);
+  assert.equal(snapPartition({...moving,x:left.x,z:left.z+.09},[first],FULL).yaw,.7);
+});
+test('all hangings can mount on either side of joined panels, including across a joint',()=>{
+  assert.equal(Object.keys(paintings).length,5);
+  for(const yaw of [0,.73,Math.PI/2]){
+    const first=obj('partition',0,0,yaw),second={...nextPartition(first),yaw:yaw+Math.PI,id:2};
+    for(const type in hangings){
+      const source=obj(type);
+      const art=freePlace([first,second],null,source,FULL,first);
+      assert.ok(art&&mountedOn(art,first),type);
+      assert.equal(mountedOn(art,second),type==='lunar');
+      const list=[first,second,art];
+      const back=freePlace(list,null,source,FULL,first);
+      assert.ok(back&&mountedOn(back,first));
+      close(Math.cos(art.yaw-back.yaw),-1);
+      assert.match(problem({...art,id:5},list,null,FULL),/重叠/);
+      const saved=[back,second,art,first];
+      assert.deepEqual(layoutFrom({version:2,objects:saved}).objects,saved);
+    }
+    assert.equal(freePlace([first],null,obj('lunar'),FULL,first),null);
+    const art=freePlace([first,second],null,obj('lunar'),FULL,first);
+    assert.match(problem(art,[first],null,FULL),/足够宽/);
+  }
+});
+test('wall art follows its panel rigidly and can switch back to a perimeter wall',()=>{
+  const p=obj('partition'),art=freePlace([p],null,obj('mistPeaks'),FULL,p);
+  const list=[p,art],before=structuredClone(list);
+  Object.assign(p,{x:1,z:-1,yaw:Math.PI/2});
+  moveWallArt(p,list,before);moveWallArt(p,list,before);
+  close(art.x,1.124);close(art.z,-1);close(art.yaw,p.yaw);
+  assert.equal(problem(art,list,null,FULL),'');
+  Object.assign(art,wallPose(art,1,-5,FULL,list));
+  assert.ok(!mountedOn(art,p));assert.equal(problem(art,list,null,FULL),'');
+  close(art.z,-4.936);
 });
 test('one metre partitions connect end to end at arbitrary rotation and block walking',()=>{
   assert.equal(sizes.partition.width,1);

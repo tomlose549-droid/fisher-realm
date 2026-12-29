@@ -1,4 +1,5 @@
-import {bedValues,hangings,plot,sandHeight,wallItem} from '../aquarium-plots.js';
+import {bedValues,hangings,paintings,plot,sandHeight,wallItem} from '../aquarium-plots.js';
+import {assetUrl} from '../release-assets.js';
 import * as T from '../vendor/three.module.js';
 import {createResourceScope} from '../scene-resources.js';
 import {ROOM,STAND,isTank,modelScale,sizes,footprintOf,decorHeight,isStone,limits,stoneHeight,aquaticPlants,reefLife} from '../aquarium-layout.js';
@@ -62,7 +63,7 @@ function floorMap(repeat){
   });
 }
 function wallMap(style){
-  return paint(2048,410,(c,w,h)=>{
+  const map=paint(2048,410,(c,w,h)=>{
     gradient(c,w,h,{
       white:['#d2d4cd','#faf9f4','#f2f1ea','#e5e6df','#c1c4bd'],
       wood:['#ba9367','#f7d4ac','#deb88e','#be936e','#926843'],
@@ -82,10 +83,11 @@ function wallMap(style){
         c.lineTo(w,h);c.fill();
       }
     }
-    for(let i=1;i<10;i++){c.fillStyle='#263b4025';c.fillRect(w*i/10,0,1,h);}
     for(const x of [352,782,1266,1696])wash(c,x,12,205,410,'#fff3d582');
     gradient(c,w,55,['#ffedc0c9','#ffe9b000']);
   });
+  map.wrapS=T.MirroredRepeatWrapping;
+  return map;
 }
 function panelMap(n){
   return paint(480,480,(c,w,h)=>{
@@ -125,7 +127,6 @@ function buildHall(world,mask){
   })}),light=flat(0xfffbe6),metal=flat(0x485852),oak=flat(0xb08861);
   const H=area.height,walls=[];
   floor.map.wrapS=floor.map.wrapT=ceiling.map.wrapS=ceiling.map.wrapT=T.RepeatWrapping;
-  wall.map.wrapS=T.RepeatWrapping;
   for(const run of area.runs){
     const {x,z,width,depth}=run;
     const tile=plane(ground,width,depth,floor,x,0,z);
@@ -164,7 +165,7 @@ function buildHall(world,mask){
   let current='white';
   function apply(layout){
     if(current!==layout.wall){
-      current=layout.wall;wall.map.dispose();wall.map=wallMap(current);wall.map.wrapS=T.RepeatWrapping;
+      current=layout.wall;wall.map.dispose();wall.map=wallMap(current);
     }
     const [tone,bulb,power]={
       day:[0xffffff,0xfffdeb,1],warm:[0xffd6a4,0xffe5a4,.86],blue:[0x688eae,0x9edfff,.36],
@@ -584,10 +585,20 @@ export function buildAquariumModel(g,type,time,detail,tiered=false,seat=null){
     for(const side of [-1,1]){
       box(g,1,.045,.008,wood,0,2.975,side*.055);
       box(g,1,.026,.008,brass,0,.106,side*.055);
-      box(g,.026,2.82,.008,wood,-.48,1.53,side*.055);
     }
     bakeParts(g);
     box(g,1,2.91,.102,flat(0xfaf9f4),0,1.545,0).name='partition-face';
+  }else if(Object.hasOwn(paintings,type)){
+    const {width:w,height:h}=paintings[type];
+    // Stepped walnut frame, narrow brass inlay and a recessed linen mat.
+    box(g,w,h,.055,matte(0x503529),0,0,-.033);
+    box(g,w-.032,h-.032,.014,brass,0,0,-.003);
+    box(g,w-.049,h-.049,.009,ink,0,0,.006);
+    box(g,w-.064,h-.064,.006,matte(0xf6eed8),0,0,.012);
+    bakeParts(g);
+    const map=new T.TextureLoader().load(assetUrl('./aquarium-images/paintings/'+type+'.webp'));
+    map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+    plane(g,w-.13,h-.13,flat(0xffffff,{map}),0,0,.016);
   }else if(buildCollectible(g,type,sizes[type],hangings[type])){
     bakeParts(g);
     if(type==='mapleGarden')g.children[0].material.side=T.DoubleSide;
@@ -776,7 +787,7 @@ export function createGallery(canvas,settings){
     let material=room.wall;
     if(o.finish&&o.finish!==room.finish){
       if(!finishes.has(o.finish)){
-        const map=wallMap(o.finish);map.wrapS=T.RepeatWrapping;
+        const map=wallMap(o.finish);
         finishes.set(o.finish,flat(0xffffff,{map}));
       }
       material=finishes.get(o.finish);
@@ -785,12 +796,14 @@ export function createGallery(canvas,settings){
     node.face.material=material;
     // Project along the wall so adjacent one-metre sections form a single
     // continuous pattern on both faces. The cap shows the finish in plan view.
-    const offset=o.x*Math.cos(o.yaw)-o.z*Math.sin(o.yaw);
-    if(node.offset===offset)return;
-    node.offset=offset;
+    const c=Math.cos(o.yaw),s=Math.sin(o.yaw);
+    const direction=(Math.abs(c)<1e-8?s:c)<0?-1:1;
+    const offset=o.x*c-o.z*s;
+    if(node.offset===offset&&node.direction===direction)return;
+    node.offset=offset;node.direction=direction;
     const {position,normal,uv}=node.face.geometry.attributes;
     for(let i=0;i<uv.count;i++){
-      const u=.5+(offset+position.getX(i))/10;
+      const u=.5+direction*(offset+position.getX(i))/10;
       const v=normal.getY(i)===0?(position.getY(i)+1.545)/3:.5+position.getZ(i);
       uv.setXY(i,u,v);
     }

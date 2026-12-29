@@ -123,17 +123,24 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   };
   const floor=async()=>(await room()).layout.objects;
   for(const type of ['whaleSong','clipper','mapleGarden']){
-    await startHall();
-    await place(type,0,-1.65);
-    assert.equal((await floor())[0].scale,1);
+    await startHall('@[5,[[-5,-5,5,5]]]');
+    await place(type,0,-3.1);
+    assert.equal((await floor())[0].scale,1.5);
+    assert.equal(await page.locator('.aq-size input').getAttribute('max'),'150');
+    await page.locator('.aq-size input').fill('100');
+    await page.locator('.aq-size input').fill('150');
+    assert.equal((await floor())[0].scale,1.5);
     await page.locator('.aq-size input').fill('65');await action('left');
     await action('copy');assert.equal((await floor()).length,2);
     await action('undo');await action('undo');await action('undo');
-    assert.equal((await floor())[0].scale,1);
+    assert.equal((await floor())[0].scale,1.5);
     const draft=(await room()).layout;
     await action('save');await action('exit');await left();await page.reload();await ready();await enter();
     assert.deepEqual((await room()).layout,draft);
-    await snap('hall-'+type);
+    await page.mouse.move(640,370);await page.mouse.down();
+    await page.mouse.move(640,324,{steps:3});await page.mouse.up();
+    await page.waitForFunction(()=>worldMap.getState().aquarium.position.pitch>0);
+    await snap('enlarged-'+type);
     for(const y of [350,390,450,520,560]){
       await page.mouse.click(640,y);
       if((await room()).interaction.target===1)break;
@@ -145,25 +152,33 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   }
   await startHall();
   const trio=['orrery','pearlShell','seaNettle'];
-  for(const [i,type] of trio.entries())await place(type,(i-1)*1.58,-.79);
+  for(const [i,type] of trio.entries())await place(type,(i-1)*2.25,-1.95);
+  assert.ok((await floor()).every(o=>o.scale===1.5));
   await action('save');await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});
-  await snap('hall-large');await action('exit');await left();
+  await snap('enlarged-large');await action('exit');await left();
   await page.reload();await ready();await enter();
   assert.deepEqual((await floor()).map(o=>o.type),trio);
-  await action('edit');await place('cube',0,-3);await action('inside');
+  await action('edit');await place('cube',0,-4);await action('inside');
+  await click('[data-add=slate]');
+  assert.equal(await page.locator('.aq-size input').getAttribute('max'),'100');
   for(const type of [...trio,'whaleSong','clipper','mapleGarden']){
     assert.equal(await page.locator('[data-tab=ornaments] [data-add='+type+']').count(),0);
   }
   await action('cancel');await action('exit');await left();
-  // A 2 m wide hall only fits the 3.4 m sculpture at the last fallback size.
+  await startHall('0'.repeat(30)+'0001111000'.repeat(7));
+  await click('[data-add=clipper]');
+  assert.equal((await floor())[0].scale,1.09);
+  assert.equal(await page.locator('.aq-size input').getAttribute('max'),'109');
+  await action('cancel');await action('exit');await left();
+  // The original 3.4 m sculpture fits at 53% with clearance in a 2 m hall.
   await startHall('0'.repeat(30)+'0000110000'.repeat(7));
   await click('[data-add=whaleSong]');
-  assert.equal((await floor())[0].scale,.4);
+  assert.equal((await floor())[0].scale,.53);
   await action('save');
   assert.equal((await room()).mode,'walk',await page.innerText('#aquarium [role=status]'));
   await action('exit');await left();
   await page.reload();await ready();await enter();
-  assert.equal((await floor())[0].scale,.4);
+  assert.equal((await floor())[0].scale,.53);
   await action('exit');await left();
   console.log('PASS six floor exhibits, gallery inspection, resizing, copy, undo, reload and tank exclusion');
 };

@@ -1,5 +1,5 @@
 import {chooseLand} from './aquarium-land-ui.js';
-import {anemoneTier,coralCapacity,isAnemone,isCoral,mountItem,moveWithLoad,occupant,showpieces,supportOf} from './aquarium-layout.js';
+import {anemoneTier,coralCapacity,exhibitLimit,exhibitMax,exhibitStart,isAnemone,isCoral,mountItem,moveWithLoad,occupant,showpieces,supportOf} from './aquarium-layout.js';
 import {assetUrl} from './release-assets.js';
 import {attach,bedGrid,bedValues,brushSand,hangings,plot,resizeBed,sampleSand,sandHeight,sandLimit,setZone,wallArt,wallItem} from './aquarium-plots.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
@@ -56,7 +56,7 @@ function loadPreviews(tab){
 const catalog=(list,additions)=>'<label class="aq-new"><input type="checkbox">只看新增 · '+Object.keys(additions).length+' 件</label>'+
   '<div class="aq-catalog">'+Object.entries(list).map(([type,s])=>
   '<button '+(Object.hasOwn(additions,type)?'data-fresh ':'')+'data-add="'+type+'" title="添加'+s.name+'">'+ (drawings[type]?icon(type):'')+s.name+
-  (s.tier?'<small>'+decorTiers[s.tier].label+' · '+lengthLabel(decorTiers[s.tier].span)+'</small>':
+  (s.tier?'<small>'+decorTiers[s.tier].label+' · 最大 '+lengthLabel(decorTiers[s.tier].span*exhibitMax/100)+'</small>':
     isTank({type})?'<small>'+footprint(s)+' m'+(s.height>=7?' · 高'+s.height+'m':'')+'</small>':'')+'</button>').join('')+'</div>';
 function createPanel(){
   const el=document.createElement('section');
@@ -305,6 +305,7 @@ export function openAquarium(store,onExit){
       const degrees=Math.round(o.yaw*180/Math.PI);
       slider.value=((degrees+540)%360)-180;
       if(inside||showpieces[o.type]){
+        sizeSlider.max=inside?100:exhibitLimit(o.type,layout.mask);
         sizeSlider.value=Math.round((o.scale??1)*100);
         const spec=decorTiers[showpieces[o.type]?.tier??o.tier];
         find('.aq-size b').textContent=spec?.label??'原尺寸';
@@ -468,6 +469,8 @@ export function openAquarium(store,onExit){
     const limit=capacity(layout,parent(),source);
     if(limit){say(limit);return;}
     const area=plot(layout.mask),cx=view.x+(parent()?0:area.x),cz=view.z+(parent()?0:area.z);
+    const newExhibit=showpieces[source.type]&&!source.id;
+    if(newExhibit)source.scale=exhibitStart(source.type,layout.mask);
     if(!exact&&view.zoom>1&&!source.id){source.x=cx;source.z=cz;}
     let o;
     if(exact){
@@ -476,11 +479,12 @@ export function openAquarium(store,onExit){
       if(error){say(error);return;}
     }else o=freePlace(list(),parent(),source,layout.mask);
     // Keep copies exact. Only new pieces can shrink to fit the current plot or tank.
-    if(!o&&(parent()||showpieces[source.type])&&!source.id){
-      for(const scale of [.8,.6,.4]){
+    if(!o&&(parent()||newExhibit)&&!source.id){
+      for(let percent=newExhibit?exhibitMax-10:80;percent>=40;percent-=newExhibit?10:20){
+        const scale=percent/100;
         if(scale>=(source.scale??1))continue;
         o=freePlace(list(),parent(),{...source,scale},layout.mask);
-        if(o){say('已按剩余空间缩至 '+scale*100+'%');break;}
+        if(o)break;
       }
     }
     if(!o){
@@ -489,6 +493,8 @@ export function openAquarium(store,onExit){
       return;
     }
     if(parent()||showpieces[o.type])o.scale??=1;
+    if(newExhibit&&o.scale*100<exhibitMax)say('已按层高和可用空间调整至 '+Math.round(o.scale*100)+'%');
+    if(parent()&&o.scale<(source.scale??1))say('已按剩余空间缩至 '+Math.round(o.scale*100)+'%');
     if(view.zoom>1&&(Math.abs(o.x-cx)*scale>canvas.clientWidth*.45||Math.abs(o.z-cz)*scale>canvas.clientHeight*.45)){
       view.x+=o.x-cx;view.z+=o.z-cz;clampView();
     }

@@ -2,7 +2,7 @@ import {START,FULL,plot,validMask,attach,sandHeight,resizeBed,brushSand,sampleSa
 import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTiers,decorHeight,modelScale,shape,stackingStones,stonePile,capacity,nextPartition} from '../aquarium-layout.js';
 import {wallArt,rectangle,withHeight,changeCell,inPlot} from '../aquarium-plots.js';
 import {buildCollectible} from '../rendering/aquarium-collection.js';
-import {showpieces} from '../aquarium-layout.js';
+import {exhibitLimit,exhibitStart,showpieces} from '../aquarium-layout.js';
 import {buildAquariumModel} from '../rendering/aquarium.js';
 import {isAnemone,coralSeat,supportLift,mountItem,moveWithLoad,stoneHeight,anemoneOffset} from '../aquarium-layout.js';
 import * as THREE from '../vendor/three.module.js';
@@ -148,6 +148,28 @@ test('three giant and three large floor exhibits fit the hall and stay outside t
     const saved={...floor,scale:.65,yaw:Math.PI/3};
     assert.deepEqual(layoutFrom({version:2,mask:START,objects:[saved]}).objects,[saved]);
   }
+});
+test('hall exhibits enlarge to 150% without changing existing layouts or tank sizes',()=>{
+  const tall=rectangle(10,10,5);
+  for(const [type,s] of Object.entries(showpieces)){
+    const large={...obj(type),scale:1.5};
+    assert.equal(exhibitStart(type,tall),1.5);
+    assert.equal(modelScale({...large,scale:2}),1.5);
+    close(shape(large).width,1.5*s.width);
+    assert.equal(problem(large,[],null,tall),'');
+    assert.equal(walkable(s.width*.75,0,{mask:tall,objects:[large]}),false);
+    assert.ok(problem({...large,x:5-s.width*.6},[],null,tall));
+    if(s.tier==='giant')assert.match(problem(large,[],null,START),/层高/);
+    const scale=exhibitStart(type,START);
+    assert.ok(scale>1&&scale<=exhibitLimit(type,START)/100);
+    assert.equal(problem({...large,scale},[],null,START),'');
+    for(const value of [.4,.65,1,1.5]){
+      const saved={...large,scale:value};
+      assert.deepEqual(layoutFrom({version:2,mask:tall,objects:[saved]}).objects,[saved]);
+    }
+  }
+  const stone={type:'slate',tier:'large'};
+  close(modelScale({...stone,scale:1.5}),modelScale(stone));
 });
 test('five stones stack in order, respect sand height and do not overlap neighbouring decorations',()=>{
   const stones=Object.keys(stackingStones).map((type,i)=>({...obj(type,0,0,i*.6,i+1),scale:1,tier:'medium'}));

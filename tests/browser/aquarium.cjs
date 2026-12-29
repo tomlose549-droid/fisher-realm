@@ -110,7 +110,7 @@ async function main(){
     await action('styles');await choice('lagoon');await choice('ice');await snap('colors115');
     await action('preview');await snap('preview115');await action('preview');
     await page.mouse.click(480,110);await action('inside');await snap('catalog115');
-    assert.equal(await page.locator('[data-tab=ornaments] img').count(),46);
+    assert.equal(await page.locator('[data-tab=ornaments] img').count(),40);
     const previews=page.locator('#aquarium [data-add] img');
     await previews.evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
     assert.equal(await previews.count(),68);

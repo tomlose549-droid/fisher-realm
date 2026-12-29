@@ -1,11 +1,237 @@
 import * as T from '../vendor/three.module.js';
 
-// Centimetres in model space. The collection builder centres, fits and bakes
-// all parts once per template, including the furthest coral and crystal tips.
 const tau=Math.PI*2,signs=[-1,1];
-const gilt=0xdca052,light=0xffdf95,midnight=0x173048,bronze=0x8e5932;
-const jade=0x408b83,patina=0x275962,ivory=0xf5deb9,blue=0x1477aa;
+const gilt=0xdca052,light=0xffdf95,midnight=0x132739,bronze=0x8e5932;
+const patina=0x275962,ivory=0xf5deb9;
 
+function pedestal(p,w,d,h){
+  for(const [y,r,thickness,c] of [[.07,1,.14,midnight],[.16,.97,.04,gilt],[.52,.92,.68,0x203b44],[.88,.96,.045,gilt],[.95,1,.10,midnight]]){
+    p.drum(0,h*y,0,w*r,w*r,h*thickness,c,48).scale.z=d/w;
+  }
+  p.box(0,.53*h,d*.92,w*.45,h*.32,.25,gilt);
+  for(const s of signs)p.box(0,(.53+s*.056)*h,d*.92+.15,w*(s<0?.2:.29),h*.025,.1,bronze);
+}
+
+// Parametric skins for curved sails, fins and the glazed bells. Each
+// surface shares its normals across the grid, including the reverse face.
+function skin(p,cols,rows,at,color){
+  const pos=[],idx=[];
+  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+    pos.push(...at(i/cols,j/rows));
+    const k=j*(cols+1)+i;
+    if(i&&j)idx.push(k-cols-2,k-cols-1,k,k-cols-2,k,k-1);
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setIndex(idx);g.computeVertexNormals();
+  const n=g.attributes.normal.array,count=pos.length/3;
+  g.setAttribute('normal',new T.Float32BufferAttribute([...n,...n.map(x=>-x)],3));
+  g.setAttribute('position',new T.Float32BufferAttribute([...pos,...pos],3));
+  g.setIndex([...idx,...idx.reverse().map(k=>k+count)]);
+  return p.add(g,0,0,0,color);
+}
+
+function whaleSong(p){
+  const {curve,oval,bar}=p;
+  pedestal(p,42,16,10);
+  // The two whales share an arched spine but differ in scale and roll.
+  function whale(x,y,z,k,roll){
+    const at=(u,v,w)=>[x+u*k,y+k*(v*Math.cos(roll)-w*Math.sin(roll)),z+k*(v*Math.sin(roll)+w*Math.cos(roll))];
+    const spine=new T.CatmullRomCurve3([
+      [-48,8,0],[-47,9,5],[-43,10,8],[-32,11,10.5],[-18,11,11],[-4,8,9.8],[10,2,7],
+      [24,-5,4.6],[34,-6,2.7],[42,-2,2.1],[45,1,0]
+    ].map(v=>new T.Vector3(...v)));
+    const section=(u,a)=>{
+      const v=spine.getPoint(u);
+      return at(v.x,v.y+v.z*Math.cos(a),.88*v.z*Math.sin(a));
+    };
+    const body=0x206879,belly=0xb1d8cd;
+    skin(p,42,18,(u,t)=>section(u,(t-.5)*3.77),body);
+    skin(p,42,12,(u,t)=>section(u,1.885+t*(tau-3.77)),belly);
+    for(const s of signs){
+      const line=(a,start,end)=>Array.from({length:14},(_,i)=>section(start+(end-start)*i/13,s*a));
+      curve(line(1.88,.01,.82),.34*k,gilt);
+      curve(line(1.62,.015,.305),.38*k,midnight);
+      for(let j=0;j<7;j++)curve(line(2.05+j*.155,.06,.44+j*.018),.16*k,0x5a9394);
+      const eye=section(.312,1.51*s);
+      oval(...eye,1.3*k,1.2*k,.88*k,gilt);
+      oval(eye[0],eye[1],eye[2]+s*.52*k,.87*k,.81*k,.71*k,midnight);
+      // Long swept pectoral fins and a notched two-lobed fluke.
+      skin(p,20,10,(u,t)=>at(-18+23*u+3*Math.sin(u*3)+(t-.5)*10*Math.sqrt(1-u),
+        7-27*u+8*u*u+1.6*Math.sin(t*Math.PI)*(1-u),s*(6+12*u)),0x154c62);
+      skin(p,18,10,(u,t)=>at(42+u*11+(t-.5)*(6+9*Math.sin(u*Math.PI))*(1-u**3),
+        -2+u*9+(t-.5)*5*(1-u)+1.2*Math.sin(u*4),s*u*17),body);
+    }
+    skin(p,16,5,(u,v)=>at(8+13*u+4*v,8-9*u+6*v*Math.sin(Math.PI*u),0),body);
+  }
+  for(const s of signs){
+    for(let i=0;i<3;i++){
+      const b=i*3;
+      curve([[s*(28-b),9,0],[s*(18-b),17,-2],[s*4,25,-4],[s*(5+b),35,-6],[s*(8+b),49,-5]],1.2-i*.24,i===1?light:gilt);
+    }
+  }
+  whale(0,46,-4,1,-.2);
+  whale(-10,24,9,.49,.29);
+  bar([-12,9,7],[-12,26,9],.9,gilt);
+}
+
+function clipper(p){
+  const {box,drum,curve,bar,oval}=p,wood=0x703e27,cord=0x493328;
+  pedestal(p,43,13,8);
+  for(const x of [-22,20]){
+    box(x,11,0,2,6,15,wood);
+    for(const s of signs)bar([x,10,s*6],[x,16,s*9],.8,gilt);
+  }
+  // Loft the hull up from its keel to the two swept gunwales.
+  const side=(u,v,s)=>{
+    const end=Math.abs(u*2-1);
+    return [(u-.5)*(73+13*v),12+14*v+5*end**3,s*(1+9*Math.sin(v*1.66))*(1-u**4)*(.73+.27*Math.sin(u*4))];
+  };
+  for(const s of signs){
+    skin(p,36,10,(u,v)=>side(u,v,s),0x1b3547);
+    for(const h of [.22,.49,.88,1]){
+      const line=Array.from({length:23},(_,i)=>side(i/22,h,s));
+      curve(line,h===1?.7:.38,h===.22?wood:gilt);
+    }
+    for(let i=0;i<14;i++){
+      const [x,y,z]=side(.045+.054*i,.68,s);
+      oval(x,y,z,1.1,1.1,.55,gilt);oval(x,y,z+s*.27,.76,.76,.49,midnight);
+    }
+  }
+  skin(p,32,3,(u,v)=>side(u,1,2*v-1),0xb17545);
+  skin(p,6,6,(u,v)=>side(0,u,2*v-1),wood);
+  box(-34,31,0,13,7,15,wood);box(-34,35,0,14,1,16,midnight);
+  for(let i=0;i<5;i++)box(-39+i*2.5,32,7.6,1.7,2.4,.4,light);
+  bar([33,27,0],[57,39,0],.87,wood,.33);
+  for(const [x,h,w] of [[-27,67,18],[-2,79,26],[23,69,20]]){
+    bar([x,26,0],[x,h,0],1,wood,.42);
+    for(let i=-1;i<=1;i++)bar([x+i*4,26,-6],[x,h-11,-1],.15,cord);
+    const top=h-6;
+    drum(x,top,0,2.1,1.3,1.5,gilt);
+    skin(p,10,2,(u,v)=>[x-11*u,h-v*(3.4-u*2)-1.4*u,1.6*Math.sin(8*u)],0xb83634);
+    for(let j=0;j<3;j++){
+      const y=top-2-j*(top-33)/3,span=w*(.59+j*.205),drop=(top-33)/3-1;
+      const sail=(u,v)=>[x+(u-.5)*span*(1+.12*v)+1.6*Math.sin(v*3.14),
+        y-drop*v-1.6*v*Math.sin(Math.PI*u),(.5-u)*span*.23+4*Math.sin(Math.PI*v)+1.4];
+      bar(sail(-.07,0),sail(1.07,0),.41,wood);
+      skin(p,12,9,sail,j===1?0xffe7b3:0xfff4d6);
+      for(let i=0;i<=5;i++)curve(Array.from({length:6},(_,k)=>sail(i/5,k/5)),.105,0xc69258);
+      curve([sail(0,1),sail(.5,1),sail(1,1)],.23,bronze);
+    }
+  }
+  for(const [x,h,ex,eh] of [[-41,32,-27,66],[-27,66,-2,78],[-2,78,23,68],[23,68,57,39]]){
+    bar([x,h,0],[ex,eh,0],.19,cord);
+  }
+  skin(p,10,6,(u,v)=>[26+u*27+9*v*(1-u),64-26*u-24*v*(1-u),-2-Math.sin(Math.PI*v)*3*(1-u)],ivory);
+}
+
+function mapleGarden(p){
+  let state=69821;
+  const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+  pedestal(p,47,24,12);
+  p.oval(0,11,0,45,4,22,0x485937);
+  for(let i=0;i<19;i++){
+    const a=i*2.4,r=7+random()*30,x=Math.cos(a)*r,z=Math.sin(a)*r*.48;
+    const m=p.add(new T.DodecahedronGeometry(1),x,14,z,i%2?0x354346:0x5c625f);
+    m.scale.set(5,2+random()*6,5);m.rotation.y=i;
+    p.oval(x+1,16,z,6,2+random()*2,5,i%2?0x889b42:0x607b37);
+  }
+  // Layered sprays of individually angled maple leaves. Build by colour
+  // in small batches so the editor never has to manage a node per leaf.
+  const autumn=[0x862629,0xbb3420,0xe54921,0xf9701f,0xffac36,0x9d2621];
+  const clouds=autumn.map(()=>[]);
+  function spray(x,y,z,r){
+    for(let i=0;i<170;i++){
+      const a=random()*tau,d=Math.sqrt(random()),dx=r*d*Math.cos(a),dz=r*d*Math.sin(a)*.79;
+      const dy=(random()-.4)*r*.37+r*.29*(1-d*d);
+      const size=.8+random()*1.65,angle=random()*tau;
+      const shade=Math.max(0,Math.min(4,Math.floor(1+dy*6/r+random()*1.8)));
+      const buf=clouds[random()<.14?5:shade],c=Math.cos(angle),s=Math.sin(angle);
+      const vertex=(u,v,h)=>[x+dx+size*(u*c-v*s),y+dy+size*h,z+dz+size*(u*s+v*c)];
+      const root=vertex(0,0,.12),pitch=random()-.64;
+      for(let j=-1;j<=1;j++){
+        const tip=vertex(j*.76,j===0?1.5:.87,pitch);
+        const l=vertex(j*.42-.33,.44,-.24),b=vertex(j*.42+.33,.44,.02);
+        buf.push(...root,...l,...tip,...root,...tip,...b);
+      }
+    }
+  }
+  const bark=0x503129;
+  function limb(path,thickness){
+    const axis=new T.CatmullRomCurve3(path.map(v=>new T.Vector3(...v)));
+    const steps=path.length*4,geo=new T.TubeGeometry(axis,steps,thickness,8);
+    const pos=geo.attributes.position;
+    for(let i=0;i<=steps;i++){
+      const center=axis.getPointAt(i/steps);
+      for(let j=0;j<=8;j++){
+        const index=i*9+j;
+        const v=new T.Vector3().fromBufferAttribute(pos,index).lerp(center,.88*i/steps);
+        pos.setXYZ(index,v.x,v.y,v.z);
+      }
+    }
+    geo.computeVertexNormals();
+    p.add(geo,0,0,0,bark);
+  }
+  for(let i=0;i<9;i++)limb([[-8,22,0],[-9+Math.sin(i*2.4)*10,17,Math.cos(i*2.4)*8],[-9+Math.sin(i*2.4)*15,14,Math.cos(i*2.4)*11]],2.6);
+  const spine=[[-9,16,0],[-12,25,-1],[-8,33,1],[2,39,1],[5,45,-1],[1,54,-2],[6,61,0],[3,67,2]];
+  limb(spine,5.3);
+  const pads=[[-33,38,1,13,2],[26,38,-5,14,3],[-19,46,-12,14,3],
+    [33,48,6,13,4],[-26,53,7,16,4],[6,48,12,12,4],[18,56,-10,17,5],
+    [-9,59,-5,16,5],[15,62,7,14,6],[1,67,1,15,6]];
+  for(const [x,y,z,r,j] of pads){
+    const start=spine[j],bend=[(start[0]+x)*.5,y-7,z*.62],end=[x,y-3,z];
+    limb([start,bend,end,[x+1,y+2,z]],1.9);
+    for(let k=0;k<4;k++){
+      const a=k*2.4,tx=x+Math.sin(a)*r*.48,tz=z+Math.cos(a)*r*.39;
+      limb([bend,[tx*.78+bend[0]*.22,y-3+Math.sin(a)*2,tz], [tx,y,tz]],.83);
+      spray(tx,y+random()*2,tz,r*.7);
+    }
+  }
+  for(const [i,pos] of clouds.entries()){
+    for(let j=0;j<pos.length;j+=27000){
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(pos.slice(j,j+27000),3));g.computeVertexNormals();
+      p.add(g,0,0,0,autumn[i]);
+    }
+  }
+  // Stone garden lantern nestled among the rocks.
+  for(const [y,r,b,h,c] of [[18,5,6,3,0x647172],[23,2,2.7,9,0x83918c],[28,5,3,2,0x526061],
+    [32,3,3,6,0xffc870],[36,6,7,1,0x374848],[38,1,6,4,0x506261],[41,1.2,1.5,2,0x76827a]]){
+    p.drum(20,y,10,r,b,h,c,6);
+  }
+  for(let i=0;i<6;i++)p.drum(20+3.2*Math.cos(i*tau/6),32,10+3.2*Math.sin(i*tau/6),.4,.4,7,0x3c4947,6);
+}
+
+function seaNettle(p){
+  pedestal(p,20,20,8);
+  // The rear brass arm curves above the bell and holds the glass mobile.
+  p.curve([[0,8,-11],[-11,20,-13],[-21,48,-12],[-13,65,-6],[0,68,0],[2,64,0]],1.13,gilt);
+  p.oval(2,63,0,2,2,2,light);
+  const bell=(a,v)=>{
+    const r=17*Math.sin(v*1.53)*(1+.048*Math.cos(a*16)*v);
+    return [2+r*Math.cos(a),45+17*Math.cos(v*1.55)+1.4*Math.cos(a*16)*v**5,r*Math.sin(a)];
+  };
+  const enamel=[0x166694,0x1a91ac,0x43c5c3,0x9ee5ce];
+  for(let j=0;j<4;j++)skin(p,80,5,(u,v)=>bell(tau*u,(j+v)*.25),enamel[j]);
+  for(let i=0;i<16;i++){
+    const a=i*tau/16;
+    p.curve(Array.from({length:8},(_,j)=>bell(a,j/7)),.26,i%2?light:0x91e2d8);
+    const [x,y,z]=bell(a,1);
+    p.oval(x,y,z,.79,.84,.79,light);
+    const h=15+13*(.5+.5*Math.sin(i*5));
+    p.curve(Array.from({length:14},(_,j)=>{
+      const t=j/13;
+      return [x+t*(3.4*Math.sin(t*9+i)-4),y-t*h,z*(1-.42*t)+t*Math.sin(t*11+i)*2];
+    }),.29,i%2?0x43b5c2:gilt);
+  }
+  for(let i=0;i<6;i++){
+    const a=tau*i/6;
+    skin(p,4,36,(u,t)=>{
+      const r=(7+Math.cos(t*19+i)*1.7)*(1-.48*t)+(u-.5)*4.6;
+      return [2+Math.cos(a+t*6)*r-5*t,47-t*(32+4*Math.sin(i*7))+1.5*u*Math.sin(t*28),Math.sin(a+t*6)*r];
+    },i%2?0xa9ebe1:0x379daf);
+  }
+}
 
 function lathe(p,x,y,z,profile,color,segments=24){
   const geo=new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),segments);
@@ -19,153 +245,6 @@ function plinth(p,y,r){
 }
 function pearl(p,x,y,z,r){
   p.add(new T.SphereGeometry(r,32,20),x,y,z,0xe1f7ff);
-}
-
-function sentinel(p){
-  const {oval,drum,ring,bar,curve,relief}=p;
-  plinth(p,0,16);
-  // A cast bronze guardian, with a pleated mantle falling around the feet.
-  const robe=[[14,7],[13,10],[9,23],[7,34],[6,40],[8,46],[9,50],[4,53],[0,53]];
-  lathe(p,0,0,0,robe,jade,28).scale.z=.72;
-  for(let i=0;i<18;i++){
-    const a=tau*i/18;
-    const pleat=robe.slice(0,6).map(([r,y])=>[r*Math.cos(a+.011*y),y,.72*r*Math.sin(a+.011*y)]);
-    curve(pleat,i%3===0?.68:.45,i%3===0?gilt:0x65a999);
-  }
-  for(const y of [38,40])drum(0,y,0,6.8,7.2,1.2,gilt).scale.z=.79;
-  for(const s of signs){
-    const shoulder=[s*8,50,0],elbow=[s*14,39,1],hand=s<0?[-19,45,5]:[19,52,3];
-    oval(...shoulder,4,3.5,4,patina);
-    bar(shoulder,elbow,3.2,jade,2.4);
-    bar(elbow,hand,2.45,jade,1.64);
-    oval(...hand,2.2,2.6,2,jade);
-    ring(s*8,50,3.6,2.6,.54,gilt);
-    curve([[s*8,52,0],[s*11,36,-5],[s*15,23,-7],[s*13,9,-4]],2.8,patina);
-    curve([[s*8,52,2],[s*11,36,-2.6],[s*15,23,-4.6],[s*13,9,-1.6]],.56,gilt);
-    curve([[s*9,51,3],[s*6,48,5],[0,45,6.2]],1,gilt);
-  }
-  oval(0,45,7,1.8,2.6,1,0x71e8de);
-  drum(0,54,0,3,3.6,6,jade);
-  oval(0,61,-2,7,9,6,patina);
-  oval(0,60,1,5.6,7.6,5.8,0x76b1a1);
-  for(const s of signs){
-    oval(s*2.3,61,6.15,1.36,.4,.4,midnight).rotation.z=s*.15;
-    curve([[s*4.3,63,5],[s*2.5,63,6.1],[s*.6,62.4,6.5]],.4,patina);
-    ring(s*5.9,58,2,1.6,.46,gilt);
-    for(let i=0;i<3;i++)curve([[s*4,66,3-i*2],[s*(6+i),60,2-i*2],[s*(6+i),55,-i],[s*(8+i),51,-1-i]],.97,patina);
-  }
-  oval(0,59.8,6.7,.8,1.8,.81,jade);
-  oval(0,57.6,6.2,1.45,.35,.33,patina);
-  ring(0,61,-5,14,.95,gilt);ring(0,61,-5,12,.47,light);
-  for(let i=-5;i<=5;i++){
-    const a=i*.26,x=Math.sin(a),y=Math.cos(a);
-    bar([14*x,61+14*y,-5],[x*(i%2?17:19),61+y*(i%2?17:19),-5],1,light,.09);
-  }
-  drum(0,65,0,6.4,6,2,gilt);
-  for(let i=-2;i<=2;i++){
-    const x=i*2.55;
-    relief([[x-1.6,65],[x,73-Math.abs(i)*2],[x+1.6,65]],4.5-.48*i*i,1,light);
-  }
-  oval(0,65,5.9,1.4,1.9,.9,blue);
-  // Pearl in one hand, three-tined bronze spear in the other.
-  pearl(p,-19,50,5,4.3);
-  drum(19,35,3,.85,1.04,68,gilt);
-  for(const s of signs)curve([[19,64,3],[19+s*4.5,67,3],[19+s*5,73,3]],.86,gilt);
-  for(const s of [-1,0,1]){
-    const x=19+s*5,y=s?72:75;
-    bar([x,y-4,3],[x,y,3],.94,gilt);
-    bar([x,y,3],[x,y+6,3],1.6,light,.04);
-  }
-}
-
-function palace(p){
-  const {box,drum,bar,ring,relief,oval}=p;
-  function dome(x,y,z,r){
-    drum(x,y,z,r,r*1.05,2,gilt);
-    lathe(p,x,y,z,[[r,0],[r*1.06,r*.31],[r*.94,r*.64],[r*.63,r*.89],[r*.21,r*1.12],[0,r*1.4]],blue);
-    const ribs=r>10?12:r>5?8:0;
-    for(let i=0;i<ribs;i++){
-      const a=tau*i/ribs;
-      p.curve([[1,0],[1.06,.31],[.94,.64],[.63,.89],[.21,1.12],[0,1.4]].map(([k,h])=>
-        [x+Math.cos(a)*r*k,y+h*r,z+Math.sin(a)*r*k]),r*.027,0x65cdce);
-    }
-    bar([x,y+r*1.18,z],[x,y+r*1.63,z],.64,gilt,.12);
-    oval(x,y+r*1.42,z,1,1,1,light);
-  }
-  for(let i=0;i<3;i++)box(0,1+i*2,0,96-i*4,2,42-i*2,i===1?bronze:ivory);
-  box(0,16,-5,82,21,21,0xd5b086);
-  for(const s of signs){
-    for(const x of [19,30]){
-      box(s*x,13,7,9,14,2,midnight);
-      p.disc(s*x,20,7,4.6,2,midnight);
-      ring(s*x,20,8,4.6,.88,gilt,Math.PI);
-      for(const side of signs){
-        const column=s*x+side*4.6;
-        drum(column,13,8,.76,1,14,ivory,8);
-        for(const y of [7,19])drum(column,y,8,1.26,1.26,1.5,gilt,8);
-      }
-      for(let i=0;i<5;i++)drum(s*x-4+i*2,8,10,.29,.4,4,ivory,6);
-      box(s*x,10,10,10,.68,.86,gilt);
-    }
-    const x=s*40;
-    drum(x,20,1,4.6,6,29,ivory,8);
-    for(const y of [10,28,34,43])drum(x,y,1,6,5,1.7,gilt,8);
-    drum(x,39,1,4,4,9,midnight,8);
-    for(let i=0;i<8;i++){
-      const a=tau*i/8;
-      drum(x+4*Math.cos(a),39,1+4*Math.sin(a),.5,.6,8,ivory,6);
-    }
-    dome(x,44,1,4.5);dome(s*24,28,-5,8);
-  }
-  for(const y of [25,27])box(0,y,-2,82,1.6,26,y===25?jade:gilt);
-  box(0,24,0,28,36,31,ivory);
-  drum(0,44,0,14,15,5,patina,16);dome(0,47,0,14);
-  for(const s of signs){
-    drum(s*13,24,16,1.1,1.5,36,ivory,12);
-    for(const y of [8,37,42])drum(s*13,y,16,1.7,1.7,1,gilt);
-    dome(s*13,43,16,2.1);
-  }
-  for(const [w,h,z,c] of [[11,38,15.5,blue],[9.6,36,16,gilt],[8.8,35,16.5,midnight]]){
-    relief([[-w,6],[-w,h-12],[-w*.76,h-6],[0,h],[w*.76,h-6],[w,h-12],[w,6]],z,.6,c);
-  }
-  for(let i=-3;i<=3;i++)box(i*2.15,14,17.4,1.96,16,1,0x207579);
-  ring(0,26,17.5,3.3,.55,gilt);oval(0,26,17.6,1.4,1.4,.7,light);
-}
-
-function moonReef(p){
-  const {add,oval,bar,drum}=p;
-  const rock=[0x36535b,0x49696c,0x5b7773,0x597879,0x7f9286],red=0xef6254;
-  function boulder(x,y,z,r,i){
-    const m=add(new T.DodecahedronGeometry(1),x,y,z,rock[i%5]);
-    m.rotation.set(i*.92,i*.42,i*.23);
-    m.scale.set(r,r*(.82+.18*Math.sin(i)),r*.96);
-  }
-  for(let i=0;i<23;i++){
-    const a=-.67+i*.201,x=32*Math.cos(a),y=28+32*Math.sin(a);
-    boulder(x,y,0,11+2*Math.cos(3*i),i);
-    boulder(x+3*Math.sin(i),y-1,7,6+2*Math.cos(i),i+1);
-    if(i%2===0)oval(x,y+4,9,6,2,5,i%3?0x69a657:0x9bb74d).rotation.z=a-1.57;
-  }
-  for(const s of signs){
-    for(let i=0;i<6;i++)boulder(s*(20+i*4),5,i%2?4:-5,7+i%3,i);
-    for(let i=0;i<5;i++){
-      const x=s*(26+i*2.8),z=11+Math.sin(i*2)*3,h=11+i%3*3;
-      drum(x,h*.5,z,2,1.4,h,0xe89836,8);
-      drum(x,h,z,1.5,1.5,.3,0x923e34,8);
-    }
-    for(let i=0;i<5;i++){
-      const x=s*(28+i),y=21+i*3;
-      drum(x,y,12,6-i*.45,1.8,2.5,i%2?0xef7669:0xba4881,12).rotation.z=s*.23;
-    }
-  }
-  function coral(x,y,z,a,h,n){
-    const end=[x+h*Math.sin(a),y+h*Math.cos(a),z+Math.sin(x)*1.1];
-    bar([x,y,z],end,n*.35+.32,n===0?0xff9b69:red,n*.3+.28,6);
-    if(n)for(const s of signs)coral(...end,a*.79+s*.56,h*.69,n-1);
-    else oval(...end,.65,.74,.65,0xffc080);
-  }
-  coral(-17,55,5,-.48,10,3);coral(21,49,7,.53,8,3);
-  coral(-16,4,8,-.13,7,3);coral(37,4,-3,.25,8,3);
 }
 
 function orrery(p){
@@ -231,35 +310,12 @@ function pearlShell(p){
   for(const s of signs)for(let i=0;i<4;i++)oval(s*(10+3*i),8+i*.6,15-4*i,2.6,2.6,2.6,0xffe4ad);
 }
 
-function amethyst(p){
-  const {add,bar}=p;
-  const colors=[0x7140c6,0xb392ef,0x9969ec,0x59298e,0x997bdf];
-  function crystal(x,y,z,r,h,a,i){
-    const tip=[x+h*Math.sin(a),y+h*Math.cos(a),z+h*.13];
-    const cap=[tip[0]+r*Math.sin(a)*1.6,tip[1]+r*Math.cos(a)*1.6,tip[2]+r*.21];
-    bar([x,y,z],tip,r*.8,colors[i%5],r,6);
-    bar(tip,cap,r,i%2?0xd6beff:0xb4a1ff,0,6);
-  }
-  p.oval(0,23,-3,29,23,10,0x391f60);
-  for(let i=0;i<16;i++){
-    const a=-.35+i*.255,x=27*Math.cos(a),y=17+29*Math.sin(a);
-    const m=add(new T.IcosahedronGeometry(11,0),x,y,0,0x354158);
-    m.rotation.set(i,i*.73,0);m.scale.z=1.4;
-    for(let j=0;j<3;j++){
-      const r=21+j*3,b=a+j*.084;
-      crystal(r*Math.cos(b),17+r*Math.sin(b),8+j*1.8,2.24,2.6+2*Math.sin(i*5+j),b+Math.PI/2,i+j);
-    }
-  }
-  for(let i=0;i<12;i++){
-    const x=(i-5.5)*5;
-    const m=add(new T.DodecahedronGeometry(9),x,6,1,i%2?0x485672:0x26354b);
-    m.rotation.y=i*2.3;
-    m.scale.set(1,.93,1.7);
-    crystal(x,7,8,3.3,5+4*Math.cos(i),.48*Math.sin(i),i);
-  }
-  for(let i=-2;i<=2;i++)crystal(i*5,4,6,4.6,27-Math.abs(i)*7+3*Math.sin(4*i),i*.25+.1,i+3);
-  for(const s of signs)crystal(s*25,4,12,4,11,s*.46,2);
-}
-export function buildShowpiece(type,parts){
-  ({sentinel,palace,moonReef,orrery,pearlShell,amethyst})[type](parts);
+export function buildShowpiece(type,p){
+  if(type==='pearlShell'){
+    pedestal(p,36,23,20);
+    const raised={...p,add:(geo,x,y,z,c)=>p.add(geo,x,y+20,z+2,c),
+      oval:(x,y,z,...args)=>p.oval(x,y+20,z+2,...args),
+      curve:(path,...args)=>p.curve(path.map(([x,y,z])=>[x,y+20,z+2]),...args)};
+    pearlShell(raised);
+  }else ({whaleSong,clipper,mapleGarden,orrery,seaNettle})[type](p);
 }

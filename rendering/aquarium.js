@@ -5,7 +5,7 @@ import {ROOM,STAND,isTank,modelScale,sizes,footprintOf,decorHeight,isStone,limit
 import {buildCollectible} from './aquarium-collection.js';
 import {plantGeometry} from './aquarium-plants.js';
 import {reefGeometry} from './aquarium-reef.js';
-import {isAnemone,isCoral,coralSeat,supportLift,anemoneOffset} from '../aquarium-layout.js';
+import {isAnemone,isCoral,coralSeat,supportLift,anemoneOffset,showpieces} from '../aquarium-layout.js';
 
 const tau=Math.PI*2;
 function seed(n){return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);}
@@ -590,6 +590,7 @@ export function buildAquariumModel(g,type,time,detail,tiered=false,seat=null){
     box(g,1,2.91,.102,flat(0xfaf9f4),0,1.545,0).name='partition-face';
   }else if(buildCollectible(g,type,sizes[type],hangings[type])){
     bakeParts(g);
+    if(type==='mapleGarden')g.children[0].material.side=T.DoubleSide;
   }else if(type==='print'){
     box(g,.78,.86,.05,wood,0,0,-.025);
     plane(g,.71,.79,flat(0xffffff,{map:panelMap(1)}),0,0,.004);
@@ -971,8 +972,9 @@ export function createGallery(canvas,settings){
       if(camera.zoom!==(p.zoom??1)){camera.zoom=p.zoom??1;camera.updateProjectionMatrix();}
       if(p.inspect){
         const root=objects.get(p.inspect).root,mid=root.position.clone();
-        mid.y=root.userData.height/2;
-        const dist=Math.max(root.userData.height,1)*1.45;
+        const piece=showpieces[objects.get(p.inspect).type];
+        mid.y=root.userData.height*root.scale.y/2;
+        const dist=piece?Math.max(root.userData.height,piece.width/camera.aspect,piece.depth)*root.scale.y*1.5:Math.max(root.userData.height,1)*1.45;
         camera.position.setFromSphericalCoords(dist,Math.PI/2+p.pitch,p.yaw).add(mid);
         camera.lookAt(mid);
       }else{

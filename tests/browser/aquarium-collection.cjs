@@ -32,7 +32,7 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
     assert.ok(Math.hypot(item.x-x,item.z-z)<.1,type+' was not placed '+JSON.stringify(item));
   }
   await place('vista',0,-3.35);await action('inside');
-  const scenes=await filter('ornaments',31);
+  const scenes=await filter('ornaments',25);
   const locations={
     beacon:[-2.12,-.41],wreck:[-1.21,-.36],torii:[.08,-.48],pagoda:[.74,-.39],
     ruins:[1.59,-.38],fanCoral:[-1.78,.35],tubes:[-1.3,.14],treasure:[-.89,.5],
@@ -41,7 +41,7 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   for(const {type} of scenes)if(locations[type])await place(type,...locations[type]);
   await action('preview');await page.locator('.aq-water input').fill('68');await snap('reef117');
   await action('preview');await action('up');
-  const furniture=(await filter('furniture',8)).filter(o=>o.type!=='partition');
+  const furniture=(await filter('furniture',14)).filter(o=>!['partition','whaleSong','mapleGarden','clipper','orrery','pearlShell','seaNettle'].includes(o.type));
   const positions=[[-2.36,-.78],[-1.34,-.94],[-3.55,-3.8],[2.39,-1.05],[3.34,-3.72],[1.32,-1.48],[-3.45,-2]];
   for(const [i,{type}] of furniture.entries())await place(type,...positions[i]);
   await action('walls');
@@ -115,37 +115,55 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   await page.reload();await ready();await enter();assert.deepEqual((await room()).layout,reef);
   await action('exit');await left();
   console.log('PASS giant kelp, three small anemones, manual tier override, save and reload');
-  await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,slots]);
-  await page.reload();await ready();await enter();await action('edit');
-  await click('[data-add=ocean]');await action('inside');
-  const giants=['sentinel','palace','moonReef'],large=['orrery','pearlShell','amethyst'];
-  const pieces=async()=>(await room()).layout.objects[0].items;
-  await click('[data-tier=micro]');
-  await page.locator('.aq-scroll').evaluate(el=>el.scrollTop=el.querySelector('.aq-tiers').offsetTop-110);
-  await snap('showpieces-menu');
-  for(const [i,type] of [...giants,...large].entries()){
-    await place(type,[-4.3,0,4.3,-2.4,0,2.4][i],i<3?-.85:1.3);
-    const item=(await pieces()).at(-1);
-    assert.equal(item.tier,i<3?'giant':'large');assert.equal(item.scale,1);
-  }
-  await action('left');await page.locator('.aq-size input').fill('73');
-  await action('copy');assert.equal((await pieces()).length,7);
-  await action('undo');assert.equal((await pieces()).length,6);
-  await action('preview');await snap('showpieces-ocean');
-  const placed=(await room()).layout;
-  await action('save');await action('exit');await left();await page.reload();await ready();await enter();
-  assert.deepEqual((await room()).layout,placed);await action('exit');await left();
-  for(const [tier,types] of [['giant',giants],['large',large]]){
+  const startHall=async(mask)=>{
+    const layout={version:2,mask,wall:'slate',objects:[]};
+    slots.slots[0].data.aquarium=mask?{version:3,active:0,plots:[layout]}:layout;
     await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,slots]);
     await page.reload();await ready();await enter();await action('edit');
-    await click('[data-add=vista]');await action('inside');
-    for(const [i,type] of types.entries()){
-      await place(type,[-1.55,0,1.55][i],0);
-      if(tier==='giant')await page.locator('.aq-size input').fill('40');
+  };
+  const floor=async()=>(await room()).layout.objects;
+  for(const type of ['whaleSong','clipper','mapleGarden']){
+    await startHall();
+    await place(type,0,-1.65);
+    assert.equal((await floor())[0].scale,1);
+    await page.locator('.aq-size input').fill('65');await action('left');
+    await action('copy');assert.equal((await floor()).length,2);
+    await action('undo');await action('undo');await action('undo');
+    assert.equal((await floor())[0].scale,1);
+    const draft=(await room()).layout;
+    await action('save');await action('exit');await left();await page.reload();await ready();await enter();
+    assert.deepEqual((await room()).layout,draft);
+    await snap('hall-'+type);
+    for(const y of [350,390,450,520,560]){
+      await page.mouse.click(640,y);
+      if((await room()).interaction.target===1)break;
     }
-    await action('preview');await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});
-    await snap('showpieces-'+tier);
-    await action('cancel');await action('exit');await left();
+    assert.equal((await room()).interaction.target,1);
+    await click('#aquarium [data-use]');assert.equal((await room()).position.inspect,1);
+    await snap('inspect-'+type);await click('#aquarium [data-dismiss]');
+    await action('exit');await left();
   }
-  console.log('PASS 3 giant and 3 large showpieces, front previews, resizing, rotation, copy, undo and reload');
+  await startHall();
+  const trio=['orrery','pearlShell','seaNettle'];
+  for(const [i,type] of trio.entries())await place(type,(i-1)*1.58,-.79);
+  await action('save');await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});
+  await snap('hall-large');await action('exit');await left();
+  await page.reload();await ready();await enter();
+  assert.deepEqual((await floor()).map(o=>o.type),trio);
+  await action('edit');await place('cube',0,-3);await action('inside');
+  for(const type of [...trio,'whaleSong','clipper','mapleGarden']){
+    assert.equal(await page.locator('[data-tab=ornaments] [data-add='+type+']').count(),0);
+  }
+  await action('cancel');await action('exit');await left();
+  // A 2 m wide hall only fits the 3.4 m sculpture at the last fallback size.
+  await startHall('0'.repeat(30)+'0000110000'.repeat(7));
+  await click('[data-add=whaleSong]');
+  assert.equal((await floor())[0].scale,.4);
+  await action('save');
+  assert.equal((await room()).mode,'walk',await page.innerText('#aquarium [role=status]'));
+  await action('exit');await left();
+  await page.reload();await ready();await enter();
+  assert.equal((await floor())[0].scale,.4);
+  await action('exit');await left();
+  console.log('PASS six floor exhibits, gallery inspection, resizing, copy, undo, reload and tank exclusion');
 };

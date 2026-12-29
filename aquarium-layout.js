@@ -21,11 +21,20 @@ export const tanks={
   abyss:{...disc('深蓝穹柱缸',10),height:7}
 };
 export const headroom=type=>Math.ceil((STAND+tanks[type].height+.06)*10)/10;
-const clearance=o=>o.type==='partition'?Infinity:isTank(o)?STAND+tanks[o.type].height+.09:1.7;
+const clearance=o=>o.type==='partition'?Infinity:isTank(o)?STAND+tanks[o.type].height+.09:
+  showpieces[o.type]?showpieces[o.type].height*modelScale(o):1.7;
 export const exhibits={
   lounge:rect('湖绿单椅',.89,.82),tea:rect('午后茶几',.88,.56),bookcase:rect('藏书架',1.12,.4),
   telescope:rect('黄铜望远镜',1.04,.79),porcelain:disc('青花瓶插花',.76),
   radio:rect('复古收音机',.78,.42),bonsai:rect('松景盆栽',.92,.55)
+};
+export const showpieces={
+  whaleSong:{...rect('鲸歌',3.4,1.33),tier:'giant',height:2.26},
+  clipper:{...rect('远洋帆船',3.4,.9),tier:'giant',height:2.7},
+  mapleGarden:{...rect('枫影石庭',3.4,1.8),tier:'giant',height:2.56},
+  orrery:{...rect('鎏金星仪',.98,.98),tier:'large',height:1.3},
+  pearlShell:{...rect('砗磲明珠',1.3,.9),tier:'large',height:1.19},
+  seaNettle:{...rect('海月琉璃',.83,.76),tier:'large',height:1.3}
 };
 export const seascapes={
   beacon:disc('航标灯塔',.37),wreck:rect('沉船残骸',.79,.32),treasure:rect('海盗宝箱',.38,.32),
@@ -34,7 +43,7 @@ export const seascapes={
   tubes:disc('蓝管海绵',.36),fanCoral:rect('晚霞海扇',.53,.21),plates:disc('紫叶珊瑚',.44)
 };
 export const partition=rect('隔墙 · 1 米',1,.12);
-export const furniture={...tanks,partition,bench:rect('橡木凳',1.46,.48),pot:disc('盆栽',.74),lantern:disc('落地灯',.46),...exhibits};
+export const furniture={...tanks,...showpieces,partition,bench:rect('橡木凳',1.46,.48),pot:disc('盆栽',.74),lantern:disc('落地灯',.46),...exhibits};
 export const stackingStones={
   slate:disc('青板岩',.5),sandstone:disc('赤砂岩',.5),quartz:disc('白纹石',.5),
   basaltRock:disc('玄武岩',.5),jade:disc('翠河石',.5)
@@ -91,6 +100,7 @@ export function reefSize(tank,type){
 }
 export function modelScale(o){
   const scale=o.scale??1;
+  if(showpieces[o.type])return Math.max(.4,Math.min(scale,1));
   const tier=isAnemone(o)?anemoneTier(o.tier):o.tier;
   // Pre-tier layouts retain their exact original geometry.
   if(!tier||!Object.hasOwn(decorTiers,tier)||!Object.hasOwn(decor,o.type))return scale;
@@ -261,6 +271,10 @@ export function problem(o,list,parent,mask=FULL){
   }
   const frame=parent&&sizes[parent.type],edge=.033;
   if(parent&&isAnemone(o)&&!['micro','small'].includes(o.tier))return '海葵仅支持微型和小型';
+  if(showpieces[o.type]){
+    if(parent)return '展厅装饰只能放在鱼缸外';
+    if(clearance(o)>plot(mask).height)return '装饰超过展厅层高';
+  }
   if(parent&&o.support){
     const error=attachmentProblem(o,list);
     if(error)return error;
@@ -358,6 +372,7 @@ export function layoutFrom(data){
       const o={id,type,x,z,yaw};
       // A missing or unknown finish follows the current hall, including old partitions.
       if(type==='partition'&&choose(finishes.wall,record.finish,null))o.finish=record.finish;
+      if(!parent&&showpieces[type])o.scale=Number.isFinite(record.scale)?modelScale(record):1;
       if(parent){
         o.scale=Number.isFinite(record.scale)&&record.scale>=.4&&record.scale<=1?record.scale:1;
         if(choose(decorTiers,record.tier,null))o.tier=record.tier;
@@ -455,6 +470,10 @@ export function freePlace(list,parent,source,mask=FULL){
     return null;
   }
   const large=o.type==='ocean'||o.type==='abyss';
+  if(showpieces[o.type]){
+    const area=plot(mask);
+    if(2*extent(o,[1,0])>area.width||2*extent(o,[0,1])>area.depth)return null;
+  }
   const step=large ? .5 : .2,limit=50;
   // The long display only fits lengthwise in the starter hall. Keep copies at their original angle.
   const angles=(o.type==='vista'||o.type==='ocean')&&!source.id?[source.yaw,source.yaw+Math.PI/2]:[source.yaw];
@@ -475,7 +494,7 @@ export function freePlace(list,parent,source,mask=FULL){
         for(const z of zs)for(const x of xs){
           if(x<left||x>right||z<back||z>front)continue;
           o.x=x;o.z=z;
-          if(!problem(o,list,null,mask)&&(!isTank(o)||openEntrance({mask,objects:[...list,o]})))return o;
+          if(!problem(o,list,null,mask)&&(!(isTank(o)||showpieces[o.type])||openEntrance({mask,objects:[...list,o]})))return o;
         }
       }
     }
@@ -488,7 +507,7 @@ export function freePlace(list,parent,source,mask=FULL){
       for(const yaw of angles){
         o.yaw=yaw;
         if(problem(o,list,parent,mask))continue;
-        if((o.type==='tower'||o.type==='vista')&&!openEntrance({mask,objects:[...list,o]}))continue;
+        if((o.type==='tower'||o.type==='vista'||showpieces[o.type])&&!openEntrance({mask,objects:[...list,o]}))continue;
         return o;
       }
     }

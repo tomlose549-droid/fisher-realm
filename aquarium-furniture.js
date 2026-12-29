@@ -1,5 +1,6 @@
 // Interactions only live for this visit. They never write the saved layout.
 const actions={
+  whaleSong:'环看鲸雕',clipper:'环看帆船',mapleGarden:'赏枫',orrery:'细看星仪',pearlShell:'赏珠',seaNettle:'细看琉璃',
   bench:'坐下',lounge:'坐下',lantern:'开灯',radio:'播放海浪声',telescope:'使用望远镜',
   bookcase:'翻阅造景手册',pot:'环看盆栽',porcelain:'细看插花',bonsai:'赏盆景',tea:'细看茶具'
 };

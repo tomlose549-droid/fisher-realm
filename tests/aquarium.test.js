@@ -2,6 +2,7 @@ import {START,FULL,plot,validMask,attach,sandHeight,resizeBed,brushSand,sampleSa
 import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTiers,decorHeight,modelScale,shape,stackingStones,stonePile,capacity,nextPartition} from '../aquarium-layout.js';
 import {wallArt,rectangle,withHeight,changeCell,inPlot} from '../aquarium-plots.js';
 import {buildCollectible} from '../rendering/aquarium-collection.js';
+import {showpieces} from '../aquarium-layout.js';
 import {buildAquariumModel} from '../rendering/aquarium.js';
 import {isAnemone,coralSeat,supportLift,mountItem,moveWithLoad,stoneHeight,anemoneOffset} from '../aquarium-layout.js';
 import * as THREE from '../vendor/three.module.js';
@@ -104,7 +105,7 @@ test('large displays and high wall mounts require enough floor area and headroom
     assert.ok(plotError(gallery,withHeight(mask,8)));
   }
 });
-test('six decoration ranges except the two living anemone sizes, non-tank objects stay unchanged',()=>{
+test('ordinary decorations have six tiers and anemones have two, non-tank objects stay unchanged',()=>{
   assert.equal(Object.keys(decor).length,40);
   assert.deepEqual(Object.keys(decorTiers),['micro','small','medium','large','giant','titan']);
   for(const type of Object.keys(decor)){
@@ -126,6 +127,27 @@ test('six decoration ranges except the two living anemone sizes, non-tank object
     }
   }
   for(const type of ['bench','clock','ocean'])close(modelScale({type,tier:'titan'}),1);
+});
+test('three giant and three large floor exhibits fit the hall and stay outside tanks',()=>{
+  assert.deepEqual(Object.values(showpieces).map(s=>s.tier).sort(),['giant','giant','giant','large','large','large']);
+  for(const [type,s] of Object.entries(showpieces)){
+    assert.ok(!decor[type]);
+    const g=new THREE.Group(),item={...obj(type),scale:1};
+    buildAquariumModel(g,type,{value:0},1);
+    assert.equal(g.children.length,1);
+    const bounds=new THREE.Box3().setFromObject(g,true),span=bounds.getSize(new THREE.Vector3());
+    close(bounds.min.y,0);
+    assert.ok(span.x<=s.width+1e-5&&span.z<=s.depth+1e-5&&span.y<=s.height+1e-5,type);
+    close(Math.max(span.x,span.y,span.z),decorTiers[s.tier].span);
+    assert.match(problem(item,[],obj('ocean')),/鱼缸外/);
+    const floor=freePlace([],null,item,START);
+    assert.ok(floor,type);
+    assert.equal(problem(floor,[],null,START),'');
+    assert.ok(problem({...floor,x:1.98},[],null,START));
+    assert.ok(!walkable(floor.x,floor.z,{mask:START,objects:[floor]}));
+    const saved={...floor,scale:.65,yaw:Math.PI/3};
+    assert.deepEqual(layoutFrom({version:2,mask:START,objects:[saved]}).objects,[saved]);
+  }
 });
 test('five stones stack in order, respect sand height and do not overlap neighbouring decorations',()=>{
   const stones=Object.keys(stackingStones).map((type,i)=>({...obj(type,0,0,i*.6,i+1),scale:1,tier:'medium'}));

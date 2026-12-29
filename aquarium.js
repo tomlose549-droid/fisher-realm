@@ -1,5 +1,5 @@
 import {chooseLand} from './aquarium-land-ui.js';
-import {anemoneTier,coralCapacity,isAnemone,isCoral,mountItem,moveWithLoad,occupant,supportOf} from './aquarium-layout.js';
+import {anemoneTier,coralCapacity,isAnemone,isCoral,mountItem,moveWithLoad,occupant,showpieces,supportOf} from './aquarium-layout.js';
 import {assetUrl} from './release-assets.js';
 import {attach,bedGrid,bedValues,brushSand,hangings,plot,resizeBed,sampleSand,sandHeight,sandLimit,setZone,wallArt,wallItem} from './aquarium-plots.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
@@ -56,7 +56,8 @@ function loadPreviews(tab){
 const catalog=(list,additions)=>'<label class="aq-new"><input type="checkbox">只看新增 · '+Object.keys(additions).length+' 件</label>'+
   '<div class="aq-catalog">'+Object.entries(list).map(([type,s])=>
   '<button '+(Object.hasOwn(additions,type)?'data-fresh ':'')+'data-add="'+type+'" title="添加'+s.name+'">'+ (drawings[type]?icon(type):'')+s.name+
-  (isTank({type})?'<small>'+footprint(s)+' m'+(s.height>=7?' · 高'+s.height+'m':'')+'</small>':'')+'</button>').join('')+'</div>';
+  (s.tier?'<small>'+decorTiers[s.tier].label+' · '+lengthLabel(decorTiers[s.tier].span)+'</small>':
+    isTank({type})?'<small>'+footprint(s)+' m'+(s.height>=7?' · 高'+s.height+'m':'')+'</small>':'')+'</button>').join('')+'</div>';
 function createPanel(){
   const el=document.createElement('section');
   el.id='aquarium';el.setAttribute('aria-label','水族馆');
@@ -109,7 +110,7 @@ function createPanel(){
         </div>
         <div class="aq-heading"><div class="aq-caption"></div><label><input type="checkbox" name="snap"> 网格吸附</label></div>
         <div data-library="room"><nav class="aq-tabs">${action('furniture','家具')}${action('walls','墙饰')}${action('styles','墙面与灯光')}</nav>
-          <div data-tab="furniture">${catalog(furniture,{...exhibits,partition:furniture.partition,ocean:tanks.ocean,abyss:tanks.abyss})}</div><div data-tab="walls">${catalog(hangings,wallArt)}</div>
+          <div data-tab="furniture">${catalog(furniture,{...showpieces,...exhibits,partition:furniture.partition,ocean:tanks.ocean,abyss:tanks.abyss})}</div><div data-tab="walls">${catalog(hangings,wallArt)}</div>
           <div data-tab="styles">${choices('wall')}${choices('light')}</div></div>
         <div data-library="tank"><nav class="aq-tabs">${action('ornaments','造景')}${action('sand','底砂与地形')}</nav>
           <div data-tab="ornaments">
@@ -303,9 +304,9 @@ export function openAquarium(store,onExit){
       }
       const degrees=Math.round(o.yaw*180/Math.PI);
       slider.value=((degrees+540)%360)-180;
-      if(inside){
+      if(inside||showpieces[o.type]){
         sizeSlider.value=Math.round((o.scale??1)*100);
-        const spec=decorTiers[o.tier];
+        const spec=decorTiers[showpieces[o.type]?.tier??o.tier];
         find('.aq-size b').textContent=spec?.label??'原尺寸';
         find('.aq-size span').textContent=sizeSlider.value+'%'+(spec?' · '+lengthLabel(spec.span*sizeSlider.value/100):'');
       }
@@ -412,7 +413,7 @@ export function openAquarium(store,onExit){
         }
         find('.aq-mount').hidden=!wallItem(o);
         find('.aq-angle').hidden=wallItem(o);
-        find('.aq-size').hidden=!inside;
+        find('.aq-size').hidden=!inside&&!showpieces[o.type];
         find('.aq-controls b').textContent=sizes[o.type].name+'  '+String(o.id).padStart(2,'0');
         btn('inside').hidden=find('.aq-type').hidden=!isTank(o);
         if(isTank(o))find('select').value=o.type;
@@ -474,11 +475,11 @@ export function openAquarium(store,onExit){
       const error=problem(o,list(),parent(),layout.mask);
       if(error){say(error);return;}
     }else o=freePlace(list(),parent(),source,layout.mask);
-    // Keep copies exact. A new ornament can start smaller in a crowded tank.
-    if(!o&&parent()&&!source.id){
+    // Keep copies exact. Only new pieces can shrink to fit the current plot or tank.
+    if(!o&&(parent()||showpieces[source.type])&&!source.id){
       for(const scale of [.8,.6,.4]){
         if(scale>=(source.scale??1))continue;
-        o=freePlace(list(),parent(),{...source,scale});
+        o=freePlace(list(),parent(),{...source,scale},layout.mask);
         if(o){say('已按剩余空间缩至 '+scale*100+'%');break;}
       }
     }
@@ -487,7 +488,7 @@ export function openAquarium(store,onExit){
       else say(isTank(source)?'需要 '+footprint(tanks[source.type])+' 米的空地，另请留出入口和墙边距离':'没有合适的空位，请先移开其他物件');
       return;
     }
-    if(parent())o.scale??=1;
+    if(parent()||showpieces[o.type])o.scale??=1;
     if(view.zoom>1&&(Math.abs(o.x-cx)*scale>canvas.clientWidth*.45||Math.abs(o.z-cz)*scale>canvas.clientHeight*.45)){
       view.x+=o.x-cx;view.z+=o.z-cz;clampView();
     }

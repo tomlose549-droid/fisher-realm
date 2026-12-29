@@ -2,7 +2,7 @@ import {START,FULL,plot,validMask,attach,sandHeight,resizeBed,brushSand,sampleSa
 import {estateFrom,plotError,tanks,STAND,seascapes,exhibits,sizes,decor,decorTiers,decorHeight,modelScale,shape,stackingStones,stonePile,capacity,nextPartition} from '../aquarium-layout.js';
 import {wallArt,rectangle,withHeight,changeCell,inPlot} from '../aquarium-plots.js';
 import {buildCollectible} from '../rendering/aquarium-collection.js';
-import {showpieces} from '../aquarium-layout.js';
+import {exhibitLimit,exhibitStart,placeExhibit,showpieces} from '../aquarium-layout.js';
 import {buildAquariumModel} from '../rendering/aquarium.js';
 import {isAnemone,coralSeat,supportLift,mountItem,moveWithLoad,stoneHeight,anemoneOffset} from '../aquarium-layout.js';
 import * as THREE from '../vendor/three.module.js';
@@ -148,6 +148,43 @@ test('three giant and three large floor exhibits fit the hall and stay outside t
     const saved={...floor,scale:.65,yaw:Math.PI/3};
     assert.deepEqual(layoutFrom({version:2,mask:START,objects:[saved]}).objects,[saved]);
   }
+});
+test('hall exhibits enlarge to 300% without changing existing layouts or tank sizes',()=>{
+  const tall=rectangle(16,20,9);
+  for(const [type,s] of Object.entries(showpieces)){
+    const large={...obj(type),scale:3};
+    assert.equal(exhibitStart(type,tall),3);
+    assert.equal(modelScale({...large,scale:4}),3);
+    close(shape(large).width,3*s.width);
+    assert.equal(problem(large,[],null,tall),'');
+    assert.equal(walkable(s.width*1.5,0,{mask:tall,objects:[large]}),false);
+    assert.ok(problem({...large,x:8-s.width*1.2},[],null,tall));
+    assert.match(problem(large,[],null,START),/层高/);
+    const scale=exhibitStart(type,START);
+    assert.ok(scale>1&&scale<=exhibitLimit(type,START)/100);
+    assert.equal(problem({...large,scale},[],null,START),'');
+    for(const value of [.4,.65,1,1.5,2,3]){
+      const saved={...large,scale:value};
+      assert.deepEqual(layoutFrom({version:2,mask:tall,objects:[saved]}).objects,[saved]);
+    }
+  }
+  const stone={type:'slate',tier:'large'};
+  close(modelScale({...stone,scale:1.5}),modelScale(stone));
+});
+test('crowded halls shrink new exhibits and preserve the entrance and existing items',()=>{
+  const mask=rectangle(16,20,9),objects=[];
+  for(let i=0;i<5;i++){
+    const old=structuredClone(objects);
+    const next=placeExhibit(objects,{type:'mapleGarden',x:0,z:0,yaw:0},mask);
+    assert.deepEqual(objects,old);
+    assert.ok(next&&next.scale>=.4);
+    assert.equal(problem(next,objects,null,mask),'');
+    objects.push(next);
+    assert.ok(openEntrance({mask,objects}));
+  }
+  assert.equal(objects[0].scale,3);
+  assert.ok(objects.at(-1).scale<3);
+  assert.deepEqual(layoutFrom({version:2,mask,objects}).objects,objects);
 });
 test('five stones stack in order, respect sand height and do not overlap neighbouring decorations',()=>{
   const stones=Object.keys(stackingStones).map((type,i)=>({...obj(type,0,0,i*.6,i+1),scale:1,tier:'medium'}));

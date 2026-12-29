@@ -36,6 +36,32 @@ export const showpieces={
   pearlShell:{...rect('砗磲明珠',1.3,.9),tier:'large',height:1.19},
   seaNettle:{...rect('海月琉璃',.83,.76),tier:'large',height:1.3}
 };
+// Keep the original model at 100% so existing placements retain their footprint.
+export const exhibitMax=300;
+export function exhibitLimit(type,mask){
+  // Leave room for the ceiling lamps and trim, rounded down to whole slider steps.
+  return Math.min(exhibitMax,Math.floor((plot(mask).height-.055)*100/showpieces[type].height));
+}
+export function exhibitStart(type,mask){
+  const area=plot(mask),s=showpieces[type];
+  return Math.min(exhibitLimit(type,mask),Math.floor((area.width-.18)*100/s.width),
+    Math.floor((area.depth-.18)*100/s.depth))/100;
+}
+export function placeExhibit(list,source,mask){
+  const scale=exhibitStart(source.type,mask);
+  let best=freePlace(list,null,{...source,scale},mask);
+  if(best)return best;
+  // Smaller copies fit the same footprint. Bisect the 10% fallback steps
+  // instead of searching the whole room up to 26 more times.
+  let low=4,high=Math.ceil(scale*10)-1;
+  while(low<=high){
+    const step=Math.floor((low+high)/2);
+    const candidate=freePlace(list,null,{...source,scale:step/10},mask);
+    if(candidate){best=candidate;low=step+1;}
+    else high=step-1;
+  }
+  return best;
+}
 export const seascapes={
   beacon:disc('航标灯塔',.37),wreck:rect('沉船残骸',.79,.32),treasure:rect('海盗宝箱',.38,.32),
   divingBell:disc('黄铜潜水钟',.35),anchor:rect('铁锚礁',.45,.25),submarine:rect('迷你潜艇',.57,.24),
@@ -100,7 +126,7 @@ export function reefSize(tank,type){
 }
 export function modelScale(o){
   const scale=o.scale??1;
-  if(showpieces[o.type])return Math.max(.4,Math.min(scale,1));
+  if(showpieces[o.type])return Math.max(.4,Math.min(scale,exhibitMax/100));
   const tier=isAnemone(o)?anemoneTier(o.tier):o.tier;
   // Pre-tier layouts retain their exact original geometry.
   if(!tier||!Object.hasOwn(decorTiers,tier)||!Object.hasOwn(decor,o.type))return scale;
@@ -273,7 +299,7 @@ export function problem(o,list,parent,mask=FULL){
   if(parent&&isAnemone(o)&&!['micro','small'].includes(o.tier))return '海葵仅支持微型和小型';
   if(showpieces[o.type]){
     if(parent)return '展厅装饰只能放在鱼缸外';
-    if(clearance(o)>plot(mask).height)return '装饰超过展厅层高';
+    if(modelScale(o)>exhibitLimit(o.type,mask)/100)return '装饰超过展厅层高';
   }
   if(parent&&o.support){
     const error=attachmentProblem(o,list);
@@ -470,10 +496,11 @@ export function freePlace(list,parent,source,mask=FULL){
     return null;
   }
   const large=o.type==='ocean'||o.type==='abyss';
-  if(showpieces[o.type]){
-    const area=plot(mask);
-    if(2*extent(o,[1,0])>area.width||2*extent(o,[0,1])>area.depth)return null;
-  }
+  // Avoid probing thousands of out-of-bounds positions at each smaller scale.
+  const bounds=showpieces[o.type]?plot(mask):null;
+  const rx=bounds&&bounds.width/2-extent(o,[1,0])-.085;
+  const rz=bounds&&bounds.depth/2-extent(o,[0,1])-.085;
+  if(bounds&&(rx<0||rz<0))return null;
   const step=large ? .5 : .2,limit=50;
   // The long display only fits lengthwise in the starter hall. Keep copies at their original angle.
   const angles=(o.type==='vista'||o.type==='ocean')&&!source.id?[source.yaw,source.yaw+Math.PI/2]:[source.yaw];
@@ -504,6 +531,7 @@ export function freePlace(list,parent,source,mask=FULL){
   for(let n=0;n<=limit;n++)for(let i=-n;i<=n;i++)for(const j of n===0?[0]:[-n,n]){
     for(const [dx,dz] of [[i,j],[j,i]]){
       o.x=source.x+dx*step;o.z=source.z+dz*step;
+      if(bounds&&(Math.abs(o.x-bounds.x)>rx||Math.abs(o.z-bounds.z)>rz))continue;
       for(const yaw of angles){
         o.yaw=yaw;
         if(problem(o,list,parent,mask))continue;

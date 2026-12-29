@@ -37,7 +37,7 @@ export const showpieces={
   seaNettle:{...rect('海月琉璃',.83,.76),tier:'large',height:1.3}
 };
 // Keep the original model at 100% so existing placements retain their footprint.
-export const exhibitMax=150;
+export const exhibitMax=300;
 export function exhibitLimit(type,mask){
   // Leave room for the ceiling lamps and trim, rounded down to whole slider steps.
   return Math.min(exhibitMax,Math.floor((plot(mask).height-.055)*100/showpieces[type].height));
@@ -46,6 +46,21 @@ export function exhibitStart(type,mask){
   const area=plot(mask),s=showpieces[type];
   return Math.min(exhibitLimit(type,mask),Math.floor((area.width-.18)*100/s.width),
     Math.floor((area.depth-.18)*100/s.depth))/100;
+}
+export function placeExhibit(list,source,mask){
+  const scale=exhibitStart(source.type,mask);
+  let best=freePlace(list,null,{...source,scale},mask);
+  if(best)return best;
+  // Smaller copies fit the same footprint. Bisect the 10% fallback steps
+  // instead of searching the whole room up to 26 more times.
+  let low=4,high=Math.ceil(scale*10)-1;
+  while(low<=high){
+    const step=Math.floor((low+high)/2);
+    const candidate=freePlace(list,null,{...source,scale:step/10},mask);
+    if(candidate){best=candidate;low=step+1;}
+    else high=step-1;
+  }
+  return best;
 }
 export const seascapes={
   beacon:disc('航标灯塔',.37),wreck:rect('沉船残骸',.79,.32),treasure:rect('海盗宝箱',.38,.32),

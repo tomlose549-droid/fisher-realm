@@ -17,14 +17,14 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
     catalog.push(...entries);
     return entries;
   }
-  async function place(type,x,z){
+  async function place(type,x,z,centerZ=0){
     await click('[data-add="'+type+'"]');
     const {layout,tankId,selectedId,scale}=await room();
     const list=tankId?layout.objects.find(o=>o.id===tankId).items:layout.objects;
     const obj=list.find(o=>o.id===selectedId);
     assert.equal(obj?.type,type);
     const b=await page.locator('#aquarium canvas').boundingBox();
-    const pixel=(x,z)=>[b.x+b.width/2+scale*x,b.y+b.height/2+scale*z];
+    const pixel=(x,z)=>[b.x+b.width/2+scale*x,b.y+b.height/2+scale*(z-centerZ)];
     await page.mouse.move(...pixel(obj.x,obj.z));await page.mouse.down();
     await page.mouse.move(...pixel(x,z),{steps:3});await page.mouse.up();
     const moved=(await room()).layout;
@@ -122,25 +122,30 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
     await page.reload();await ready();await enter();await action('edit');
   };
   const floor=async()=>(await room()).layout.objects;
+  const tallHall='@[9,[[-8,-15,8,5]]]';
+  async function lookUp(pixels){
+    await page.mouse.move(640,370);await page.mouse.down();
+    await page.mouse.move(640,370-pixels,{steps:3});await page.mouse.up();
+    await page.waitForFunction(()=>worldMap.getState().aquarium.position.pitch>0);
+  }
   for(const type of ['whaleSong','clipper','mapleGarden']){
-    await startHall('@[5,[[-5,-5,5,5]]]');
-    await place(type,0,-3.1);
-    assert.equal((await floor())[0].scale,1.5);
-    assert.equal(await page.locator('.aq-size input').getAttribute('max'),'150');
-    await page.locator('.aq-size input').fill('100');
+    await startHall(tallHall);
+    await place(type,0,-9.5,-5);
+    assert.equal((await floor())[0].scale,3);
+    assert.equal(await page.locator('.aq-size input').getAttribute('max'),'300');
     await page.locator('.aq-size input').fill('150');
     assert.equal((await floor())[0].scale,1.5);
+    await page.locator('.aq-size input').fill('300');
+    assert.equal((await floor())[0].scale,3);
     await page.locator('.aq-size input').fill('65');await action('left');
     await action('copy');assert.equal((await floor()).length,2);
     await action('undo');await action('undo');await action('undo');
-    assert.equal((await floor())[0].scale,1.5);
+    assert.equal((await floor())[0].scale,3);
     const draft=(await room()).layout;
     await action('save');await action('exit');await left();await page.reload();await ready();await enter();
     assert.deepEqual((await room()).layout,draft);
-    await page.mouse.move(640,370);await page.mouse.down();
-    await page.mouse.move(640,324,{steps:3});await page.mouse.up();
-    await page.waitForFunction(()=>worldMap.getState().aquarium.position.pitch>0);
-    await snap('enlarged-'+type);
+    await lookUp(78);
+    await snap('triple-'+type);
     for(const y of [350,390,450,520,560]){
       await page.mouse.click(640,y);
       if((await room()).interaction.target===1)break;
@@ -150,15 +155,17 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
     await snap('inspect-'+type);await click('#aquarium [data-dismiss]');
     await action('exit');await left();
   }
-  await startHall();
+  await startHall(tallHall);
   const trio=['orrery','pearlShell','seaNettle'];
-  for(const [i,type] of trio.entries())await place(type,(i-1)*2.25,-1.95);
-  assert.ok((await floor()).every(o=>o.scale===1.5));
+  for(const [i,type] of trio.entries())await place(type,(i-1)*4.4,-5.2,-5);
+  assert.ok((await floor()).every(o=>o.scale===3));
   await action('save');await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});
-  await snap('enlarged-large');await action('exit');await left();
+  await lookUp(44);
+  await snap('triple-large');await action('exit');await left();
   await page.reload();await ready();await enter();
   assert.deepEqual((await floor()).map(o=>o.type),trio);
-  await action('edit');await place('cube',0,-4);await action('inside');
+  assert.ok((await floor()).every(o=>o.scale===3));
+  await action('edit');await place('cube',0,-10,-5);await action('inside');
   await click('[data-add=slate]');
   assert.equal(await page.locator('.aq-size input').getAttribute('max'),'100');
   for(const type of [...trio,'whaleSong','clipper','mapleGarden']){

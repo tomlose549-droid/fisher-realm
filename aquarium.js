@@ -1,5 +1,5 @@
 import {chooseLand} from './aquarium-land-ui.js';
-import {anemoneTier,coralCapacity,exhibitLimit,exhibitMax,exhibitStart,isAnemone,isCoral,mountItem,moveWithLoad,occupant,showpieces,supportOf} from './aquarium-layout.js';
+import {anemoneTier,coralCapacity,exhibitLimit,exhibitMax,isAnemone,isCoral,mountItem,moveWithLoad,occupant,placeExhibit,showpieces,supportOf} from './aquarium-layout.js';
 import {assetUrl} from './release-assets.js';
 import {attach,bedGrid,bedValues,brushSand,hangings,plot,resizeBed,sampleSand,sandHeight,sandLimit,setZone,wallArt,wallItem} from './aquarium-plots.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
@@ -470,18 +470,17 @@ export function openAquarium(store,onExit){
     if(limit){say(limit);return;}
     const area=plot(layout.mask),cx=view.x+(parent()?0:area.x),cz=view.z+(parent()?0:area.z);
     const newExhibit=showpieces[source.type]&&!source.id;
-    if(newExhibit)source.scale=exhibitStart(source.type,layout.mask);
     if(!exact&&view.zoom>1&&!source.id){source.x=cx;source.z=cz;}
     let o;
     if(exact){
       o={...source,id:1};while(list().some(b=>b.id===o.id))o.id++;
       const error=problem(o,list(),parent(),layout.mask);
       if(error){say(error);return;}
-    }else o=freePlace(list(),parent(),source,layout.mask);
+    }else if(newExhibit)o=placeExhibit(list(),source,layout.mask);
+    else o=freePlace(list(),parent(),source,layout.mask);
     // Keep copies exact. Only new pieces can shrink to fit the current plot or tank.
-    if(!o&&(parent()||newExhibit)&&!source.id){
-      for(let percent=newExhibit?exhibitMax-10:80;percent>=40;percent-=newExhibit?10:20){
-        const scale=percent/100;
+    if(!o&&parent()&&!source.id){
+      for(const scale of [.8,.6,.4]){
         if(scale>=(source.scale??1))continue;
         o=freePlace(list(),parent(),{...source,scale},layout.mask);
         if(o)break;

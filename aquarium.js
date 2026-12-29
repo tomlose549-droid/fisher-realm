@@ -1,5 +1,5 @@
 import {chooseLand} from './aquarium-land-ui.js';
-import {anemoneTier,coralCapacity,isAnemone,isCoral,mountItem,moveWithLoad,occupant,supportOf} from './aquarium-layout.js';
+import {anemoneTier,coralCapacity,isAnemone,isCoral,mountItem,moveWithLoad,occupant,showpieces,supportOf} from './aquarium-layout.js';
 import {assetUrl} from './release-assets.js';
 import {attach,bedGrid,bedValues,brushSand,hangings,plot,resizeBed,sampleSand,sandHeight,sandLimit,setZone,wallArt,wallItem} from './aquarium-plots.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
@@ -56,7 +56,8 @@ function loadPreviews(tab){
 const catalog=(list,additions)=>'<label class="aq-new"><input type="checkbox">只看新增 · '+Object.keys(additions).length+' 件</label>'+
   '<div class="aq-catalog">'+Object.entries(list).map(([type,s])=>
   '<button '+(Object.hasOwn(additions,type)?'data-fresh ':'')+'data-add="'+type+'" title="添加'+s.name+'">'+ (drawings[type]?icon(type):'')+s.name+
-  (isTank({type})?'<small>'+footprint(s)+' m'+(s.height>=7?' · 高'+s.height+'m':'')+'</small>':'')+'</button>').join('')+'</div>';
+  (s.tier?'<small>'+decorTiers[s.tier].label+' · '+lengthLabel(decorTiers[s.tier].span)+'</small>':
+    isTank({type})?'<small>'+footprint(s)+' m'+(s.height>=7?' · 高'+s.height+'m':'')+'</small>':'')+'</button>').join('')+'</div>';
 function createPanel(){
   const el=document.createElement('section');
   el.id='aquarium';el.setAttribute('aria-label','水族馆');
@@ -115,7 +116,7 @@ function createPanel(){
           <div data-tab="ornaments">
             <div class="aq-tier-title"><b>添加体型</b><small>参考长边 · 仅影响新造景</small></div>
             <div class="aq-tiers" role="group" aria-label="添加造景的体型">${tierOptions}</div>
-            ${catalog(decor,{...seascapes,...stackingStones,...aquaticPlants,...reefLife})}
+            ${catalog(decor,{...showpieces,...seascapes,...stackingStones,...aquaticPlants,...reefLife})}
           </div>
           <div data-tab="sand">
             <section class="aq-brush">
@@ -191,7 +192,7 @@ export function openAquarium(store,onExit){
   function chooseTier(id,suggest=false){
     if(coralTier)coralTier=anemoneTier(id);
     else{tier=id;suggestReef=suggest;}
-    find('.aq-tier-title small').textContent=coralTier?'海葵 · 预留触手和移动空间':suggest?'海带按缸高 · 海葵仅微型或小型':'海葵仅微型或小型 · 其余按所选体型';
+    find('.aq-tier-title small').textContent=coralTier?'海葵 · 预留触手和移动空间':suggest?'海带按缸高 · 标注体型优先':'海葵仅微型或小型 · 标注体型优先';
     for(const b of panel.querySelectorAll('[data-tier]')){
       b.hidden=!!coralTier&&anemoneTier(b.dataset.tier)!==b.dataset.tier;
       b.setAttribute('aria-pressed',String(b.dataset.tier===(coralTier??tier)));
@@ -483,7 +484,7 @@ export function openAquarium(store,onExit){
       }
     }
     if(!o){
-      if(parent()&&source.tier&&!source.id)say(decorTiers[source.tier].label+'造景缩至 40% 仍放不下，请选更小体型或腾出空间');
+      if(parent()&&source.tier&&!source.id)say(decorTiers[source.tier].label+'造景缩至 40% 仍放不下，请换更大的缸或腾出空间');
       else say(isTank(source)?'需要 '+footprint(tanks[source.type])+' 米的空地，另请留出入口和墙边距离':'没有合适的空位，请先移开其他物件');
       return;
     }
@@ -592,6 +593,7 @@ export function openAquarium(store,onExit){
     if(type){
       const size=suggestReef&&parent()&&Object.hasOwn(reefLife,type)?reefSize(parent(),type):{tier};
       if(isAnemone({type}))size.tier=coralTier??anemoneTier(size.tier);
+      if(showpieces[type])size.tier=showpieces[type].tier;
       if(parent()&&seatMode&&o){
         const item={type,...size,yaw:0};
         if(isStone(item))return say('请用「叠石」栏添加石头');

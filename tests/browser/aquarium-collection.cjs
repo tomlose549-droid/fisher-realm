@@ -32,7 +32,7 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
     assert.ok(Math.hypot(item.x-x,item.z-z)<.1,type+' was not placed '+JSON.stringify(item));
   }
   await place('vista',0,-3.35);await action('inside');
-  const scenes=await filter('ornaments',25);
+  const scenes=await filter('ornaments',31);
   const locations={
     beacon:[-2.12,-.41],wreck:[-1.21,-.36],torii:[.08,-.48],pagoda:[.74,-.39],
     ruins:[1.59,-.38],fanCoral:[-1.78,.35],tubes:[-1.3,.14],treasure:[-.89,.5],
@@ -47,8 +47,8 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   await action('walls');
   const walls=await filter('walls',6);
   for(const [i,{type}] of walls.entries())await place(type,[-3.61,-2.26,-.98,.45,1.83,3.43][i],-4.936);
-  assert.equal(new Set(catalog.map(o=>o.type)).size,39);
-  assert.equal(new Set(catalog.map(o=>o.img)).size,39);
+  assert.equal(new Set(catalog.map(o=>o.type)).size,45);
+  assert.equal(new Set(catalog.map(o=>o.img)).size,45);
   const sheet=await page.context().browser().newPage();
   await sheet.setViewportSize({width:1100,height:935});
   await sheet.setContent('<style>body{background:#173e40;color:#fff9e4;margin:28px;font:17px Microsoft YaHei,sans-serif}h2{font-size:24px;font-weight:500;letter-spacing:2px}main{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}div{background:#f0f5f0;color:#173e40;text-align:center;padding:6px 0 12px;border-radius:12px}img{display:block;margin:0 auto 4px}</style><h2>水族馆　·　缸内造景 / 展厅摆件 / 墙饰</h2><main></main>');
@@ -69,7 +69,7 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   assert.equal(draft.objects.length,14);assert.equal(draft.objects[0].items.length,12);
   await action('exit');await left();await page.reload();await ready();await enter();
   assert.deepEqual((await room()).layout,draft);await action('exit');await left();
-  console.log('PASS 39 collection thumbnails, filters, free placement, save and reload');
+  console.log('PASS 45 collection thumbnails, filters, free placement, save and reload');
   await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,slots]);
   await page.reload();await ready();await enter();await action('edit');
   await place('wide',0,-2);await action('inside');await click('[data-tier=large]');
@@ -115,4 +115,37 @@ module.exports=async function collection({page,save,saveKey,ready,enter,room,act
   await page.reload();await ready();await enter();assert.deepEqual((await room()).layout,reef);
   await action('exit');await left();
   console.log('PASS giant kelp, three small anemones, manual tier override, save and reload');
+  await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,slots]);
+  await page.reload();await ready();await enter();await action('edit');
+  await click('[data-add=ocean]');await action('inside');
+  const giants=['sentinel','palace','moonReef'],large=['orrery','pearlShell','amethyst'];
+  const pieces=async()=>(await room()).layout.objects[0].items;
+  await click('[data-tier=micro]');
+  await page.locator('.aq-scroll').evaluate(el=>el.scrollTop=el.querySelector('.aq-tiers').offsetTop-110);
+  await snap('showpieces-menu');
+  for(const [i,type] of [...giants,...large].entries()){
+    await place(type,[-4.3,0,4.3,-2.4,0,2.4][i],i<3?-.85:1.3);
+    const item=(await pieces()).at(-1);
+    assert.equal(item.tier,i<3?'giant':'large');assert.equal(item.scale,1);
+  }
+  await action('left');await page.locator('.aq-size input').fill('73');
+  await action('copy');assert.equal((await pieces()).length,7);
+  await action('undo');assert.equal((await pieces()).length,6);
+  await action('preview');await snap('showpieces-ocean');
+  const placed=(await room()).layout;
+  await action('save');await action('exit');await left();await page.reload();await ready();await enter();
+  assert.deepEqual((await room()).layout,placed);await action('exit');await left();
+  for(const [tier,types] of [['giant',giants],['large',large]]){
+    await page.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify(v)),[saveKey,slots]);
+    await page.reload();await ready();await enter();await action('edit');
+    await click('[data-add=vista]');await action('inside');
+    for(const [i,type] of types.entries()){
+      await place(type,[-1.55,0,1.55][i],0);
+      if(tier==='giant')await page.locator('.aq-size input').fill('40');
+    }
+    await action('preview');await page.locator('#aquarium [role=status]').waitFor({state:'hidden'});
+    await snap('showpieces-'+tier);
+    await action('cancel');await action('exit');await left();
+  }
+  console.log('PASS 3 giant and 3 large showpieces, front previews, resizing, rotation, copy, undo and reload');
 };

@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {buildShowpiece} from './aquarium-showpieces.js';
 
 // Local units are centimetres. The finished models are baked once per gallery.
 const tau=Math.PI*2,brass=0xe0a54e,gold=0xffd780,cream=0xffeed2,ink=0x173344,teal=0x158a87,
@@ -41,7 +42,7 @@ function parts(root){
       drum(x+r*Math.cos(a),y+r*Math.sin(a),z,size,size,.7,c,6).rotation.x=Math.PI/2;
     }
   }
-  return {box,drum,oval,disc,ring,bar,curve,relief,bolts};
+  return {add,box,drum,oval,disc,ring,bar,curve,relief,bolts};
 }
 
 function underwater(type,{box,drum,oval,disc,ring,bar,curve,relief,bolts}){
@@ -402,10 +403,12 @@ function onWall(type,{box,oval,disc,ring,bar,relief,bolts}){
 // Fit the actual vertices, including diagonal overhangs, inside the placement footprint.
 export function buildCollectible(root,type,size,wall){
   const p=parts(root);
-  if(!underwater(type,p)&&!hall(type,p)&&!onWall(type,p))return false;
-  const bounds=new T.Box3().setFromObject(root),mid=bounds.getCenter(new T.Vector3());
+  if(size.tier)buildShowpiece(type,p);
+  else if(!underwater(type,p)&&!hall(type,p)&&!onWall(type,p))return false;
+  const bounds=new T.Box3().setFromObject(root,!!size.tier),mid=bounds.getCenter(new T.Vector3());
   const span=bounds.getSize(new T.Vector3());
   let scale=Math.min(.01,size.width/span.x,size.depth/span.z);
+  if(size.tier)scale=Math.min(size.width/span.x,size.depth/span.z,size.height/span.y);
   if(wall)scale=Math.min(scale,wall.height/span.y);
   if(size.circle){
     const point=new T.Vector3();

@@ -27,6 +27,14 @@ export const exhibits={
   telescope:rect('黄铜望远镜',1.04,.79),porcelain:disc('青花瓶插花',.76),
   radio:rect('复古收音机',.78,.42),bonsai:rect('松景盆栽',.92,.55)
 };
+export const showpieces={
+  sentinel:{...rect('潮汐守望者',.54,.36),tier:'giant',height:.88},
+  palace:{...rect('蓝穹水宫',.96,.43),tier:'giant',height:.70},
+  moonReef:{...rect('珊瑚月门',.96,.32),tier:'giant',height:.82},
+  orrery:{...rect('鎏金星仪',.54,.54),tier:'large',height:.72},
+  pearlShell:{...rect('砗磲明珠',.80,.49),tier:'large',height:.54},
+  amethyst:{...rect('紫晶洞',.76,.31),tier:'large',height:.60}
+};
 export const seascapes={
   beacon:disc('航标灯塔',.37),wreck:rect('沉船残骸',.79,.32),treasure:rect('海盗宝箱',.38,.32),
   divingBell:disc('黄铜潜水钟',.35),anchor:rect('铁锚礁',.45,.25),submarine:rect('迷你潜艇',.57,.24),
@@ -53,6 +61,7 @@ export const isCoral=o=>!!o&&['branch','fanCoral','plates'].includes(o.type);
 export const anemoneTier=tier=>tier==='micro'?'micro':'small';
 export const coralCapacity=o=>shape(o).width*.4;
 export const decor={
+  ...showpieces,
   ...reefLife,
   ...aquaticPlants,
   ...stackingStones,
@@ -70,6 +79,7 @@ export const decorTiers={
 };
 // Maximum height above the bed in metres, including all three detail levels.
 export const decorHeight={
+  ...Object.fromEntries(Object.entries(showpieces).map(([type,s])=>[type,s.height])),
   giantKelp:1,bubbleTip:.26,violetTip:.32,mintCarpet:.15,
   pennywort:.31,rotala:.54,corkscrew:.7,cabomba:.5,
   slate:.085,sandstone:.115,quartz:.15,basaltRock:.19,jade:.22,
@@ -91,7 +101,7 @@ export function reefSize(tank,type){
 }
 export function modelScale(o){
   const scale=o.scale??1;
-  const tier=isAnemone(o)?anemoneTier(o.tier):o.tier;
+  const tier=showpieces[o.type]?.tier??(isAnemone(o)?anemoneTier(o.tier):o.tier);
   // Pre-tier layouts retain their exact original geometry.
   if(!tier||!Object.hasOwn(decorTiers,tier)||!Object.hasOwn(decor,o.type))return scale;
   return decorTiers[tier].span*Math.max(.4,Math.min(scale,1))/Math.max(decor[o.type].width,decorHeight[o.type]);
@@ -135,6 +145,7 @@ export function contains(o,x,z){
 // Centimetres at the substrate. Flexible foliage can mingle, but its roots
 // cannot overlap. Keep the entire outer silhouette for glass clearance.
 const bases={
+  ...Object.fromEntries(Object.entries(showpieces).map(([type,s])=>[type,[100*s.width,100*s.depth]])),
   giantKelp:[8],bubbleTip:[19],violetTip:[18],mintCarpet:[27],
   pennywort:[17],rotala:[15],corkscrew:[12],cabomba:[15],
   ...Object.fromEntries(Object.keys(stackingStones).map(type=>[type,[50]])),
@@ -261,6 +272,7 @@ export function problem(o,list,parent,mask=FULL){
   }
   const frame=parent&&sizes[parent.type],edge=.033;
   if(parent&&isAnemone(o)&&!['micro','small'].includes(o.tier))return '海葵仅支持微型和小型';
+  if(parent&&showpieces[o.type]&&o.tier!==showpieces[o.type].tier)return '请使用该造景标注的体型';
   if(parent&&o.support){
     const error=attachmentProblem(o,list);
     if(error)return error;
@@ -361,6 +373,7 @@ export function layoutFrom(data){
       if(parent){
         o.scale=Number.isFinite(record.scale)&&record.scale>=.4&&record.scale<=1?record.scale:1;
         if(choose(decorTiers,record.tier,null))o.tier=record.tier;
+        if(showpieces[type])o.tier=showpieces[type].tier;
         if(isAnemone(o))o.tier=anemoneTier(o.tier);
         if(Number.isSafeInteger(record.support)&&record.support>0){
           const host=list.find(b=>b.id===record.support);

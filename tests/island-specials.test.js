@@ -12,12 +12,11 @@ function hook(fish,maximum=200){
   assert.ok(session.hook(15));
   return session;
 }
-test('11 equal island shares include all five new profiles with the requested quality and footprint',()=>{
+test('equal island shares include the five dark purple to pink profiles with their original footprints',()=>{
   const {fishPool,encounters}=getMapContext('indian-island');
-  assert.equal(fishPool.length,11);
   const active=encounters.ranges.filter(r=>r.units>0);
-  for(const r of active)assert.equal(encounters.probabilityFor(r.id),100/11);
-  const rows=active.slice(-5).map(r=>FISH_DATA.find(f=>f.id===r.id)).map(f=>[f.name,f.quality,f.inventory.w,f.inventory.h,f.strength.interval,f.strength.amount,
+  for(const r of active)assert.equal(encounters.probabilityFor(r.id),100/fishPool.length);
+  const rows=active.map(r=>FISH_DATA.find(f=>f.id===r.id)).filter(f=>['dark purple','violet','pink'].includes(f.quality)).map(f=>[f.name,f.quality,f.inventory.w,f.inventory.h,f.strength.interval,f.strength.amount,
     f.speed,f.stamina,f.restDuration,f.struggle.minAngle,f.struggle.maxAngle,f.struggle.durations]);
   assert.deepEqual(rows,[
     ['蓝马鲅','dark purple',3,2,.24,6,8.7,123,5.1,34,42,[3,2.4,2.7,7,6.5]],

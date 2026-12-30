@@ -48,7 +48,10 @@ export class FishingSession{
   get angle(){return Math.abs(signedAngle(this.rodYaw-this.fishYaw))*180/Math.PI;}
   get struggleAngle(){return this.struggling?Math.abs(signedAngle(this.rodYaw-this.struggleYaw))*180/Math.PI:null;}
   get efficiency(){return reelEfficiency(this.angle);}
-  resetSpecials(){this.turnDebuffActive=false;this.turnBoostActive=false;this.nextDashAt=Infinity;}
+  resetSpecials(){this.turnDebuffActive=false;this.turnBoostActive=false;this.nextDashAt=Infinity;this.resistanceTime=0;}
+  get reelResistance(){
+    return this.state==='fighting'&&!this.resistanceBroken?this.profile.behavior?.reelResistance:null;
+  }
   get turnEffect(){
     if(!this.struggling)return null;
     if(this.turnBoostActive)return this.profile.behavior.turnBoost;
@@ -57,10 +60,14 @@ export class FishingSession{
   get turnSpecialActive(){return !!this.turnEffect;}
   get speed(){
     const scale=this.fishPhase==='initial-hold'?this.profile.behavior.initialHold.reelSpeedScale:this.turnEffect?.reelSpeedScale??1;
-    return this.reelBaseSpeed*this.efficiency*scale;
+    return this.reelBaseSpeed*this.efficiency*scale*(this.reelResistance?.reelSpeedScale??1);
   }
   get damageRateScale(){return this.turnEffect?.damageRateScale??1;}
-  get fishMoveSpeed(){return this.profile.speed*this.fishSpeedScale*(this.turnEffect?.fishSpeedScale??1);}
+  get fishMoveSpeed(){
+    const resistance=this.reelResistance;
+    const scale=resistance?Math.min(1,this.fishSpeedScale+resistance.slowdownOffset):this.fishSpeedScale;
+    return this.profile.speed*scale*(this.turnEffect?.fishSpeedScale??1);
+  }
   get active(){return this.state!=='idle';}
   get struggling(){return PHASES.includes(this.fishPhase)||this.fishPhase==='last-burst';}
   get struggleDurations(){const s=this.profile.struggle;return s.durations??[s.firstDuration,s.secondDuration];}
@@ -98,7 +105,7 @@ export class FishingSession{
   }
   hook(now){
     this.advance(now);if(this.state!=='bite')return false;
-    this.state='fighting';this.reeling=false;
+    this.state='fighting';this.reeling=false;this.resistanceBroken=false;
     if(this.profile.behavior?.initialHold&&this.fishStamina>EPS)this.fishPhase='initial-hold';
     else this.beginRound(now);
     this.events.push({type:'hooked',at:now});return true;
@@ -176,6 +183,7 @@ export class FishingSession{
     const next=!!v&&this.state==='fighting';
     if(this.fishPhase==='initial-hold'&&next!==this.reeling)
       this.phaseEndsAt=next?now+this.profile.behavior.initialHold.duration:Infinity;
+    if(!next)this.resistanceTime=0;
     this.reeling=next;
   }
   restore(t){
@@ -292,6 +300,10 @@ export class FishingSession{
       // a tick coincident with impact; resume only after the window ends.
       if(band&&this.staminaClock>=1-EPS){this.drainStamina(cursor,band.amount);continue;}
       let dt=Math.min(STEP,to-cursor,this.phaseEndsAt-cursor,this.nextDashAt-cursor);
+      // Split the movement step exactly at release. Turns keep progress,
+      // while releasing the reel or resting resets only unfinished progress.
+      const resistance=this.reeling&&this.struggling&&this.reelResistance;
+      if(resistance)dt=Math.min(dt,resistance.duration-this.resistanceTime);
       if(this.nextShoreHitAt>cursor+EPS)dt=Math.min(dt,this.nextShoreHitAt-cursor);
       if(this.staminaBlockedUntil>cursor+EPS)dt=Math.min(dt,this.staminaBlockedUntil-cursor);
       if(active)dt=Math.min(dt,(this.profile.strength.interval-this.damageClock)/damageRate);
@@ -299,6 +311,10 @@ export class FishingSession{
       if(this.nextRegenAt>cursor+EPS)dt=Math.min(dt,this.nextRegenAt-cursor);else this.restore(cursor);
       if(dt<EPS)dt=Math.min(STEP,to-cursor);
       const result=this.move(dt,cursor);dt*=result.fraction;cursor+=dt;
+      if(resistance){
+        this.resistanceTime+=dt;
+        if(this.resistanceTime>=resistance.duration-EPS)this.resistanceBroken=true;
+      }
       if(active)this.damageClock+=dt*damageRate;if(band)this.staminaClock+=dt/band.interval;
       if(result.event==='last-burst'){this.tryLastBurst(cursor);continue;}
       if(result.event==='shore-hit'){this.hitShore(cursor);if(this.state!=='fighting')break;}

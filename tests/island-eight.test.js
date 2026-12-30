@@ -10,11 +10,11 @@ const expected=[
   ["绯红笛鲷","yellow",3,2,0.17,7,8.3,140,4.8,35,44,[6.6,5.1,5.7,5.8,0.1,0.1]],
   ["蓝齿猪齿鱼","yellow",3,2,0.22,10,8.9,152,5,36,45,[5.7,3.2,1.2,1.2,3]],
   ["灰马鲛","yellow",4,2,0.19,5,8.9,153,5.1,34,45,[3.9,2.4,2.7,7,6.5]],
-  ["黑石首鱼","yellow",5,2,0.15,9,5.3,126,5.4,27,45,[3.7,4.2,3.5,5,4.3]],
+  ["黑石首鱼","yellow",5,2,0.15,9,5.3,127,5.3,27,45,[3.7,4.2,3.5,5,4.3]],
   ["玛拉巴石斑鱼","orange",4,2,0.05,5,4,99,3.4,27,36,[3.7,4.2,1.5,5.5]],
-  ["大型女王鱼","orange",4,2,0.2,5,9.6,159,5.2,32,40,[4.9,5.1,4.8,4.5,3.8]],
-  ["红皇帝笛鲷","orange",4,3,0.24,11,8,182,5.3,33,47,[5.1,5.2,5.7,4.8,5.1,3.1]],
-  ["大梭鱼","orange",6,2,0.21,6,9.9,121,4.9,44,50,[3.1,4,3.9]]
+  ["大型女王鱼","orange",4,2,0.2,5,9.7,159,5.2,32,40,[4.9,5.1,4.8,4.5,3.8]],
+  ["红皇帝笛鲷","orange",4,3,0.24,11,7.8,182,5.3,33,47,[5.1,5.2,5.7,4.8,5.1,3.1]],
+  ["大梭鱼","orange",6,2,0.21,6,10.3,121,4.9,44,50,[3.1,4,3.9]]
 ];
 const {GREY_MACKEREL,BLACK_DRUM,MALABAR_GROUPER}=FISH_CATALOG.byId;
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
@@ -78,14 +78,16 @@ test('black drum cancels at most five percentage points and breaks at 2.86 secon
   close(s.speed,s.efficiency*3.75*.65);close(s.fishMoveSpeed,5.3*.97);
   s.advance(19.86);close(s.speed,s.efficiency*3.75);close(s.fishMoveSpeed,5.3*.92);
   s.setReeling(false,19.86);
-  s.transition(15+20.7+5.4);assert.equal(s.round,2);close(s.fishMoveSpeed,5.3*.92);
+  s.transition(15+20.7+5.3);assert.equal(s.round,2);close(s.fishMoveSpeed,5.3*.92);
   s.fail('escaped',42);s.cast(43,0);assert.ok(s.hook(58));close(s.speed,4.5*.65);
 });
 test('black drum rest resets unfinished progress and time reeling at rest does not count',()=>{
   const s=hook({...BLACK_DRUM,speed:0});
   s.setReeling(true,35);s.setReeling(false,36);s.setReeling(true,40.5);
-  s.advance(41.1);assert.equal(s.round,2);
-  s.advance(43.959);close(s.speed,4.5*.65);
-  s.advance(44);close(s.speed,4.5);
-  close(s.distance,23-4.5*(.65*(1+3.46)+.04));
+  const secondRound=15+20.7+5.3;
+  s.advance(secondRound-.001);assert.equal(s.fishPhase,'rest');
+  s.advance(secondRound);assert.equal(s.round,2);
+  s.advance(secondRound+2.859);close(s.speed,4.5*.65);
+  s.advance(secondRound+2.9);close(s.speed,4.5);
+  close(s.distance,23-4.5*(.65*(1+secondRound-40.5+2.86)+.04));
 });

@@ -7,14 +7,14 @@ import {lingerChance} from '../multi-rod-rules.js';
 import {cloudDatabase} from './helpers/cloud-db.js';
 
 const expected=[
-  ["绯红笛鲷","yellow",3,2,0.17,7,8.3,141,4.8,35,44,[6.6,5.2,5.9,5.8,0.1,0.1]],
+  ["绯红笛鲷","yellow",3,2,0.17,7,8.3,140,4.8,35,44,[6.6,5.1,5.7,5.8,0.1,0.1]],
   ["蓝齿猪齿鱼","yellow",3,2,0.22,10,8.9,152,5,36,45,[5.7,3.2,1.2,1.2,3]],
   ["灰马鲛","yellow",4,2,0.19,5,8.9,153,5.1,34,45,[3.9,2.4,2.7,7,6.5]],
-  ["黑石首鱼","yellow",5,2,0.15,9,5.1,126,5.4,27,45,[3.7,4.2,3.5,5,4.3]],
-  ["玛拉巴石斑鱼","orange",4,2,0.05,5,4,89,3.4,27,36,[3.7,4.2,1.5,5.5]],
-  ["大型女王鱼","orange",4,2,0.2,5,9.4,154,5.2,32,40,[4.9,5.1,4.8,4.5,3.8]],
-  ["红皇帝笛鲷","orange",4,3,0.23,11,8.2,182,5.3,33,47,[5.1,5.2,5.7,4.8,5.1,3.1]],
-  ["大梭鱼","orange",6,2,0.21,6,9.5,121,4.9,44,49,[3.1,4,3.9]]
+  ["黑石首鱼","yellow",5,2,0.15,9,5.3,126,5.4,27,45,[3.7,4.2,3.5,5,4.3]],
+  ["玛拉巴石斑鱼","orange",4,2,0.05,5,4,99,3.4,27,36,[3.7,4.2,1.5,5.5]],
+  ["大型女王鱼","orange",4,2,0.2,5,9.6,159,5.2,32,40,[4.9,5.1,4.8,4.5,3.8]],
+  ["红皇帝笛鲷","orange",4,3,0.24,11,8,182,5.3,33,47,[5.1,5.2,5.7,4.8,5.1,3.1]],
+  ["大梭鱼","orange",6,2,0.21,6,9.9,121,4.9,44,50,[3.1,4,3.9]]
 ];
 const {GREY_MACKEREL,BLACK_DRUM,MALABAR_GROUPER}=FISH_CATALOG.byId;
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} != ${b}`);
@@ -67,25 +67,25 @@ test('Malabar grouper holds until 1.76 uninterrupted seconds, charging tension w
   s.setReeling(true,17);s.setReeling(false,17.4);s.setReeling(true,18);
   s.advance(19.759);assert.equal(s.fishPhase,'initial-hold');close(s.speed,4.5*.02);
   s.advance(19.76);close(s.distance,23-2.16*4.5*.02);close(s.durability,400-43*5);
-  assert.equal(s.fishStamina,89);assert.equal(s.phaseIndex,0);assert.ok(s.struggling);
+  assert.equal(s.fishStamina,99);assert.equal(s.phaseIndex,0);assert.ok(s.struggling);
   close(s.phaseEndsAt,19.76+3.7);close(s.speed,4.5);
 });
 test('black drum cancels at most five percentage points and breaks at 2.86 seconds across a turn',()=>{
-  for(const scale of [1,.99,.95,.92])close(hook(BLACK_DRUM,scale).fishMoveSpeed,5.1*Math.min(1,scale+.05));
+  for(const scale of [1,.99,.95,.92])close(hook(BLACK_DRUM,scale).fishMoveSpeed,5.3*Math.min(1,scale+.05));
   const s=hook(BLACK_DRUM,.92);
   s.setReeling(true,15);s.setReeling(false,16);s.setReeling(true,17);
   s.advance(19.859);assert.equal(s.phaseIndex,1);
-  close(s.speed,s.efficiency*3.75*.8);close(s.fishMoveSpeed,5.1*.97);
-  s.advance(19.86);close(s.speed,s.efficiency*3.75);close(s.fishMoveSpeed,5.1*.92);
+  close(s.speed,s.efficiency*3.75*.65);close(s.fishMoveSpeed,5.3*.97);
+  s.advance(19.86);close(s.speed,s.efficiency*3.75);close(s.fishMoveSpeed,5.3*.92);
   s.setReeling(false,19.86);
-  s.transition(15+20.7+5.4);assert.equal(s.round,2);close(s.fishMoveSpeed,5.1*.92);
-  s.fail('escaped',42);s.cast(43,0);assert.ok(s.hook(58));close(s.speed,4.5*.8);
+  s.transition(15+20.7+5.4);assert.equal(s.round,2);close(s.fishMoveSpeed,5.3*.92);
+  s.fail('escaped',42);s.cast(43,0);assert.ok(s.hook(58));close(s.speed,4.5*.65);
 });
 test('black drum rest resets unfinished progress and time reeling at rest does not count',()=>{
   const s=hook({...BLACK_DRUM,speed:0});
   s.setReeling(true,35);s.setReeling(false,36);s.setReeling(true,40.5);
   s.advance(41.1);assert.equal(s.round,2);
-  s.advance(43.959);close(s.speed,4.5*.8);
+  s.advance(43.959);close(s.speed,4.5*.65);
   s.advance(44);close(s.speed,4.5);
-  close(s.distance,23-4.5*(.8*(1+3.46)+.04));
+  close(s.distance,23-4.5*(.65*(1+3.46)+.04));
 });

@@ -89,7 +89,9 @@ async function checkFish(selector) {
   tension.damageClock=data.strength.interval-tick/2;tension.advance(start+tick);
   close(tension.durability,Math.max(0,before-data.strength.amount));
   const caught=fight({...profile,speed:0,stamina:0});caught.setRodYaw(caught.fishYaw,6);caught.setReeling(true,6);
-  caught.advance(6+(FISHING.distance-FISHING.catchDistance)/(FISHING.baseSpeed*1.2)+.1);
+  // An already exhausted test fish cannot accumulate active struggle time.
+  const reelScale=profile.behavior?.reelResistance?.reelSpeedScale??1;
+  caught.advance(6+(FISHING.distance-FISHING.catchDistance)/(FISHING.baseSpeed*1.2*reelScale)+.1);
   assert.equal(caught.lastCatchName,data.name);assert.equal(caught.lastCatchColor,data.catchColor??DEFAULT_CATCH_COLOR);
   const bag=new FishInventory(),capacity=Math.floor(bag.width/data.inventory.w)*Math.floor(bag.height/data.inventory.h);
   for(let i=0;i<=capacity;i++)bag.add(data.name);

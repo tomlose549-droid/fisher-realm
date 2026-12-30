@@ -1,0 +1,23 @@
+{
+  "settings": {
+    "alphaThreshold": 8,
+    "cropTransparent": true,
+    "exact": true,
+    "format": "WEBP",
+    "limit": [
+      512,
+      384
+    ],
+    "lossless": true,
+    "method": 6,
+    "pillow": "13.0.0",
+    "resampling": "LANCZOS",
+    "version": 1
+  },
+  "size": [
+    512,
+    249
+  ],
+  "sourceSHA256": "cf098e079262e560e3c61de1f5ad7b54ffbdb222914d2227087801ff6e314177",
+  "thumbnailSHA256": "779955d283aa78ede92e0bdcc28208005be0b5002eeb4eee011f2585a0b977a2"
+}

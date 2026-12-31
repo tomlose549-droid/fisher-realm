@@ -58,10 +58,11 @@ export class FishingSession{
     return this.turnDebuffActive?this.profile.behavior.turnDebuff:null;
   }
   get turnSpecialActive(){return !!this.turnEffect;}
+  get exhaustedReel(){return this.fishPhase==='exhausted'?this.profile.behavior?.exhaustedReel:null;}
   get speed(){
     // Initial hold replaces the normal species multiplier until the first struggle.
     const scale=this.fishPhase==='initial-hold'?this.profile.behavior.initialHold.reelSpeedScale:
-      this.turnEffect?.reelSpeedScale??this.profile.behavior?.reelSpeedScale??1;
+      this.exhaustedReel?.reelSpeedScale??this.turnEffect?.reelSpeedScale??this.profile.behavior?.reelSpeedScale??1;
     return this.reelBaseSpeed*this.efficiency*scale*(this.reelResistance?.reelSpeedScale??1);
   }
   get damageRateScale(){return this.turnEffect?.damageRateScale??1;}
@@ -112,6 +113,7 @@ export class FishingSession{
   hook(now){
     this.advance(now);if(this.state!=='bite')return false;
     this.state='fighting';this.reeling=false;this.resistanceBroken=false;this.outwardMeters=0;
+    this.exhaustedReelTime=0;
     if(this.profile.behavior?.initialHold&&this.fishStamina>EPS)this.fishPhase='initial-hold';
     else this.beginRound(now);
     this.events.push({type:'hooked',at:now});return true;
@@ -350,6 +352,7 @@ export class FishingSession{
       this.tryNearDash(cursor);
       if(this.fishPhase==='exhausted'&&!this.reeling){this.restore(to);break;}
       const active=(this.struggling||this.fishPhase==='initial-hold')&&this.reeling;
+      const exhaustedPull=this.reeling&&this.exhaustedReel;
       const band=active&&this.struggling&&cursor+EPS>=this.staminaBlockedUntil&&this.fishPhase!=='last-burst'?staminaDrain(this.struggleAngle):null,damageRate=this.damageRateScale;
       // Freeze partial drain progress during the grace window, including
       // a tick coincident with impact; resume only after the window ends.
@@ -362,6 +365,7 @@ export class FishingSession{
       if(this.nextShoreHitAt>cursor+EPS)dt=Math.min(dt,this.nextShoreHitAt-cursor);
       if(this.staminaBlockedUntil>cursor+EPS)dt=Math.min(dt,this.staminaBlockedUntil-cursor);
       if(active)dt=Math.min(dt,(this.profile.strength.interval-this.damageClock)/damageRate);
+      if(exhaustedPull)dt=Math.min(dt,exhaustedPull.interval-this.exhaustedReelTime);
       if(band)dt=Math.min(dt,(1-this.staminaClock)*band.interval);
       if(this.nextRegenAt>cursor+EPS)dt=Math.min(dt,this.nextRegenAt-cursor);else this.restore(cursor);
       if(dt<EPS)dt=Math.min(STEP,to-cursor);
@@ -371,6 +375,16 @@ export class FishingSession{
         if(this.resistanceTime>=resistance.duration-EPS)this.resistanceBroken=true;
       }
       if(active)this.damageClock+=dt*damageRate;if(band)this.staminaClock+=dt/band.interval;
+      // The exhausted fish has a separate pull timer. A final tick can break
+      // the line at the net boundary before the catch is registered.
+      if(exhaustedPull){
+        this.exhaustedReelTime+=dt;
+        if(this.exhaustedReelTime>=exhaustedPull.interval-EPS){
+          this.exhaustedReelTime=Math.max(0,this.exhaustedReelTime-exhaustedPull.interval);
+          this.specialDamage(cursor,exhaustedPull.amount,'exhausted-reel');
+          if(this.state!=='fighting')break;
+        }
+      }
       if(result.runDamage){
         this.specialDamage(cursor,result.runDamage,'outward-damage');
         if(this.state!=='fighting')break;

@@ -91,7 +91,7 @@ async function checkFish(selector) {
   const caught=fight({...profile,speed:0,stamina:0});caught.setRodYaw(caught.fishYaw,6);caught.setReeling(true,6);
   // This fixture times the final retrieve after any one-off stamina recovery.
   if(profile.behavior?.nearDash)caught.nearDashUsed=true;
-  const reelScale=(profile.behavior?.reelResistance?.reelSpeedScale??1)*(profile.behavior?.reelSpeedScale??1);
+  const reelScale=(profile.behavior?.reelResistance?.reelSpeedScale??1)*(profile.behavior?.exhaustedReel?.reelSpeedScale??profile.behavior?.reelSpeedScale??1);
   caught.advance(6+(FISHING.distance-FISHING.catchDistance)/(FISHING.baseSpeed*1.2*reelScale)+.1);
   assert.equal(caught.lastCatchName,data.name);assert.equal(caught.lastCatchColor,data.catchColor??DEFAULT_CATCH_COLOR);
   const bag=new FishInventory(),capacity=Math.floor(bag.width/data.inventory.w)*Math.floor(bag.height/data.inventory.h);

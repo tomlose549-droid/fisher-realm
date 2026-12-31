@@ -23,5 +23,6 @@ export async function cloudDatabase(){
   await db.exec(await readFile(new URL('../../cloud/migrations/016_island_yellow_orange_fish.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../../cloud/migrations/017_island_dark_red_fish.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../../cloud/migrations/018_island_red_fish.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../../cloud/migrations/019_bynoe_river_fish.sql',import.meta.url),'utf8'));
   return {db,async call(action,p={}){return (await db.query('select public.fr_account($1,$2::jsonb) result',[action,JSON.stringify(p)])).rows[0].result;}};
 }

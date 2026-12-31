@@ -74,7 +74,7 @@ test('sea fish require yellow even when undiscovered and keep the same chance af
   assert.equal(lingerChance(FISH_DATA.find(f=>f.name===bat.name),()=>false),0);
 });
 
-test('escape only beyond 75m for sea fish, 50m for the four harbour profiles',()=>{
+test('escape only beyond 75m for sea fish, 50m for the harbour profiles',()=>{
   for(const fish of [bat,...port.fishPool]){
     const limit=fish===bat?75:50;
     const s=new FishingSession(()=>0,{fish});

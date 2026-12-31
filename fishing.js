@@ -62,8 +62,9 @@ export function createFishing({scene,camera,player,mapContext,isDiscovered,owner
    const label=session.fishPhase==='near-dash'?'近岸冲刺 · ':resource.lastBurstActive?'最后挣扎 · ':resource.turnSpecialActive?'特殊挣扎 · ':'';
    text(phaseLabel,label+(session.phaseSide>0?'← 向左挣扎':'向右挣扎 →')+' · 削耐方向差 '+resource.struggleAngle.toFixed(0)+'° · '+resource.phaseRemaining.toFixed(1)+' 秒');
   }else if(session.fishPhase==='exhausted'){
-   const dash=session.pendingNearDash,burst=session.profile.behavior?.lastBurst;
-   const hint=dash?'收至'+dash.distance+'米触发近岸冲刺':burst&&!resource.lastBurstUsed?'收至'+burst.distance+'米触发最后挣扎':'永久休息';
+   const dash=session.pendingNearDash,burst=session.profile.behavior?.lastBurst,pull=session.exhaustedReel;
+   const hint=pull?'收线减速'+Math.round((1-pull.reelSpeedScale)*100)+'% · 每收线'+pull.interval+'秒扣'+pull.amount+'点线韧性':
+     dash?'收至'+dash.distance+'米触发近岸冲刺':burst&&!resource.lastBurstUsed?'收至'+burst.distance+'米触发最后挣扎':'永久休息';
    text(phaseLabel,'耐力耗尽 · '+hint);
   }else text(phaseLabel,session.fishPhase==='switch-pause'?'换边停顿 · '+resource.phaseRemaining.toFixed(1)+' 秒':session.fishPhase==='rest'?'休息中 · '+resource.phaseRemaining.toFixed(1)+' 秒':'收竿中');
  }

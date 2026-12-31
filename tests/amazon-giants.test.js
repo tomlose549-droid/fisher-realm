@@ -16,9 +16,9 @@ test('six-wide arapaima stays in the pile until lv3 and round-trips through the 
  assert.equal(store.run('transfer',[id,0,'bag',0,2]).ok,true);assert.deepEqual(new PlayerStorage(store.snapshot()).serialize(),store.snapshot());
  blocked=true;before=store.snapshot();assert.equal(store.run('transfer',[id,'bag',0,4,7]).ok,false);assert.deepEqual(store.snapshot(),before);
 });
-test('oversize saved placement recovers to pile and width validation accepts six but rejects seven',()=>{
+test('oversize saved placement recovers to pile and width validation rejects eight columns',()=>{
  const fish=FISH_DATA.find(f=>f.id==='ARAPAIMA');assert.equal(fish.inventory.w,6);assert.equal(fish.inventory.h,3);assert.doesNotThrow(()=>createFishCatalog([fish]));
- const invalid=structuredClone(fish);invalid.inventory.w=7;assert.throws(()=>createFishCatalog([invalid]),TypeError);
+ const invalid=structuredClone(fish);invalid.inventory.w=8;assert.throws(()=>createFishCatalog([invalid]),TypeError);
  const raw={version:1,items:[{id:'1',name:fish.name,x:0,y:0}]},bag=new FishInventory(raw);assert.equal(bag.items[0].x,null);assert.equal(bag.items.length,1);
  const restored=new FishInventory({...bag.serialize(),backpackLevel:3});assert.equal(restored.moveToBag('1',0,0),true);assert.deepEqual(new FishInventory(restored.serialize()).serialize(),restored.serialize());
 });

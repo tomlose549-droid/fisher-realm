@@ -67,7 +67,7 @@ async function checkFish(selector) {
   // Check timing transitions without simulating an escape during a full struggle.
   const phases=fight({...profile,speed:0});let time=phases.lastTime;
   // Exercise the normal schedule here. The special roll is covered separately.
-  if(profile.behavior?.turnBoost){
+  if(profile.behavior?.turnBoost||profile.behavior?.turnPace){
     let roll=true;phases.random=()=>{roll=!roll;return roll?0:1;};
   }
   for(let i=0;i<durations.length;i++) {

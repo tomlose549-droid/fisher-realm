@@ -48,13 +48,13 @@ export class FishingSession{
   get angle(){return Math.abs(signedAngle(this.rodYaw-this.fishYaw))*180/Math.PI;}
   get struggleAngle(){return this.struggling?Math.abs(signedAngle(this.rodYaw-this.struggleYaw))*180/Math.PI:null;}
   get efficiency(){return reelEfficiency(this.angle);}
-  resetSpecials(){this.turnDebuffActive=false;this.turnBoostActive=false;this.nextDashAt=Infinity;this.resistanceTime=0;}
+  resetSpecials(){this.turnDebuffActive=false;this.activeTurn=null;this.nextDashAt=Infinity;this.resistanceTime=0;}
   get reelResistance(){
     return this.state==='fighting'&&!this.resistanceBroken?this.profile.behavior?.reelResistance:null;
   }
   get turnEffect(){
     if(!this.struggling)return null;
-    if(this.turnBoostActive)return this.profile.behavior.turnBoost;
+    if(this.activeTurn)return this.activeTurn;
     return this.turnDebuffActive?this.profile.behavior.turnDebuff:null;
   }
   get turnSpecialActive(){return !!this.turnEffect;}
@@ -68,7 +68,8 @@ export class FishingSession{
   get fishMoveSpeed(){
     const resistance=this.reelResistance;
     const scale=resistance?Math.min(1,this.fishSpeedScale+resistance.slowdownOffset):this.fishSpeedScale;
-    return this.profile.speed*scale*(this.turnEffect?.fishSpeedScale??1);
+    const turn=this.turnEffect;
+    return (turn?.speed??this.profile.speed)*scale*(turn?.fishSpeedScale??1);
   }
   get active(){return this.state!=='idle';}
   get struggling(){return PHASES.includes(this.fishPhase)||this.fishPhase==='last-burst';}
@@ -107,7 +108,7 @@ export class FishingSession{
   }
   hook(now){
     this.advance(now);if(this.state!=='bite')return false;
-    this.state='fighting';this.reeling=false;this.resistanceBroken=false;
+    this.state='fighting';this.reeling=false;this.resistanceBroken=false;this.outwardMeters=0;
     if(this.profile.behavior?.initialHold&&this.fishStamina>EPS)this.fishPhase='initial-hold';
     else this.beginRound(now);
     this.events.push({type:'hooked',at:now});return true;
@@ -128,9 +129,10 @@ export class FishingSession{
   chooseDirection(s=this.profile.struggle){const sideAngle=s.minAngle+this.randomUnit()*(s.maxAngle-s.minAngle);this.struggleYaw=this.roundYaw+this.phaseSide*(90-sideAngle)*Math.PI/180;}
   turnDirection(){
     this.phaseSide*=-1;
-    const {turnBoost,turnDebuff}=this.profile.behavior??{};
-    this.turnBoostActive=!!turnBoost&&this.randomUnit()<turnBoost.chance;
-    this.chooseDirection(this.turnBoostActive?turnBoost:this.profile.struggle);
+    const {turnBoost,turnPace,turnDebuff}=this.profile.behavior??{};
+    const effect=turnBoost??turnPace;
+    this.activeTurn=effect&&this.randomUnit()<effect.chance?effect:null;
+    this.chooseDirection(this.activeTurn&&turnBoost?turnBoost:this.profile.struggle);
     this.turnDebuffActive=!!turnDebuff&&this.randomUnit()<turnDebuff.chance;
   }
   nextLeg(t){
@@ -239,13 +241,17 @@ export class FishingSession{
     if(this.distance<=grace)this.retrieval=null;
     return {event:null,fraction:Math.min(1,length/step)};
   }
+  specialDamage(t,amount,type){
+    this.durability=Math.max(0,this.durability-amount);this.lastDamageAt=t;this.nextRegenAt=t+FISHING.regenDelay;
+    this.events.push({type,at:t,amount});
+    if(this.durability<=EPS){this.durability=0;this.fail('line-broken',t);}
+  }
   restDash(t){
     const dash=this.profile.behavior.restDash;
     if(this.randomUnit()>=dash.chance)return;
     const yaw=this.randomUnit()*2*Math.PI;
-    this.durability=Math.max(0,this.durability-dash.damage);this.lastDamageAt=t;this.nextRegenAt=t+FISHING.regenDelay;
-    this.events.push({type:'rest-dash',at:t,amount:dash.damage});
-    if(this.durability<=EPS){this.fail('line-broken',t);return;}
+    this.specialDamage(t,dash.damage,'rest-dash');
+    if(this.state!=='fighting')return;
     // Keep the instantaneous displacement inside the same shoreline and distance limits.
     const steps=Math.ceil(dash.distance/.05),step=dash.distance/steps;
     const dx=Math.sin(yaw)*step,dz=Math.cos(yaw)*step;
@@ -262,7 +268,22 @@ export class FishingSession{
     const x=this.fishX-this.player.x,z=this.fishZ-this.player.z,d=Math.hypot(x,z);
     let vx=0,vz=0;if(this.struggling){vx=-Math.sin(this.struggleYaw)*this.fishMoveSpeed;vz=-Math.cos(this.struggleYaw)*this.fishMoveSpeed;}
     if(this.reeling&&d>EPS){const speed=this.speed;vx-=x/d*speed;vz-=z/d*speed;}
-    return this.displace(vx*dt,vz*dt,t);
+    const run=this.struggling&&this.profile.behavior?.outwardDamage;
+    const dx=vx*dt,dz=vz*dt;
+    if(!run)return this.displace(dx,dz,t);
+    // Split at the next roll so a break stops motion immediately. Credit only
+    // actual radial gains after reeling, shoreline and escape clamps.
+    const next=d+(run.distance-this.outwardMeters);
+    const part=Math.hypot(x+dx,z+dz)>=next?circleCrossing(x,z,dx,dz,next,false)??1:1;
+    const result=this.displace(dx*part,dz*part,t);
+    // While pinned between shore hits, consume the full simulation step.
+    if(result.event||!this.shoreContact)result.fraction*=part;
+    this.outwardMeters+=Math.max(0,this.distance-d);
+    if(this.outwardMeters>=run.distance-EPS){
+      this.outwardMeters=Math.max(0,this.outwardMeters-run.distance);
+      if(this.randomUnit()<run.chance)result.runDamage=run.damage;
+    }
+    return result;
   }
   displace(dx,dz,t){
     const x=this.fishX-this.player.x,z=this.fishZ-this.player.z,d=Math.hypot(x,z);
@@ -318,6 +339,10 @@ export class FishingSession{
         if(this.resistanceTime>=resistance.duration-EPS)this.resistanceBroken=true;
       }
       if(active)this.damageClock+=dt*damageRate;if(band)this.staminaClock+=dt/band.interval;
+      if(result.runDamage){
+        this.specialDamage(cursor,result.runDamage,'outward-damage');
+        if(this.state!=='fighting')break;
+      }
       if(result.event==='last-burst'){this.tryLastBurst(cursor);continue;}
       if(result.event==='shore-hit'){this.hitShore(cursor);if(this.state!=='fighting')break;}
       else if(result.event){if(result.event==='caught')this.caught(cursor);else this.fail(result.event,cursor);break;}

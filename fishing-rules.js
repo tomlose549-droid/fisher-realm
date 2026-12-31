@@ -59,7 +59,9 @@ export class FishingSession{
   }
   get turnSpecialActive(){return !!this.turnEffect;}
   get speed(){
-    const scale=this.fishPhase==='initial-hold'?this.profile.behavior.initialHold.reelSpeedScale:this.turnEffect?.reelSpeedScale??1;
+    // Initial hold replaces the normal species multiplier until the first struggle.
+    const scale=this.fishPhase==='initial-hold'?this.profile.behavior.initialHold.reelSpeedScale:
+      this.turnEffect?.reelSpeedScale??this.profile.behavior?.reelSpeedScale??1;
     return this.reelBaseSpeed*this.efficiency*scale*(this.reelResistance?.reelSpeedScale??1);
   }
   get damageRateScale(){return this.turnEffect?.damageRateScale??1;}

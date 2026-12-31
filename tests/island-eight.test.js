@@ -25,18 +25,17 @@ function hook(fish,scale=1){
   return s;
 }
 
-test('19 equal island shares include eight unsaleable sea fish with yellow or orange linger rules',()=>{
+test('equal island shares include eight unsaleable sea fish with yellow or orange linger rules',()=>{
   const {fishPool,encounters}=getMapContext('indian-island');
-  assert.equal(fishPool.length,19);
   const active=encounters.ranges.filter(r=>r.units>0);
-  assert.equal(active.length,19);
-  for(const r of active)close(encounters.probabilityFor(r.id),100/19);
+  assert.equal(active.length,fishPool.length);
+  for(const r of active)close(encounters.probabilityFor(r.id),100/fishPool.length);
   for(const row of expected){
     const f=FISH_DATA.find(e=>e.name===row[0]);
     assert.equal(f.seaFish,true);
     assert.equal(f.naturalMap,'indian-island');
     assert.equal(f.salePending,true);assert.equal(f.sellPrice,null);
-    close(encounters.probabilityFor(f.id),100/19);
+    close(encounters.probabilityFor(f.id),100/fishPool.length);
     assert.equal(lingerChance(f,()=>false),.4);
     assert.equal(lingerChance(f,()=>true),.4);
     const {strength,struggle,inventory}=f;

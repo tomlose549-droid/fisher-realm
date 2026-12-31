@@ -34,7 +34,8 @@ export function createFishCatalog(entries){
     if(s.switchPause!==undefined&&(!Number.isFinite(s.switchPause)||s.switchPause<0))fail(label,'invalid switchPause');
     if(!Array.isArray(e.specials)||!e.specials.every(v=>typeof v==='string'))fail(label,'invalid specials');
     if(e.behavior!==undefined){
-      const b=e.behavior;if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!['lastBurst','turnDebuff','turnBoost','initialHold','restDash','reelResistance'].includes(k)))fail(label,'invalid behavior');
+      const b=e.behavior;if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!['lastBurst','turnDebuff','turnBoost','initialHold','restDash','reelResistance','reelSpeedScale'].includes(k)))fail(label,'invalid behavior');
+      if(b.reelSpeedScale!==undefined&&(!positive(b.reelSpeedScale)||b.reelSpeedScale>1))fail(label,'invalid reelSpeedScale');
       const chance=p=>Number.isFinite(p)&&p>=0&&p<=1;
       if(b.reelResistance!==undefined){
         const r=b.reelResistance;
@@ -57,7 +58,7 @@ export function createFishCatalog(entries){
       if(b.turnDebuff!==undefined){const d=b.turnDebuff;if(!d||!Number.isFinite(d.chance)||d.chance<0||d.chance>1||!positive(d.fishSpeedScale)||d.fishSpeedScale>1||!positive(d.reelSpeedScale)||d.reelSpeedScale>1||!positive(d.damageRateScale))fail(label,'invalid turnDebuff');}
     }
     const item=e.inventory;
-    if(!item||!Number.isInteger(item.w)||!Number.isInteger(item.h)||item.w<1||item.w>6||item.h<1||item.h>3)fail(label,'inventory must be 1–6 columns by 1–3 rows');
+    if(!item||!Number.isInteger(item.w)||!Number.isInteger(item.h)||item.w<1||item.w>7||item.h<1||item.h>4)fail(label,'inventory must be 1–7 columns by 1–4 rows');
     if(!color(item.color))fail(label,'invalid inventory color');
     if(item.image!==null&&(typeof item.image!=='string'||!item.image||item.image.startsWith('/')||item.image.includes('..')||/[\\:?#]/.test(item.image)))fail(label,'image must be null or a relative asset path');
   }
@@ -166,7 +167,9 @@ export const FISH_DATA=freeze([
   {"id":"MALABAR_GROUPER","name":"玛拉巴石斑鱼","quality":"orange","sellPrice":null,"salePending":true,"catchColor":"#ffa500","strength":{"amount":5,"interval":0.05},"restDuration":3.4,"speed":4,"stamina":99,"struggle":{"minAngle":27,"maxAngle":36,"durations":[3.7,4.2,1.5,5.5]},"specials":["上钩后先不主动移动，连续收线1.76秒才开始挣扎，松开重新计时。期间收线速度为正常的2%，照常扣线韧性，不消耗鱼的耐力"],"inventory":{"w":4,"h":2,"color":"#ffa500","image":"cutouts/玛拉巴石斑鱼.png"},"naturalMap":"indian-island","seaFish":true,"behavior":{"initialHold":{"duration":1.76,"reelSpeedScale":0.02}}},
   {"id":"GIANT_QUEENFISH","name":"大型女王鱼","quality":"orange","sellPrice":null,"salePending":true,"catchColor":"#ffa500","strength":{"amount":5,"interval":0.2},"restDuration":5.2,"speed":9.7,"stamina":159,"struggle":{"minAngle":32,"maxAngle":40,"durations":[4.9,5.1,4.8,4.5,3.8]},"specials":[],"inventory":{"w":4,"h":2,"color":"#ffa500","image":"cutouts/大型女王鱼.png"},"naturalMap":"indian-island","seaFish":true},
   {"id":"RED_EMPEROR_SNAPPER","name":"红皇帝笛鲷","quality":"orange","sellPrice":null,"salePending":true,"catchColor":"#ffa500","strength":{"amount":11,"interval":0.24},"restDuration":5.8,"speed":7.6,"stamina":180,"struggle":{"minAngle":33,"maxAngle":44,"durations":[5.1,5.2,5.7,4.8,5.1,3.1]},"specials":[],"inventory":{"w":4,"h":3,"color":"#ffa500","image":"cutouts/红皇帝笛鲷.png"},"naturalMap":"indian-island","seaFish":true},
-  {"id":"GREAT_BARRACUDA","name":"大梭鱼","quality":"orange","sellPrice":null,"salePending":true,"catchColor":"#ffa500","strength":{"amount":6,"interval":0.21},"restDuration":4.9,"speed":10.4,"stamina":121,"struggle":{"minAngle":44,"maxAngle":50,"durations":[3.1,4,3.9]},"specials":[],"inventory":{"w":6,"h":2,"color":"#ffa500","image":"cutouts/大梭鱼.png"},"naturalMap":"indian-island","seaFish":true}
+  {"id":"GREAT_BARRACUDA","name":"大梭鱼","quality":"orange","sellPrice":null,"salePending":true,"catchColor":"#ffa500","strength":{"amount":6,"interval":0.21},"restDuration":4.9,"speed":10.4,"stamina":121,"struggle":{"minAngle":44,"maxAngle":50,"durations":[3.1,4,3.9]},"specials":[],"inventory":{"w":6,"h":2,"color":"#ffa500","image":"cutouts/大梭鱼.png"},"naturalMap":"indian-island","seaFish":true},
+  {"id":"CHEEKSPOT_CORAL_TROUT","name":"颊斑珊瑚鳟","quality":"dark red","sellPrice":null,"salePending":true,"catchColor":"#8b0000","strength":{"amount":6,"interval":0.17},"restDuration":4.5,"speed":8.9,"stamina":96,"struggle":{"minAngle":34,"maxAngle":47,"durations":[0.3,0.4,3.5,2.8,3.4,2.3,0.5,0.2]},"specials":[],"inventory":{"w":3,"h":1,"color":"#8b0000","image":"cutouts/颊斑珊瑚鳟.png"},"naturalMap":"indian-island","seaFish":true},
+  {"id":"QUEENSLAND_GROUPER","name":"昆士兰巨石斑鱼","quality":"dark red","sellPrice":null,"salePending":true,"catchColor":"#8b0000","strength":{"amount":11,"interval":0.1},"restDuration":2.9,"speed":3,"stamina":389,"struggle":{"minAngle":37,"maxAngle":48,"durations":[8.2,7.4,9.1,2.5]},"specials":["上钩后不主动移动，收线速度为正常的1%，照常扣线韧性，鱼不消耗耐力。连续收线2.46秒后才开始挣扎，松手重新计时","开始挣扎后，收线速度始终为正常的50%，包括休息和耐力耗尽时"],"inventory":{"w":7,"h":4,"color":"#8b0000","image":"cutouts/昆士兰巨石斑鱼.png"},"naturalMap":"indian-island","seaFish":true,"behavior":{"initialHold":{"duration":2.46,"reelSpeedScale":0.01},"reelSpeedScale":0.5}}
 ]);
 
 export const FISH_CATALOG=createFishCatalog(FISH_DATA);

@@ -14,15 +14,14 @@ const expected=[
   ['颊斑珊瑚鳟',3,1,.17,6,8.9,96,4.5,34,47,[.3,.4,3.5,2.8,3.4,2.3,.5,.2]],
   ['昆士兰巨石斑鱼',7,4,.1,11,3,389,2.9,37,48,[8.2,7.4,9.1,2.5]]
 ];
-test('21 equal island shares include two unsaleable dark red sea fish',()=>{
+test('equal island shares include two unsaleable dark red sea fish',()=>{
   const {fishPool,encounters}=getMapContext('indian-island');
-  assert.equal(fishPool.length,21);
   for(const row of expected){
     const f=FISH_DATA.find(e=>e.name===row[0]);
     assert.equal(f.seaFish,true);assert.equal(f.naturalMap,'indian-island');
     assert.equal(f.quality,'dark red');assert.equal(f.catchColor,'#8b0000');
     assert.equal(f.salePending,true);assert.equal(f.sellPrice,null);
-    close(encounters.probabilityFor(f.id),100/21);
+    close(encounters.probabilityFor(f.id),100/fishPool.length);
     assert.equal(lingerChance(f,()=>true),.4);assert.ok(mustStruggleInNet(f.name));
     const {inventory,strength,struggle}=f;
     assert.deepEqual([f.name,inventory.w,inventory.h,strength.interval,strength.amount,

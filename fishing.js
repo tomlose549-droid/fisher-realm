@@ -58,7 +58,15 @@ export function createFishing({scene,camera,player,mapContext,isDiscovered,owner
   if(session.fishPhase==='initial-hold'){
    const hold=session.profile.behavior.initialHold;
    text(phaseLabel,resource.reeling?'连续收线中 · 还需 '+resource.phaseRemaining.toFixed(2)+' 秒':'按住收线 '+hold.duration+' 秒 · 松开重新计时');
-  }else if(session.struggling)text(phaseLabel,(resource.lastBurstActive?'最后挣扎 · ':resource.turnSpecialActive?'特殊挣扎 · ':'')+(session.phaseSide>0?'← 向左挣扎':'向右挣扎 →')+' · 削耐方向差 '+resource.struggleAngle.toFixed(0)+'° · '+resource.phaseRemaining.toFixed(1)+' 秒');else text(phaseLabel,session.fishPhase==='exhausted'?(session.profile.behavior?.lastBurst&&!resource.lastBurstUsed?'耐力耗尽 · 收至'+session.profile.behavior.lastBurst.distance+'米触发最后挣扎':'耐力耗尽 · 永久休息'):session.fishPhase==='switch-pause'?'换边停顿 · '+resource.phaseRemaining.toFixed(1)+' 秒':session.fishPhase==='rest'?'休息中 · '+resource.phaseRemaining.toFixed(1)+' 秒':'收竿中');}
+  }else if(session.struggling){
+   const label=session.fishPhase==='near-dash'?'近岸冲刺 · ':resource.lastBurstActive?'最后挣扎 · ':resource.turnSpecialActive?'特殊挣扎 · ':'';
+   text(phaseLabel,label+(session.phaseSide>0?'← 向左挣扎':'向右挣扎 →')+' · 削耐方向差 '+resource.struggleAngle.toFixed(0)+'° · '+resource.phaseRemaining.toFixed(1)+' 秒');
+  }else if(session.fishPhase==='exhausted'){
+   const dash=session.pendingNearDash,burst=session.profile.behavior?.lastBurst;
+   const hint=dash?'收至'+dash.distance+'米触发近岸冲刺':burst&&!resource.lastBurstUsed?'收至'+burst.distance+'米触发最后挣扎':'永久休息';
+   text(phaseLabel,'耐力耗尽 · '+hint);
+  }else text(phaseLabel,session.fishPhase==='switch-pause'?'换边停顿 · '+resource.phaseRemaining.toFixed(1)+' 秒':session.fishPhase==='rest'?'休息中 · '+resource.phaseRemaining.toFixed(1)+' 秒':'收竿中');
+ }
  let activeWater=mapContext.water;
  function fitToWater(s){
   s.retrieval=null;

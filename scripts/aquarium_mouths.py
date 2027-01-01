@@ -77,7 +77,7 @@ def palate(face,name,section,rgb):
         face.grid(45,10,surface,reverse=not lower_jaw)
 
 
-def folds(face, name, section, rgb):
+def folds(face, name, section, rgb, width_at):
     reach, _, _, radius, lead, upper, lower = MOUTHS[name]
     # The opening is a flexible, recessed strip between two tapered folds.
     # Follow the actual elliptical cheek around to the hinge on either side.
@@ -86,21 +86,23 @@ def folds(face, name, section, rgb):
         x = reach*t*t
         y = seam(name, x)
         top, low, beam = muzzle(name, x, section(x))
-        lateral = beam*sqrt(max(0, 1-((2*y-top-low)/max(.00001,top-low))**2))
+        c=max(-1,min(1,(2*y-top-low)/max(.00001,top-low)))
+        lateral = width_at(x,y,c,beam)*sqrt(1-c*c)
         z = lateral if t>0 else -lateral
         phi = pi*.5*min(1, abs(t)*2.1)
         nx, nz = -cos(phi), sin(phi)*(1 if t>0 else -1)
         a = 2*v-1
-        fade = (1-t*t)**.72
+        fade = (1-t*t)**.79*(1+.072*cos(4*pi*t))
         size = radius*fade
         ridge = sin(pi*abs(a))**.82
         overhang = (.009 if name=='common-carp' else .0015)*fade**3
-        depth = overhang+size*(.31+ridge-.82*abs(a)**4)-lead*a*fade**3
+        depth = overhang+size*(.12+.86*ridge-1.32*abs(a)**3)-lead*a*fade**3
         # The inner web stretches on inhalation. Keep the wet, pigmented
         # rims on the jaw bones and confine the stretch to the dark mucosa.
         lining = min(1, max(0, (abs(a)-.18)*4.4))
         shade = rgb(0x271712).lerp(rgb(upper if a>0 else lower), lining)
         shade *= .83+.16*ridge+.036*sin(93*t+2*a)
         weight = (1-t**4)*(.5-.5*max(-1,min(1,a*5)))
-        return (x+nx*depth,y+2.04*a*size,z+nz*depth),shade,{'Head':1-weight,'Jaw':weight}
-    face.grid(96,20,contour,reverse=True)
+        yy=y+1.82*a*size+.29*size*sin(2*pi*abs(t))
+        return (x+nx*depth,yy,z+nz*depth),shade,{'Head':1-weight,'Jaw':weight}
+    face.grid(76,14,contour,reverse=True)

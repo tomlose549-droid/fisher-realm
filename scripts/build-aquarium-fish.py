@@ -1,11 +1,13 @@
 """Build the aquarium's metre-scale, rigged fish in Blender 5.
 blender -b --factory-startup --python-exit-code 1 -P scripts/build-aquarium-fish.py
-Append -- --ambush for pickerels, cichlids and gars, -- --nine for backwater species,
+Append -- --pilot for tilapia only, -- --ambush for pickerels, cichlids and gars, -- --nine for backwater species,
 -- --seven for the river collection, -- --trio for Nile tilapia, carp and black crappie.
 The UV paintings are synthesized here in the .blend, independent of inventory art.
 """
 from math import cos, exp, pi, sin, sqrt
 from pathlib import Path
+import json
+import struct
 import sys
 
 import bpy
@@ -16,8 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aquarium_backwater as lake
 import aquarium_mouths as mouth
 from aquarium_river import RIVER, CATS, river_fans, barbels, ambush
-from aquarium_surfaces import (EYES, FIN_UV, PLECO_EYE, TILAPIA_EYE, fin_atlas,
-                               iris_map, operculum, scale_tip, scute_tip, skin_maps)
+from aquarium_surfaces import (EYES, FIN_UV, PLECO_EYE, SPINY, TILAPIA_EYE, fin_atlas,
+                               iris_map, operculum, scute_tip, skin_maps)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'aquarium-models'
@@ -38,8 +40,9 @@ ARMOUR = [
     (.49,.084,-.048,.081),(.64,.05,-.039,.05),(.76,.036,-.03,.029),
     (.825,.039,-.029,.016),(.85,0,-.011,.002)]
 CICHLID = [
-    (0,.004,-.019,.014),(.035,.041,-.055,.042),(.1,.083,-.098,.063),
-    (.17,.123,-.112,.083),(.27,.163,-.145,.101),(.39,.176,-.162,.106),
+    (0,.016,-.028,.023),(.028,.034,-.055,.044),(.067,.062,-.079,.058),
+    (.117,.102,-.091,.074),(.157,.126,-.103,.083),
+    (.21,.142,-.129,.094),(.27,.162,-.147,.101),(.39,.176,-.162,.106),
     (.52,.158,-.148,.092),(.63,.123,-.117,.07),(.73,.073,-.068,.041),
     (.79,.055,-.05,.023),(.835,.059,-.052,.014),(.85,.012,-.01,.002)]
 
@@ -79,6 +82,60 @@ def sections(path,x):
         (1-u)*(b[k]-prev[k])/(b[0]-prev[0])-u*(nxt[k]-a[k])/(nxt[0]-a[0])) for k in (1,2,3)]
 
 
+def eye_data(name):
+    return EYES.get(name,PLECO_EYE if name=='leopard-pleco' else TILAPIA_EYE)
+
+
+# Dorsal taper, shoulder, throat pinch and caudal compression. The longitudinal
+# landmarks, jaw curves and fin insertions remain individual to each species.
+SECTIONS = {
+    'deep': (.154,.075,.27,.24),
+    'fusiform': (.117,.048,.19,.29),
+    'catfish': (.089,.028,.115,.26),
+    'flexible': (.043,.015,.058,.19),
+    'lance': (.077,.042,.125,.31),
+    'armoured': (0,0,0,.12),
+}
+
+
+def family(name):
+    if name=='leopard-pleco':
+        return 'armoured'
+    if name in lake.FLEX:
+        return 'flexible'
+    if name in CATS:
+        return 'catfish'
+    if name in ambush.GARS or name in ambush.PIKES:
+        return 'lance'
+    if name in ('grass-carp','common-carp',lake.SUCKER,lake.BASS,'bowfin','european-perch','peacock-bass'):
+        return 'fusiform'
+    return 'deep'
+
+
+def width_at(name,x,y,c,beam):
+    """Half-section at height c. Use the same fitted surface for every facial insert."""
+    taper,shoulder,pinch,compression=SECTIONS[family(name)]
+    top=max(0,c)
+    keel=exp(-((x-.76)/.103)**2)
+    neck=exp(-((x-.164)/.068)**2)
+    shape=1-taper*top**2+shoulder*exp(-((c-.41)/.28)**2)
+    shape-=pinch*neck*max(-c,0)**1.32+compression*keel*c*c
+    if name=='leopard-pleco':
+        return beam*(shape-.16*c)
+    if x<.34:
+        eye,h,r,_,_=eye_data(name)
+        # Supraorbital ridge, nasal depression, cheek and the maxillary bar.
+        dx=(x-eye)/r
+        dy=(y-h)/r
+        shape+=.096*exp(-.43*dx*dx-3.2*(dy-.99+.21*dx*dx)**2)
+        shape-=.094*exp(-1.3*(dx+1.96)**2-2.7*(dy-.18)**2)
+        shape+=.085*exp(-.44*(dx-1.14)**2-.92*(dy+1.46)**2)
+        if name in mouth.MOUTHS and name not in ambush.GARS:
+            reach=mouth.MOUTHS[name][0]
+            shape+=.081*exp(-((x-.73*reach)/(.51*reach))**2-((y-mouth.seam(name,x)-.012)/.009)**2)
+    return beam*shape
+
+
 def material(name,armour,kind='Face'):
     mat=bpy.data.materials.new(name+' '+kind)
     mat.use_nodes=True
@@ -112,7 +169,15 @@ def material(name,armour,kind='Face'):
         links.new(normal.outputs['Normal'],shader.inputs['Normal'])
         split=nodes.new('ShaderNodeSeparateColor')
         split.location=(-526,-150)
-        links.new(texture('Roughness Metal',orm,-140,True)['Color'],split.inputs['Color'])
+        links.new(texture('Cavity Roughness Metal',orm,-140,True)['Color'],split.inputs['Color'])
+        output=nodes.new('ShaderNodeGroup')
+        group=bpy.data.node_groups.get('glTF Material Output')
+        if not group:
+            group=bpy.data.node_groups.new('glTF Material Output','ShaderNodeTree')
+            group.interface.new_socket(name='Occlusion',in_out='INPUT',socket_type='NodeSocketFloat')
+        output.node_tree=group
+        output.location=(-240,-350)
+        links.new(split.outputs['Red'],output.inputs['Occlusion'])
         for channel,key in [('Green','Roughness'),('Blue','Metallic')]:
             links.new(split.outputs[channel],shader.inputs[key])
     elif kind=='Eye':
@@ -150,9 +215,12 @@ def rig_for(group,point,armour):
             b.parent=data.edit_bones[parent]
     joint('Head',.18,parent=None)
     joint('Jaw',mouth.MOUTHS.get(group.name,(.06,))[0],-.047 if armour else -.015)
-    joint('Back',.46 if armour else .39)
-    joint('Peduncle',.64,parent='Back')
-    joint('Caudal',.809,parent='Peduncle')
+    joint('Back',.46 if armour else .36)
+    joint('Loin',.503,parent='Back')
+    joint('Peduncle',.623,parent='Loin')
+    joint('Wrist',.725,parent='Peduncle')
+    joint('Caudal',.809,parent='Wrist')
+    joint('FanTip',.897,parent='Caudal')
     joint('Dorsal',.36,.095 if armour else .142,parent='Back')
     lake.rig(group.name,joint)
     if group.name=='blackberry':
@@ -160,6 +228,8 @@ def rig_for(group,point,armour):
             for i in range(3):
                 joint(label+str(i),.485+.091*i,height,parent='Back')
     for side,k in [('L',1),('R',-1)]:
+        hinge=.172+(.103 if group.name==ambush.LONG else .026 if group.name==ambush.FL else 0)
+        joint('Gill'+side,hinge,0,k*.045,parent='Wave3' if group.name in lake.FLEX else 'Head')
         if group.name in ambush.AMBUSH:
             p,v=ambush.roots(group.name)
             path=RIVER[group.name][1]
@@ -173,6 +243,13 @@ def rig_for(group,point,armour):
         else:
             joint('Pectoral'+side,.23 if armour else .252,-.03,k*(.086 if armour else .097))
         joint('Ventral'+side,.39 if armour else .315,-.043 if armour else -.113,k*.034)
+    for side,k in [('L',1),('R',-1)]:
+        base='Pectoral'+side
+        joint(base+'Tip',.354,-.037,k*.119,parent=base)
+        root=data.edit_bones[base]
+        tip=data.edit_bones[base+'Tip']
+        tip.head=root.head+Vector(point(.593,-.019,.038*k))
+        tip.tail=tip.head+Vector(point(.5,0,-.041))
     bpy.ops.object.mode_set(mode='OBJECT')
     arm.data.display_type='STICK'
     arm.show_in_front=True
@@ -181,12 +258,14 @@ def rig_for(group,point,armour):
 
 
 def spine(x,armour):
-    for a,b,start,end in [('Head','Back',.415 if armour else .28,.55),
-                          ('Back','Peduncle',.55,.732),('Peduncle','Caudal',.732,.86)]:
+    for a,b,start,end in [('Head','Back',.413 if armour else .29,.485),
+                          ('Back','Loin',.485,.578),('Loin','Peduncle',.578,.69),
+                          ('Peduncle','Wrist',.69,.774),('Wrist','Caudal',.774,.862),
+                          ('Caudal','FanTip',.862,.959)]:
         if x<end:
             k=max(0,(x-start)/(end-start))
             return {a:1-k,b:k}
-    return {'Caudal':1}
+    return {'FanTip':1}
 
 
 def hinged(weights,bone,factor):
@@ -260,14 +339,42 @@ def fins_for(armour,path,name):
         return weights
     def fan(n,fn,kind='pair'):
         x,y,w,h=FIN_UV[kind]
+        base,base_weights=fn(.5,0,1)
+        side=next((b for b in base_weights if b.startswith('Pectoral')),None)
+        # Paired membranes share the atlas; their roots have independent pivots.
+        if not side:
+            _,distal=fn(.5,.9,1)
+            side=next((b for b in distal if b.startswith('Pectoral')),None)
+        spiny=kind=='sail' and base[1]>0 and base[0]<.54 and name in SPINY
         def ray(u,v):
             ridge=max(0,cos(2*pi*u*n))**3
-            tooth=.068 if kind=='sail' and not armour else .026
+            tooth=.112 if spiny and u<.55 else .024
             pos,weights=fn(u,v*(1-tooth*(1-ridge)),ridge)
+            if side and v>.5:
+                weights=hinged(weights,side+'Tip',((v-.5)*2)**1.36)
             return pos,None,weights
         def uv(u,v):
             return ((x+3.5+u*(w-7))/512,(y+3.5+v*(h-7))/512)
-        fins.grid(n*4,16,ray,texcoord=uv)
+        fins.grid(n*(2 if n>=32 else 4),6,ray,texcoord=uv)
+        if side:
+            # The fleshy base emerges through the flank and tapers into the web.
+            sign=1 if side.endswith('L') else -1
+            def shoulder(u,v):
+                # Match the actual insertion angle, including the bottom dwellers.
+                theta=2*pi*v
+                f=.5+.47*sin(theta)*sqrt(1-u*u)
+                (xx,yy,zz),_,weights=ray(f,u*(.094+.012*cos(18*pi*f)))
+                radius=.0055*sqrt(1-u*u)
+                z=zz+sign*(radius*cos(theta)-.012*(1-u)**2)
+                return ((xx-.009*(1-u),yy,z),None,weights),uv(f,.04+.075*u)
+            fins.grid(7,16,shoulder,reverse=sign<0,projected=True)
+        if spiny:
+            for j in range(1,int(n*.55)+1):
+                def spine_ray(u,v):
+                    (xx,yy,zz),_,weights=ray(j/n,u)
+                    rad=.0023*(1-u)**.72
+                    return (xx+rad*cos(2*pi*v),yy+.004*u,zz+rad*sin(2*pi*v)),None,weights
+                fins.grid(5,5,spine_ray,texcoord=lambda u,v:uv(j/n,u))
 
     if name in RIVER:
         river_fans(name,path,fan,sections,spine,hinged)
@@ -351,13 +458,13 @@ def fins_for(armour,path,name):
 def eye_pair(face,armour,path,name):
     """Blend the outer socket into the cheek. Dome the iris towards the viewer."""
     eyes=Mesh()
-    cx,cy,r,rim,_=EYES.get(name,PLECO_EYE if armour else TILAPIA_EYE)
+    cx,cy,r,rim,_=eye_data(name)
     def flank(x,y):
         top,low,beam=sections(path,x)
         c=max(-1,min(1,(2*y-top-low)/(top-low)))
         if armour and c<0:
             c=(sqrt(1.61**2+2.44*c)-1.61)/1.22
-        return beam*sqrt(1-c*c)*(1-.16*c if armour else 1)
+        return width_at(name,x,y,c,beam)*sqrt(1-c*c)
 
     for sign in (-1,1):
         def locus(u,t,depth):
@@ -366,21 +473,21 @@ def eye_pair(face,armour,path,name):
             return x,y,sign*(flank(x,y)+depth*r)
 
         def cornea(u,v):
-            # A single convex surface carries the iris. The highlight comes from lighting.
-            return locus(u,v,.146+.492*(1-v*v)),None,{'Head':1}
-        eyes.grid(48,10,cornea,reverse=sign<0,
+            # A spherical cap over a virtual recessed iris (see gallery shader).
+            return locus(u,v,.166+sqrt(1.39-v*v)-sqrt(.39)),None,{'Head':1}
+        eyes.grid(40,8,cornea,reverse=sign<0,
                   texcoord=lambda u,v:(.5+.499*v*cos(2*pi*u),.5+.499*v*sin(2*pi*u)))
 
         def socket(u,v):
             angle=2*pi*u
             fleck=sin(21*angle+v*3)*cos(38*angle-v*7)
             t=.89+v*(rim/r-.89+.029*cos(2*angle)+.034*fleck)
-            depth=.189+.044*sin(v*pi*2)-.21*v*v+.013*v*fleck
+            depth=.19+.072*sin(v*pi*2)-.236*v*v+.012*v*fleck+.072*max(0,sin(angle))*(1-v)
             color=rgb(0x1d1612 if armour else 0x10222a)
             edge=rgb(0x604930 if armour else 0x658192)
             shade=(.63-.29*sin(angle))*(.92+.19*cos(angle*25)+.21*cos(6*angle+5*v)+.36*fleck)
             return locus(u,t,depth),color.lerp(edge,v**.75)*shade,{'Head':1}
-        face.grid(96,9,socket,reverse=sign<0)
+        face.grid(56,6,socket,reverse=sign<0)
     return eyes
 
 
@@ -406,7 +513,12 @@ def face_for(armour,path,name):
             if name in ambush.GARS+ambush.PIKES:
                 oval(.026,sections(path,.026)[0]*.75,sections(path,.026)[2]*.64*k,.003,.0014,.0013,0x34261a)
             else:
-                oval(.054,.018,sections(path,.054)[2]*.924*k,.0045,.0028,.0017,0x34261a)
+                ex,ey,rad,_,_=eye_data(name)
+                nx,ny=ex-1.96*rad,ey+.18*rad
+                a,b,r=sections(path,nx)
+                c=max(-1,min(1,(2*ny-a-b)/(a-b)))
+                lateral=width_at(name,nx,ny,c,r)*sqrt(1-c*c)
+                oval(nx,ny,(lateral+.0004)*k,.17*rad,.106*rad,.079*rad,0x34261a)
             if name in CATS:
                 barbels(face,k,rgb,name)
             if name=='common-carp':
@@ -433,61 +545,50 @@ def face_for(armour,path,name):
     elif name in ambush.GARS:
         mouth.palate(face,name,lambda x:sections(path,x),rgb)
     else:
-        mouth.folds(face,name,lambda x:sections(path,x),rgb)
+        mouth.folds(face,name,lambda x:sections(path,x),rgb,lambda x,y,c,r:width_at(name,x,y,c,r))
     eyes=eye_pair(face,armour,path,name)
     return face,eyes
 
 
-def body_plates(mesh,armour,surface):
-    """Sculpt each exposed edge and bind it to the same spine as the skin.
-    At both ends of each plate the membrane dives slightly into the underlying
-    flank. A raised posterior edge casts a narrow lip over the next root.
-    """
-    if armour:
-        columns=range(1,21)
-        rows=range(5)
-    else:
-        columns=range(9,37)
-        rows=range(1,16)
-
+def scutes(mesh,surface):
+    """Only the armoured catfish retains overlapping physical plates."""
     for side in (-1,1):
-        for row in rows:
-            for col in columns:
+        for row in range(5):
+            for col in range(1,21):
                 seed=sin(row*35.71+col*4.9+side*.22)
-                if armour:
-                    def position(t,b):
-                        # The chevron edge follows the longitudinal keel.
-                        x=.221+(col-.32*(row%2)+scute_tip(b)+t-.995)/34
-                        return x,(row+.5+b-.11*sin(7*x))/6.2+.078
-                else:
-                    def position(t,b):
-                        x=(col-.5*(row%2)+scale_tip(b)+t-.995)/45
-                        return x,(row+.5+b-.55*sin(6*x+.4))/17
-                    x,h=position(.5,0)
-                    if x<operculum(h)+.015 or x>.798:
-                        continue
-
                 def flap(u,v):
                     b=(v-.5)*.994
-                    t=(.96 if armour else .97)*u
-                    x,h=position(t,b)
-                    if armour:
-                        breadth=.54+.46*cos(2*pi*b)
-                        height=(.0021+.0032*breadth)*sin(pi*u*.71)
-                        height+=.0026*breadth*u*u+.00049*seed
-                        height*=min(1,(.85-x)*9,.40+(x-.20)*13)
-                        height*=.28 if row==4 else .74 if row==0 else .9
-                    else:
-                        breadth=1-3.85*b*b
-                        height=.00246*(.95+.16*seed)*breadth*(u**1.4)
-                        height*=min(1,(.85-x)*11)
+                    x=.221+(col-.32*(row%2)+scute_tip(b)+.96*u-.995)/34
+                    h=(row+.5+b-.11*sin(7*x))/6.2+.078
+                    breadth=.54+.46*cos(2*pi*b)
+                    height=(.0021+.0032*breadth)*sin(pi*u*.71)
+                    height+=.0026*breadth*u*u+.00049*seed
+                    height*=min(1,(.85-x)*9,.40+(x-.20)*13)
+                    height*=.28 if row==4 else .74 if row==0 else .9
                     if u==0 or v==0 or v==1:
                         height=-.00049
-                    angle=.5*h if side>0 else 1-.5*h
-                    uv=(x/.85,angle)
+                    uv=(x/.85,.5*h if side>0 else 1-.5*h)
                     return surface(*uv,height),uv
+                mesh.grid(3,5,flap,reverse=side<0,projected=True)
 
-                mesh.grid(3,6 if armour else 4,flap,reverse=side<0,projected=True)
+
+def gill_covers(mesh,name,surface):
+    # The trailing edge doubles back into the dark slot, with a fixed hinge
+    # under the cheek. Both sides sample the skin UVs along the actual rim.
+    length=.967 if name==lake.EEL else .85
+    for sign,bone in [(1,'GillL'),(-1,'GillR')]:
+        def cover(u,v):
+            h=.238+.53*v
+            strength=sin(pi*v)**.72
+            station=operculum(h)+(.103 if name==ambush.LONG else .026 if name==ambush.FL else 0)
+            x=station-.055*(1-u)**2-.004*u**12
+            uv=(x/length,h*.5 if sign>0 else 1-h*.5)
+            (px,y,z),_,weights=surface(*uv)
+            depth=.0055 if name not in lake.FLEX else .0022
+            lift=depth*(strength*(1.36*sin(pi*u*.87)-1.1*u**8)-.21)
+            weight=strength*u**1.5
+            return ((px,y,z+sign*lift),None,hinged(weights,bone,weight)),uv
+        mesh.grid(9,26,cover,projected=True,reverse=sign<0)
 
 
 def build(name,length,armour):
@@ -514,23 +615,24 @@ def build(name,length,armour):
             # Round off the caudal peduncle inside the web of the tail.
             f=sqrt(max(0,1-((x-.788)/.062)**2))
             a,b,r=a*f,b*f,r*f
-        z=(r*(1-.16*c if armour else 1)+lift)*s
+        y=(a+b+arch*(a-b))/2+c*lift
+        z=(width_at(name,x,y,c,r)+lift)*s
         if not armour and name not in lake.FLEX:
             side=min(v,1-v)*2
             d=x-operculum(side)-(.103 if name==ambush.LONG else .026 if name==ambush.FL else 0)
-            flare=.006*exp(-((d+.015)/.021)**2)-.002*exp(-(d/.008)**2)
+            flare=.005*exp(-((d+.015)/.021)**2)-.003*exp(-(d/.008)**2)
+            flare+=.003*exp(-((d+.061)/.012)**2)-.002*exp(-((d+.048)/.008)**2)
             z+=s*flare
         weights=lake.chain_weight(x) if name in lake.FLEX else spine(x,armour)
-        y=(a+b+arch*(a-b))/2+c*lift
         if name in mouth.MOUTHS and x<mouth.MOUTHS[name][0]:
             w=mouth.jaw_weight(name,x,y)
             weights={'Head':1-w,'Jaw':w}
         return (x,y,z),None,weights
     # Pack extra rings into the snout to keep the lip root flush in close-up.
     def station(u):
-        return .026*(u/.125)**2 if u<.125 else .026+.974*(u-.125)/.875
+        return .029*(u/.1)**2 if u<.1 else .029+.971*((u-.1)/.9)**1.28
     if armour:
-        body.grid(160,48,ring)
+        body.grid(114,40,ring)
     elif name in ambush.GARS:
         # Separate lip loops: no stretched skin across the open bill.
         reach=mouth.MOUTHS[name][0]
@@ -543,14 +645,15 @@ def build(name,length,armour):
                 pos,_,_=ring(*uv)
                 w=mouth.bill_weight(x,reach) if strip==1 else 0
                 return (pos,None,{'Head':1-w,'Jaw':w}),uv
-            body.grid(45,count,half,projected=True)
+            body.grid(31,count,half,projected=True)
         def trunk(u,v):
             return mix(reach/.85,1,u),v
-        body.grid(94,48,lambda u,v:ring(*trunk(u,v)),texcoord=trunk)
+        body.grid(76,36,lambda u,v:ring(*trunk(u,v)),texcoord=trunk)
     else:
-        body.grid(112,48,lambda u,v:ring(station(u),v),texcoord=lambda u,v:(station(u),v))
-    if name not in CATS and name!=lake.EEL and name not in ambush.GARS:
-        body_plates(body,armour,ring)
+        body.grid(104,28 if name in lake.FLEX else 40,lambda u,v:ring(station(u),v),texcoord=lambda u,v:(station(u),v))
+    if armour:
+        scutes(body,ring)
+    gill_covers(body,name,ring)
     face,eyes=face_for(armour,path,name)
     for geo,kind in [(body,'Skin'),(fins_for(armour,path,name),'Fins'),(face,'Face'),(eyes,'Eye')]:
         geo.finish(rig,group,point,material(name,armour,kind))
@@ -561,16 +664,59 @@ def build(name,length,armour):
     bpy.context.view_layer.update()
     bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',
                               use_selection=True,export_animations=False,export_skins=True,
-                              export_yup=True,export_image_format='WEBP',export_image_quality=94,
+                              export_yup=True,export_image_format='WEBP',export_image_quality=88,
                               export_materials='EXPORT')
+    pack_attributes(OUT/(name+'.glb'))
     return rig
+
+
+def pack_attributes(path):
+    """Use core glTF normalized attributes, keeping positions and normals intact."""
+    raw=path.read_bytes()
+    end=20+struct.unpack_from('<I',raw,12)[0]
+    doc=json.loads(raw[20:end])
+    views=doc['bufferViews']
+    binary=raw[end+8:]
+    chunks=[binary[v['byteOffset']:v['byteOffset']+v['byteLength']] for v in views]
+    for mesh in doc['meshes']:
+        for primitive in mesh['primitives']:
+            for key,index in primitive['attributes'].items():
+                if key not in ('WEIGHTS_0','TEXCOORD_0'):
+                    continue
+                a=doc['accessors'][index]
+                i=a['bufferView']
+                assert a['componentType']==5126 and not a.get('byteOffset') and 'byteStride' not in views[i]
+                data=np.frombuffer(chunks[i],dtype='<f4').reshape(a['count'],-1)
+                if key=='WEIGHTS_0':
+                    assert np.allclose(data.sum(axis=1),1,atol=1e-5)
+                    w=np.rint(data*255).astype(np.int32)
+                    w[np.arange(len(w)),w.argmax(axis=1)]+=255-w.sum(axis=1)
+                    assert w.min()>=0 and w.max()<=255
+                    chunks[i]=w.astype('u1').tobytes()
+                    a.update(componentType=5121,normalized=True)
+                elif data.min()>=0 and data.max()<=1:
+                    chunks[i]=np.rint(data*65535).astype('<u2').tobytes()
+                    a.update(componentType=5123,normalized=True)
+    blob=bytearray()
+    for view,chunk in zip(views,chunks):
+        view.update(byteOffset=len(blob),byteLength=len(chunk))
+        blob.extend(chunk)
+        blob.extend(bytes(-len(blob)%4))
+    doc['buffers'][0]['byteLength']=len(blob)
+    meta=json.dumps(doc,separators=(',',':')).encode()
+    meta+=b' '*(-len(meta)%4)
+    header=struct.pack('<4sIII4s',b'glTF',2,28+len(meta)+len(blob),len(meta),b'JSON')
+    path.write_bytes(header+meta+struct.pack('<I4s',len(blob),b'BIN\0')+blob)
 
 
 trio='--trio' in sys.argv
 seven='--seven' in sys.argv
 nine='--nine' in sys.argv
 six='--ambush' in sys.argv
-if six:
+pilot='--pilot' in sys.argv
+if pilot:
+    build('tilapia',.35,False)
+elif six:
     for i,(name,spec) in enumerate(ambush.AMBUSH.items()):
         rig=build(name,spec[0],False)
         rig.location=(.48*(2*(i%2)-1),0,.29-.29*(i//2))
@@ -599,7 +745,9 @@ for area in bpy.context.screen.areas:
         space.region_3d.view_rotation=(sqrt(.5),sqrt(.5),0,0)
         space.region_3d.view_perspective='ORTHO'
         space.region_3d.view_distance=1.43 if six else .64
-if six:
+if pilot:
+    bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/'tilapia-pilot.blend'),compress=True)
+elif six:
     lake.save_sources(bpy,SOURCE,[('ambush',list(ambush.AMBUSH)[:4]),('gars',ambush.GARS)])
 elif nine:
     lake.save_sources(bpy,SOURCE)

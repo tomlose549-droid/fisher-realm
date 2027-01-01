@@ -177,6 +177,7 @@ function buildHall(world,mask){
     }[layout.light];
     for(const mat of [wall,floor,ceiling])mat.color.set(tone);
     light.color.set(bulb);sky.intensity=1.9*power;sun.intensity=1.7*power;sun.color.set(bulb);
+    world.environmentIntensity=.37*power;
   }
   return {mask,scene,scope,apply,ground,walls,wall,area,get finish(){return current;}};
 }
@@ -825,21 +826,55 @@ function addContactShadow(g,type){
   shadow.name='contact-shadow';shadow.rotation.x=-Math.PI/2;
 }
 
+// A small linear HDR panorama. Two ceiling fixtures, diffuse light from
+// the glass sides and a dark substrate. Filter once per gallery, never per tank.
+function galleryEnvironment(renderer){
+  const w=256,h=128,data=new Uint16Array(w*h*4);
+  const half=T.DataUtils.toHalfFloat;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const phi=Math.PI*((j+.5)/h-.5),theta=tau*((i+.5)/w-.5);
+    const x=Math.cos(phi)*Math.cos(theta),y=Math.sin(phi),z=Math.cos(phi)*Math.sin(theta);
+    const sky=Math.max(y,0),bounce=.27*Math.exp(-((y+.15)**2)*6);
+    const bar=sky*14*Math.exp(-(((Math.abs(z)-.51)/.076)**2)-x*x*2.4);
+    const windowGlow=2.4*Math.exp(-(((y-.26)/.15)**2)-((x+.37)**2)*8);
+    const k=4*(j*w+i);
+    data[k]=half(.036+.34*sky+.22*bounce+bar+.44*windowGlow);
+    data[k+1]=half(.047+.43*sky+bounce+bar+.88*windowGlow);
+    data[k+2]=half(.051+.48*sky+.94*bounce+.88*bar+windowGlow);
+    data[k+3]=half(1);
+  }
+  const source=new T.DataTexture(data,w,h,T.RGBAFormat,T.HalfFloatType);
+  source.mapping=T.EquirectangularReflectionMapping;
+  source.minFilter=source.magFilter=T.LinearFilter;
+  source.needsUpdate=true;
+  const generator=new T.PMREMGenerator(renderer);
+  try{return generator.fromEquirectangular(source);}
+  finally{generator.dispose();source.dispose();}
+}
+
 export function createGallery(canvas,settings,fishModels){
   const renderer=new T.WebGLRenderer({canvas,antialias:settings.quality!=='low',alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.025,22);
   const plan=new T.OrthographicCamera(-1,1,1,-1,.01,30),time={value:0};
-  const scope=createResourceScope(scene),objects=new Map(),templates=new Map(),library=group(scene);
+  const targets=[],scope=createResourceScope(scene,{targets}),objects=new Map(),templates=new Map(),library=group(scene);
+  const litShade=flat(0xffedb2);
   library.visible=false;
   const detail=settings.quality==='low'?.45:settings.quality==='medium'?.7:1;
   let room,width=0,height=0;
   function dispose(){
     for(const node of objects.values())removeResident(node);
+    fishModels?.dispose();
+    scene.environment=null;
     litShade.dispose();
     scope.dispose();renderer.dispose();renderer.forceContextLoss();
   }
   try{
     renderer.setPixelRatio(Math.min(devicePixelRatio,settings.quality==='high'?1.65:1));
+    if(renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')){
+      const env=galleryEnvironment(renderer);
+      targets.push(env);
+      scene.environment=env.texture;
+    }
   }catch(error){dispose();throw error;}
   // Reuse a small, bounded set of meshes. Moving and rotating only update transforms.
   function instance(parent,type,tiered,seat){
@@ -916,7 +951,7 @@ export function createGallery(canvas,settings,fishModels){
     if(node.fish&&node.fish.id!==ref?.id)removeResident(node);
     if(!ref)return;
     if(!node.fish){
-      const g=group(node.root),spec=residents[ref.name],model=fishModels.create(spec);
+      const g=group(node.root),spec=residents[ref.name],model=fishModels.create(spec,renderer,time);
       const shade=paint(128,64,(c,w,h)=>{
         wash(c,w/2,h/2,w/2,h/2,'#132a25bf');
         if(['bullhead','whitecat','eel','walking','sucker','channel'].includes(spec.motion)){
@@ -1115,7 +1150,6 @@ export function createGallery(canvas,settings,fishModels){
       }
     }
   }
-  const litShade=flat(0xffedb2);
   function pick(x,y){
     ray.setFromCamera(new T.Vector2(x,y),camera);
     // Match the visible cylinder/foliage instead of picking through empty box corners.

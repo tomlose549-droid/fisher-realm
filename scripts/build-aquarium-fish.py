@@ -13,6 +13,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aquarium_backwater as lake
+import aquarium_mouths as mouth
 from aquarium_river import RIVER, CATS, river_fans, barbels
 from aquarium_surfaces import (EYES, FIN_UV, PLECO_EYE, TILAPIA_EYE, fin_atlas,
                                iris_map, operculum, scale_tip, scute_tip, skin_maps)
@@ -36,7 +37,7 @@ ARMOUR = [
     (.49,.084,-.048,.081),(.64,.05,-.039,.05),(.76,.036,-.03,.029),
     (.825,.039,-.029,.016),(.85,0,-.011,.002)]
 CICHLID = [
-    (0,.004,-.019,.014),(.035,.032,-.054,.039),(.1,.083,-.098,.063),
+    (0,.004,-.019,.014),(.035,.041,-.055,.042),(.1,.083,-.098,.063),
     (.17,.123,-.112,.083),(.27,.163,-.145,.101),(.39,.176,-.162,.106),
     (.52,.158,-.148,.092),(.63,.123,-.117,.07),(.73,.073,-.068,.041),
     (.79,.055,-.05,.023),(.835,.059,-.052,.014),(.85,.012,-.01,.002)]
@@ -44,18 +45,18 @@ CICHLID = [
 
 FRESHWATER={
     'nile-tilapia':[
-        (0,.005,-.022,.016),(.041,.045,-.066,.051),(.117,.101,-.118,.079),
+        (0,.005,-.022,.016),(.041,.057,-.068,.051),(.117,.101,-.118,.079),
         (.21,.15,-.155,.108),(.34,.184,-.173,.119),(.45,.185,-.18,.115),
         (.57,.157,-.175,.088),(.68,.115,-.143,.064),(.766,.068,-.084,.038),
         (.81,.061,-.07,.024),(.85,.015,-.015,.002)],
     'common-carp':[
-        (0,.003,-.025,.022),(.026,.032,-.048,.045),(.095,.078,-.068,.064),
+        (0,.003,-.025,.022),(.026,.038,-.051,.045),(.095,.078,-.068,.064),
         (.205,.129,-.094,.087),(.33,.166,-.121,.109),(.454,.173,-.129,.118),
         (.564,.154,-.12,.098),(.68,.104,-.086,.067),(.768,.063,-.057,.041),
         (.827,.057,-.054,.021),(.85,.009,-.008,.002)],
     'blackberry':[
-        (0,.004,-.025,.015),(.04,.039,-.06,.026),(.112,.078,-.113,.046),
-        (.218,.156,-.165,.066),(.348,.198,-.185,.076),(.45,.198,-.196,.075),
+        (0,.004,-.025,.015),(.04,.030,-.063,.029),(.112,.067,-.104,.049),
+        (.218,.156,-.165,.066),(.348,.186,-.179,.076),(.45,.183,-.182,.075),
         (.57,.175,-.172,.061),(.676,.102,-.118,.041),(.745,.065,-.076,.029),
         (.814,.055,-.059,.016),(.85,.009,-.01,.002)]
 }
@@ -147,7 +148,7 @@ def rig_for(group,point,armour):
         if parent:
             b.parent=data.edit_bones[parent]
     joint('Head',.18,parent=None)
-    joint('Jaw',.06,-.047 if armour else -.015)
+    joint('Jaw',mouth.MOUTHS.get(group.name,(.06,))[0],-.047 if armour else -.015)
     joint('Back',.46 if armour else .39)
     joint('Peduncle',.64,parent='Back')
     joint('Caudal',.809,parent='Peduncle')
@@ -284,7 +285,7 @@ def fins_for(armour,path,name):
         if bass or carp:
             base=.398+.28*u if bass else .372+.323*u
             x=base+v*(.091+.085*sin(pi*u) if bass else .047+.039*sin(pi*u))
-            h=.163*sin(pi*u)**.63+.024 if bass else .122*exp(-((u-.197)/.187)**2)+.062*sin(pi*u)+.01
+            h=.130*sin(pi*u)**.63+.024 if bass else .122*exp(-((u-.197)/.187)**2)+.062*sin(pi*u)+.01
             y=sections(path,base)[0]-.013+v*h
             weights=ripple('Sail',u,v,base) if bass else hinged(spine(base,False),'Dorsal',v*.94)
             return (x,y,.004*r),weights
@@ -300,7 +301,7 @@ def fins_for(armour,path,name):
         if bass or carp:
             base=.449+.24*u if bass else .602+.112*u
             x=base+v*(.117+.055*sin(pi*u) if bass else .062)
-            y=sections(path,base)[1]+.008-v*(.023+(.154 if bass else .098)*sin(pi*u)**.68)
+            y=sections(path,base)[1]+.008-v*(.023+(.129 if bass else .098)*sin(pi*u)**.68)
             return (x,y,.004*r),ripple('Anal',u,v,base) if bass else spine(base,False)
         x=.52+.18*u+v*(.116+.048*sin(u*pi))
         y=sections(path,.52+.18*u)[1]+.012-v*(.038 if armour else .065+.052*sin(u*pi)-.022*u)
@@ -409,7 +410,6 @@ def face_for(armour,path,name):
                     face.grid(16,8,whisker,reverse=k<0)
     if name==lake.SUCKER:
         lake.sucker_disc(face,rgb)
-        oval(.035,-.047,0,.021,.005,.022,0x553523,'Jaw')
     elif armour:
         def sucker(u,v):
             a=2*pi*u
@@ -421,48 +421,7 @@ def face_for(armour,path,name):
         face.grid(108,8,sucker)
         oval(.036,-.055,0,.025,.004,.031,0x211817,'Jaw')
     else:
-        # Taper the upper and lower labial folds into the cheek. The seam
-        # follows the corners of the mouth as the lower jaw opens.
-        if name==lake.EEL:
-            oval(.005,-.005,0,.006,.003,.014,0x351f1d)
-        elif name==lake.BASS:
-            oval(.032,-.022,0,.034,.014,.037,0x37201b)
-        else:
-            oval(.006,-.012,0,.011,.009,.023,0x351f1d)
-        for sign in (1,-1):
-            def lip(u,v):
-                t=2*u-1
-                corner=abs(t)**1.84
-                width=1-.89*corner
-                a=2*pi*v
-                x=-.001+(.087 if name=='blackberry' else .053)*corner-.008*cos(a)*width
-                y=-.009-.022*corner+sign*(.0068+.0067*sin(a))*width
-                z=(.036 if name=='blackberry' else .048)*t+.006*t*cos(a)*width
-                if name=='common-carp':
-                    x-=.011*width
-                    y-=.009*width
-                    z*=1.12
-                if name==lake.BASS:
-                    x+=.085*corner
-                    y-=.021*corner
-                    if abs(t)>.12:
-                        top,low,beam=sections(path,max(0,x))
-                        contour=beam*sqrt(max(0,1-((2*y-top-low)/(top-low))**2))
-                        z=(1 if t>0 else -1)*max(abs(z),contour+.004*width*cos(a))
-                elif name=='oscar':
-                    x+=.032*corner
-                    z*=1.47
-                    y-=.015*corner
-                elif name==lake.EEL:
-                    z*=.44
-                    y*=.53
-                elif name in RIVER:
-                    z*=1.6 if name in CATS else .84
-                outer=rgb(0x915e50 if sign>0 else 0xbb856d)
-                shade=outer.lerp(rgb(0x422525),(.58-.41*sin(a))*(1-.41*corner))
-                shade*=.91+.16*cos(81*t+.3*sin(a))+.09*sin(31*t-3*a)
-                return (x,y,z),shade,{'Head' if sign>0 else 'Jaw':1}
-            face.grid(84,14,lip,reverse=sign>0)
+        mouth.folds(face,name,lambda x:sections(path,x),rgb)
     eyes=eye_pair(face,armour,path,name)
     return face,eyes
 
@@ -533,7 +492,9 @@ def build(name,length,armour):
         a,b,r=sections(path,x)
         c,s=cos(2*pi*v),sin(2*pi*v)
         arch=c*(1.61+.61*c) if armour and c<0 else c
-        if name in RIVER and x<.018:
+        if name in mouth.MOUTHS:
+            a,b,r=mouth.muzzle(name,x,(a,b,r))
+        elif name in RIVER and x<.018:
             # Close the muzzle under the lips, including the frontal view.
             f=sqrt(max(0,1-((x-.018)/.018)**2))
             a,b,r=mix(-.009,a,f),mix(-.009,b,f),r*f
@@ -548,8 +509,18 @@ def build(name,length,armour):
             flare=.006*exp(-((d+.015)/.021)**2)-.002*exp(-(d/.008)**2)
             z+=s*flare
         weights=lake.chain_weight(x) if name in lake.FLEX else spine(x,armour)
-        return (x,(a+b+arch*(a-b))/2+c*lift,z),None,weights
-    body.grid(160 if armour else 96,48,ring)
+        y=(a+b+arch*(a-b))/2+c*lift
+        if name in mouth.MOUTHS and x<mouth.MOUTHS[name][0]:
+            w=mouth.jaw_weight(name,x,y)
+            weights={'Head':1-w,'Jaw':w}
+        return (x,y,z),None,weights
+    # Pack extra rings into the snout to keep the lip root flush in close-up.
+    def station(u):
+        return .026*(u/.125)**2 if u<.125 else .026+.974*(u-.125)/.875
+    if armour:
+        body.grid(160,48,ring)
+    else:
+        body.grid(112,48,lambda u,v:ring(station(u),v),texcoord=lambda u,v:(station(u),v))
     if name not in CATS and name!=lake.EEL:
         body_plates(body,armour,ring)
     face,eyes=face_for(armour,path,name)

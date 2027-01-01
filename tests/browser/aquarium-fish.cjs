@@ -60,29 +60,42 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
     ['白鮰','white-catfish'],
     ['玛雅慈鲷','mayan-cichlid'],
     ['黄鲶','yellow-bullhead']];
-  const stock=collection.map(([name],i)=>({id:String(15+i),name,x:3*(i%3),y:2*Math.floor(i/3)}));
-  data.inventory.storage.boxes[0].items=stock;
-  await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify(s)),[saveKey,slot]);
-  models.length=0;
-  await open();
-  assert.equal(models.length,collection.length);
-  for(const [i,[name,image]] of collection.entries()){
-    assert.ok(models.some(url=>url.pathname.endsWith('/'+image+'.glb')));
-    await select();
-    if(i)await action('returnFish');
-    await choose(stock[i].id);
-    await action('watch');
-    await page.waitForTimeout(image==='common-carp'?2100:670);
-    assert.equal((await current()).name,name);
-    assert.ok(await page.locator('.aq-specimen img').evaluate(img=>img.naturalWidth>0));
-    await snap('fish-'+image);
-    await action('save');
-    assert.equal((await saved()).boxes[0].items.length,collection.length-1);
-    await action('exit');await left();await open();
-    assert.deepEqual(await current(),{id:stock[i].id,name});
+  const backwater=[
+    ['斑点叉尾鮰','channel-catfish'],
+    ['地图鱼','oscar'],
+    ['美洲鳗鲡','american-eel'],
+    ['行走鲶','walking-catfish'],
+    ['湖吸口鱼','lake-sucker'],
+    ['金色闪光鲦','shiner'],
+    ['大口黑鲈','largemouth-bass'],
+    ['弓鳍鱼','bowfin'],
+    ['非洲宝石慈鲷','african-jewel-cichlid']
+  ];
+  for(const batch of [collection,backwater]){
+    const stock=batch.map(([name],i)=>({id:String(15+i),name,x:5*(i%2),y:2*Math.floor(i/2)}));
+    data.inventory.storage.boxes[0].items=stock;
+    await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify(s)),[saveKey,slot]);
+    models.length=0;
+    await open();
+    assert.equal(models.length,batch.length);
+    for(const [i,[name,image]] of batch.entries()){
+      assert.ok(models.some(url=>url.pathname.endsWith('/'+image+'.glb')));
+      await select();
+      if(i)await action('returnFish');
+      await choose(stock[i].id);
+      await action('watch');
+      await page.waitForTimeout(image==='common-carp'?2100:670);
+      assert.equal((await current()).name,name);
+      assert.ok(await page.locator('.aq-specimen img').evaluate(img=>img.naturalWidth>0));
+      await snap('fish-'+image);
+      await action('save');
+      assert.equal((await saved()).boxes[0].items.length,batch.length-1);
+      await action('exit');await left();await open();
+      assert.deepEqual(await current(),{id:stock[i].id,name});
+    }
+    await select();await action('returnFish');await action('save');
+    assert.deepEqual((await saved()).boxes[0].items.sort((a,b)=>a.id-b.id),stock);
+    await action('exit');await left();
   }
-  await select();await action('returnFish');await action('save');
-  assert.deepEqual((await saved()).boxes[0].items.sort((a,b)=>a.id-b.id),stock);
-  await action('exit');await left();
   console.log('PASS aquarium fish transfer, undo, redo, cancel, preview, save, reload, replace and return');
 };

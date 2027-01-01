@@ -215,7 +215,7 @@ def skin_maps(armour,name=None):
     # glTF packs roughness into green and metallic response into blue.
     packed = np.zeros((256,512,3))
     packed[:,:,1] = roughness
-    packed[:,:,2] = .0 if armour else .065
+    packed[:,:,2] = .44 if name=='shiner' else .0 if armour else .065
     return color, normal, packed
 
 

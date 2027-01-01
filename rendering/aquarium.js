@@ -877,7 +877,7 @@ export function createGallery(canvas,settings,fishModels){
       const g=group(node.root),spec=residents[ref.name],model=fishModels.create(spec);
       const shade=paint(128,64,(c,w,h)=>{
         wash(c,w/2,h/2,w/2,h/2,'#132a25bf');
-        if(spec.motion==='bullhead'||spec.motion==='whitecat'){
+        if(['bullhead','whitecat','eel','walking','sucker','channel'].includes(spec.motion)){
           wash(c,w*.43,h*.5,w*.34,h*.35,'#251d11ea');
         }
         if(spec.bottom){
@@ -935,7 +935,7 @@ export function createGallery(canvas,settings,fishModels){
     f.shadow.position.set(q.x,STAND+ground+.002,q.z);
     f.shadow.rotation.y=q.yaw;
     const gap=Math.max(0,q.y-ground-f.pool.belly);
-    const nearBed=f.pool.bottom||f.pool.motion==='bullhead'||f.pool.motion==='whitecat';
+    const nearBed=f.pool.bottom||['bullhead','whitecat','eel','walking','sucker','channel'].includes(f.pool.motion);
     f.shadow.material.opacity=nearBed?.86*Math.exp(-gap*19):Math.max(0,.64-1.9*(q.y-ground));
     f.shadow.visible=f.shadow.material.opacity>0;
     if(!f.shadow.visible)return;
@@ -1159,7 +1159,20 @@ export function createGallery(canvas,settings,fishModels){
       const tx=x+(target?target.x*Math.cos(yaw)+target.z*Math.sin(yaw):0);
       const tz=z+(target?target.z*Math.cos(yaw)-target.x*Math.sin(yaw):0);
       // Ease to eye level at the surface, so the near rim never hides the gulp.
-      const slope=target?Math.min(.125,Math.max(0,(STAND+fish.pool.water-mid-fish.pool.L*.52)/sizes[parent.type].depth)):.125;
+      let slope=.125;
+      if(target){
+        const {motion,L,water}=fish.pool;
+        const flex=motion==='eel'||motion==='walking';
+        const depth=sizes[parent.type].depth;
+        const surfacing=motion==='walking'||motion==='bowfin';
+        // Reserve the raised snout and the vertical follow-camera lag before
+        // pitching down. The long eel stays submerged and needs less space.
+        const clearance=STAND+water-mid-L*(surfacing?.61:flex?.2:.52);
+        // A diagonal viewing angle reveals lateral undulation. Lower the
+        // camera before an air gulp so the glass rim stays out of the way.
+        const reach=flex||surfacing?Math.max(L*.64,depth*.5-target.z+L*.55):depth;
+        slope=Math.min(flex?.69:.125,Math.max(0,clearance/reach));
+      }
       plan.position.set(tx+Math.sin(yaw)*distance,mid+distance*slope,tz+Math.cos(yaw)*distance);plan.lookAt(tx,mid,tz);
     }
     renderer.render(scene,plan);

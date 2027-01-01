@@ -1,6 +1,6 @@
 """Build the aquarium's metre-scale, rigged fish in Blender 5.
 blender -b --factory-startup --python-exit-code 1 -P scripts/build-aquarium-fish.py
-Append -- --seven for the river collection, -- --trio for the Nile tilapia, carp and black crappie collection.
+Append -- --nine for backwater species, -- --seven for the river collection, -- --trio for the Nile tilapia, carp and black crappie collection.
 The UV paintings are synthesized here in the .blend, independent of inventory art.
 """
 from math import cos, exp, pi, sin, sqrt
@@ -12,6 +12,7 @@ import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aquarium_backwater as lake
 from aquarium_river import RIVER, CATS, river_fans, barbels
 from aquarium_surfaces import (EYES, FIN_UV, PLECO_EYE, TILAPIA_EYE, fin_atlas,
                                iris_map, operculum, scale_tip, scute_tip, skin_maps)
@@ -151,6 +152,7 @@ def rig_for(group,point,armour):
     joint('Peduncle',.64,parent='Back')
     joint('Caudal',.809,parent='Peduncle')
     joint('Dorsal',.36,.095 if armour else .142,parent='Back')
+    lake.rig(group.name,joint)
     if group.name=='blackberry':
         for label,height in [('Sail',.173),('Anal',-.153)]:
             for i in range(3):
@@ -158,7 +160,10 @@ def rig_for(group,point,armour):
     for side,k in [('L',1),('R',-1)]:
         if group.name in CATS:
             joint('Whisker'+side,.041,-.025,k*.052)
-        joint('Pectoral'+side,.23 if armour else .252,-.03,k*(.086 if armour else .097))
+        if group.name==lake.EEL:
+            joint('Pectoral'+side,.151,-.011,k*.033,parent='Wave1')
+        else:
+            joint('Pectoral'+side,.23 if armour else .252,-.03,k*(.086 if armour else .097))
         joint('Ventral'+side,.39 if armour else .315,-.043 if armour else -.113,k*.034)
     bpy.ops.object.mode_set(mode='OBJECT')
     arm.data.display_type='STICK'
@@ -392,7 +397,7 @@ def face_for(armour,path,name):
         else:
             oval(.054,.018,sections(path,.054)[2]*.924*k,.0045,.0028,.0017,0x34261a)
             if name in CATS:
-                barbels(face,k,rgb)
+                barbels(face,k,rgb,name)
             if name=='common-carp':
                 for size in (.59,1):
                     def whisker(u,v):
@@ -402,7 +407,10 @@ def face_for(armour,path,name):
                         z=k*(.029+.01*size+.019*sin(2.31*u))
                         return (x,y,z),rgb(0xc88a42).lerp(rgb(0x80401c),u),{'Jaw':1}
                     face.grid(16,8,whisker,reverse=k<0)
-    if armour:
+    if name==lake.SUCKER:
+        lake.sucker_disc(face,rgb)
+        oval(.035,-.047,0,.021,.005,.022,0x553523,'Jaw')
+    elif armour:
         def sucker(u,v):
             a=2*pi*u
             muscle=sin(v*pi)
@@ -415,7 +423,12 @@ def face_for(armour,path,name):
     else:
         # Taper the upper and lower labial folds into the cheek. The seam
         # follows the corners of the mouth as the lower jaw opens.
-        oval(.006,-.012,0,.011,.009,.023,0x351f1d)
+        if name==lake.EEL:
+            oval(.005,-.005,0,.006,.003,.014,0x351f1d)
+        elif name==lake.BASS:
+            oval(.032,-.022,0,.034,.014,.037,0x37201b)
+        else:
+            oval(.006,-.012,0,.011,.009,.023,0x351f1d)
         for sign in (1,-1):
             def lip(u,v):
                 t=2*u-1
@@ -429,7 +442,21 @@ def face_for(armour,path,name):
                     x-=.011*width
                     y-=.009*width
                     z*=1.12
-                if name in RIVER:
+                if name==lake.BASS:
+                    x+=.085*corner
+                    y-=.021*corner
+                    if abs(t)>.12:
+                        top,low,beam=sections(path,max(0,x))
+                        contour=beam*sqrt(max(0,1-((2*y-top-low)/(top-low))**2))
+                        z=(1 if t>0 else -1)*max(abs(z),contour+.004*width*cos(a))
+                elif name=='oscar':
+                    x+=.032*corner
+                    z*=1.47
+                    y-=.015*corner
+                elif name==lake.EEL:
+                    z*=.44
+                    y*=.53
+                elif name in RIVER:
                     z*=1.6 if name in CATS else .84
                 outer=rgb(0x915e50 if sign>0 else 0xbb856d)
                 shade=outer.lerp(rgb(0x422525),(.58-.41*sin(a))*(1-.41*corner))
@@ -502,7 +529,7 @@ def build(name,length,armour):
     body=Mesh()
 
     def ring(u,v,lift=0):
-        x=u*.85
+        x=u*(.967 if name==lake.EEL else .85)
         a,b,r=sections(path,x)
         c,s=cos(2*pi*v),sin(2*pi*v)
         arch=c*(1.61+.61*c) if armour and c<0 else c
@@ -510,19 +537,20 @@ def build(name,length,armour):
             # Close the muzzle under the lips, including the frontal view.
             f=sqrt(max(0,1-((x-.018)/.018)**2))
             a,b,r=mix(-.009,a,f),mix(-.009,b,f),r*f
-        if name in RIVER and x>.788:
+        if name in RIVER and name!=lake.EEL and x>.788:
             # Round off the caudal peduncle inside the web of the tail.
             f=sqrt(max(0,1-((x-.788)/.062)**2))
             a,b,r=a*f,b*f,r*f
         z=(r*(1-.16*c if armour else 1)+lift)*s
-        if not armour:
+        if not armour and name not in lake.FLEX:
             side=min(v,1-v)*2
             d=x-operculum(side)
             flare=.006*exp(-((d+.015)/.021)**2)-.002*exp(-(d/.008)**2)
             z+=s*flare
-        return (x,(a+b+arch*(a-b))/2+c*lift,z),None,spine(x,armour)
+        weights=lake.chain_weight(x) if name in lake.FLEX else spine(x,armour)
+        return (x,(a+b+arch*(a-b))/2+c*lift,z),None,weights
     body.grid(160 if armour else 96,48,ring)
-    if name not in CATS:
+    if name not in CATS and name!=lake.EEL:
         body_plates(body,armour,ring)
     face,eyes=face_for(armour,path,name)
     for geo,kind in [(body,'Skin'),(fins_for(armour,path,name),'Fins'),(face,'Face'),(eyes,'Eye')]:
@@ -541,8 +569,13 @@ def build(name,length,armour):
 
 trio='--trio' in sys.argv
 seven='--seven' in sys.argv
-if seven:
-    for i,name in enumerate(RIVER):
+nine='--nine' in sys.argv
+if nine:
+    for i,(name,spec) in enumerate(lake.BACKWATER.items()):
+        rig=build(name,spec[0],False)
+        rig.location=(.354*(2*(i%2)-1) if i!=8 else 0,0,.51-.246*(i//2))
+elif seven:
+    for i,name in enumerate(n for n in RIVER if n not in lake.BACKWATER):
         rig=build(name,RIVER[name][0],False)
         rig.location=(.33*(2*(i%2)-1) if i!=6 else 0,0,.42-.28*(i//2))
 elif trio:
@@ -562,4 +595,7 @@ for area in bpy.context.screen.areas:
         space.region_3d.view_rotation=(sqrt(.5),sqrt(.5),0,0)
         space.region_3d.view_perspective='ORTHO'
         space.region_3d.view_distance=.64
-bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/('river.blend' if seven else 'freshwater.blend' if trio else 'residents.blend')),compress=True)
+if nine:
+    lake.save_sources(bpy,SOURCE)
+else:
+    bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/('river.blend' if seven else 'freshwater.blend' if trio else 'residents.blend')),compress=True)

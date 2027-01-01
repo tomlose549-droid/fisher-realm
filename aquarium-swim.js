@@ -11,6 +11,15 @@ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 // Band is a fraction of usable depth above the local substrate. Range is
 // measured in body lengths, speeds in metres per second, pauses in seconds.
 const riverStyles={
+  channel: {band:[.04,.28],range:3.9,speed:.30,dash:1.27,turn:.21,pause:.24,cover:.12,belly:.17,crown:.26},
+  oscar:   {band:[.40,.58],range:1.26,speed:.133,dash:1.16,turn:.31,pause:3.15,cover:.29,belly:.34,crown:.37},
+  eel:     {band:[.003,.11],range:2.9,speed:.213,dash:0,turn:.26,pause:.14,cover:.43,belly:.081,crown:.103},
+  walking: {band:[0,.018],range:2.15,speed:.155,dash:0,turn:.29,pause:.61,cover:.58,belly:.145,crown:.171},
+  sucker:  {band:[.014,.112],range:1.93,speed:.172,dash:1.17,turn:.22,pause:.65,cover:.57,belly:.197,crown:.287},
+  shiner:  {band:[.59,.82],range:3.7,speed:.271,dash:1.04,turn:.085,pause:.185,cover:.15,belly:.236,crown:.283},
+  bass:    {band:[.32,.56],range:1.66,speed:.164,dash:2.41,turn:.19,pause:2.56,cover:1.23,belly:.238,crown:.259},
+  bowfin:  {band:[.14,.36],range:2.13,speed:.151,dash:1.39,turn:.24,pause:.9,cover:.84,belly:.19,crown:.183},
+  jewel:   {band:[.24,.47],range:1.54,speed:.244,dash:1.08,turn:.083,pause:.68,cover:.91,belly:.31,crown:.298},
   perch:   {band:[.22,.48],range:1.72,speed:.235,dash:1.42,turn:.11,pause:.89,cover:.81,belly:.26,crown:.32},
   redear:  {band:[.03,.16],range:1.28,speed:.116,dash:.86,turn:.2,pause:1.65,cover:.76,belly:.32,crown:.34},
   grass:   {band:[.52,.79],range:4.7,speed:.4,dash:2.1,turn:.265,pause:.06,cover:0,belly:.21,crown:.23},
@@ -22,6 +31,15 @@ const riverStyles={
 
 // Tail beats per second (idling + powered), cruise effort and pectoral rate.
 const strokes={
+  channel: {idle:.49,gain:1.95,effort:.4,fin:.52},
+  oscar:   {idle:.26,gain:2.12,effort:.167,fin:.44},
+  eel:     {idle:.46,gain:1.12,effort:.45,fin:.57},
+  walking: {idle:.36,gain:1.45,effort:.4,fin:.43},
+  sucker:  {idle:.54,gain:2.74,effort:.24,fin:.53},
+  shiner:  {idle:.9,gain:6.36,effort:.66,fin:1.55},
+  bass:    {idle:.24,gain:3.11,effort:.147,fin:.46},
+  bowfin:  {idle:.56,gain:2.31,effort:.18,fin:.43},
+  jewel:   {idle:.58,gain:5.81,effort:.32,fin:1.93},
   perch:   {idle:.41,gain:5.42,effort:.245,fin:1.08},
   redear:  {idle:.32,gain:3.94,effort:.072,fin:1.08},
   grass:   {idle:.59,gain:1.59,effort:.46,fin:.55},
@@ -32,7 +50,9 @@ const strokes={
 };
 
 function depthAboveBed(motion,available,band,L){
-  if(motion==='bullhead')return Math.min(available*band,.018*L);
+  if(motion==='bullhead'||motion==='walking')return Math.min(available*band,.018*L);
+  if(motion==='eel')return Math.min(available*band,.17*L);
+  if(motion==='sucker')return Math.min(available*band,.22*L);
   if(motion==='whitecat')return Math.min(available*band,.26*L);
   if(motion==='redear')return Math.min(available*band,.48*L);
   return available*band;
@@ -162,6 +182,10 @@ export function swimmer(pool,seed=1){
   const nile=pool.motion==='nile',carp=pool.motion==='carp',crappie=pool.motion==='crappie';
   const style=riverStyles[pool.motion],perch=pool.motion==='perch',blue=pool.motion==='bluegill';
   const grass=pool.motion==='grass',cat=pool.motion==='bullhead'||pool.motion==='whitecat';
+  const {motion}=pool;
+  const eel=motion==='eel',walking=motion==='walking',bow=motion==='bowfin';
+  const bass=motion==='bass',sucker=motion==='sucker',shiner=motion==='shiner',channel=motion==='channel';
+  const airBreather=walking||bow,nearBed=cat||walking||eel;
   const stroke=strokes[pool.motion];
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   // Keep navigation separate from balance and respiration. Small movements
@@ -170,14 +194,15 @@ export function swimmer(pool,seed=1){
   const ground=floor(start.x,start.z);
   let floorY=ground.y,bedWeight=ground.obstacle?0:1;
   const view={...pose,tail:0,stroke:0,fold:0,amplitude:0};
-  let nextDash=2,nextSpin=4;
+  let nextDash=2,nextSpin=4,wave=0,reverseBlend=0;
   let age=0,duration=bottom?2.5:.55,breath=17+9*rnd(),leg,count=0;
   let clock=0,drive=0,curve=0,settle=1;
   const phase=2*PI*(seed%997)/997;
   const corridor=[];
   let seat;
   function plan(trySurface=true){
-    const air=trySurface&&bottom&&breath<=0&&water-pose.y>L*1.06;
+    const air=trySurface&&breath<=0&&(bottom&&water-pose.y>L*1.06||
+      airBreather&&water-pose.y>L*.57&&water-floorY>L*1.1);
     const sprint=style?style.dash>0&&count===nextDash:crappie?count%3===1:!bottom&&!carp&&(count%5===3||rnd()<.12);
     const a={x:pose.x,z:pose.z,y:pose.y};
     const origin=floor(a.x,a.z);
@@ -193,11 +218,12 @@ export function swimmer(pool,seed=1){
       const home=carp&&count%3===2&&i===0;
       // A bluegill backs away from its last peck, keeping its eyes on target.
       // Test the swept volume as usual, with no change in heading.
-      const reverse=blue&&!sprint&&count%5===1&&i<5;
+      const reverse=!air&&!sprint&&count%5===1&&i<5&&(blue||eel||bow);
       const yaw=reverse?pose.yaw+PI:home?Math.atan2(start.z-a.z,a.x-start.x):target?Math.atan2(target.z-a.z,a.x-target.x):i===0?pose.yaw:rnd()*2*PI;
-      const riverRange=reverse?.27:sprint?(grass?5.6:1.83):style?.range;
+      const riverRange=reverse?(blue?.27:.92):air&&airBreather?1.25:
+        sprint?(grass?5.6:bass?1.4:motion==='oscar'?1.07:1.83):style?.range;
       const range=style?riverRange:air?Math.min(1.9,(water-a.y)*.69)/L:bottom?1.16:crappie?(sprint?1.38:.84):sprint?3.4:1.85;
-      const step=cat&&i>15?.12:i>15?.35:1;
+      const step=(nearBed||channel||sucker)&&i>15?.092:i>15?.35:1;
       const d=home?hypot(start.x-a.x,start.z-a.z):target?hypot(target.x-a.x,target.z-a.z)-snout*L:L*range*(.18+.82*rnd())*step;
       if(d<.001)continue;
       const x=a.x-d*cos(yaw),z=a.z+d*sin(yaw);
@@ -224,19 +250,29 @@ export function swimmer(pool,seed=1){
       }
       if(low+belly>ceiling)continue;
       // Don't climb the bounding box of a tall plant to find a resting spot.
-      if(cat&&!origin.obstacle&&!onSand)continue;
+      if((nearBed||sucker)&&!origin.obstacle&&!onSand)continue;
+      if(channel&&low>Math.max(origin.y,.55*water))continue;
       if(air&&low>a.y-belly+.006)continue;
       if(bottom&&!air&&!onSand&&low>Math.max(origin.y,end.y)+.024)continue;
       const tangent=Math.atan2(2*arc,d),angle=reverse?0:turn(direction+tangent);
       const cover=(crappie||style?.cover)&&!end.obstacle&&floor(x,z,L*.46).obstacle;
+      const detour=style&&!origin.obstacle&&!onSand&&!grass&&!channel?2.1:0;
+      const climbCost=bottom?4*(low-a.y+belly):2*(low+belly);
       const score=reverse||target||home?10:d/L-(grass?.43:carp?.41:.18)*Math.abs(angle)
-        -(bottom?4*(low-a.y+belly):2*(low+belly))+(cover?(style?.cover??.82):0)-(cat&&!onSand?1.35:0);
+        -climbCost-detour+(cover?(style?.cover??.82):0)-(cat&&!onSand?1.35:0)
+        -(eel?9*(low+end.y):0);
       if(score<=best)continue;
       best=score;
       const band=style?mix(...style.band,rnd()):bottom?0:nile?.47+rnd()*.39:carp?.11+rnd()*.23:crappie?.36+rnd()*.22:.12+rnd()*.42;
       const min=end.y+belly;
       const height=depthAboveBed(pool.motion,ceiling-min,band,L);
-      const y=reverse?Math.max(a.y,min):min+(cat&&count%3===0?0:height);
+      let y=reverse?Math.max(a.y,min):min+(nearBed&&count%3===0?0:height);
+      if(style&&!reverse){
+        // A short fin stroke should not make the fish leap vertically.
+        const dy=.55*d+.047*L;
+        const limit=channel||eel?Math.max(min,Math.min(ceiling,water*.47)):ceiling;
+        y=clamp(y,Math.max(min,a.y-dy),Math.min(limit,Math.max(min,a.y+dy)));
+      }
       // Allow simultaneous forward and vertical motion only if the swept
       // corridor is clear for the entire ramp at that end of the path.
       let clearStart=true,clearEnd=true;
@@ -257,12 +293,12 @@ export function swimmer(pool,seed=1){
   }
   let feedingHeight=0,lastFeed=-3;
   function forage(){
-    if(!carp||count-lastFeed<2||floor(pose.x,pose.z).obstacle)return false;
+    if(!(carp||sucker)||count-lastFeed<(sucker?1:2)||floor(pose.x,pose.z).obstacle)return false;
     // The lower lip reaches the bed with the tail raised. Avoid grazing
     // through the waterline or over a ledge on sculpted substrates.
     feedingHeight=pool.sand(pose.x-L*.39*cos(pose.yaw),pose.z+L*.39*sin(pose.yaw));
     if(water-feedingHeight<L*.86||floorY-feedingHeight>.012)return false;
-    lastFeed=count;pose.state='feed';duration=3.65+.85*rnd();
+    lastFeed=count;pose.state='feed';duration=sucker?2.67:3.65+.85*rnd();
     return true;
   }
   function next(){
@@ -276,17 +312,23 @@ export function swimmer(pool,seed=1){
     if(pose.state==='turn'||pose.state==='lock'){
       if(leg.air){
         pose.state='surface';
-        duration=.94+1.78*(water-leg.a.y)/1.7;
+        duration=(bow?2.8:walking?.92:.94)+(water-leg.a.y)*(bow?3.2:walking?1.36:1.78/1.7);
       }else{
-        pose.state=leg.reverse?'reverse':leg.sprint?'sprint':'glide';
+        pose.state=leg.reverse?'reverse':leg.sprint&&bass?'stalk':leg.sprint?'sprint':'glide';
         const speed=style?(leg.sprint?style.dash:style.speed):crappie?(leg.sprint?1.16:.125):nile?(leg.sprint?.99:.184):carp?.209:bottom?.18:leg.sprint?.69:.22;
         duration=(leg.sprint&&(style||nile||crappie)?.12:style?.24:.44)+leg.d/speed+
           (leg.entry-leg.a.y+leg.exit-leg.y)/.36;
+        if(pose.state==='stalk')duration+=1.05;
         leg.swimTime=duration;
         // The last few centimetres are unpowered. Momentum carries the
         // tilapia into its pause while the fins open to brake.
         leg.coast=style?(leg.sprint?.047:grass?.032:.093):bottom?0:crappie?.057:carp?.13:nile&&leg.sprint?.065:Math.min(leg.sprint?.21:.42,duration*.16);
       }
+      return;
+    }
+    if(pose.state==='stalk'){
+      pose.state='sprint';
+      duration=leg.swimTime-1.05;
       return;
     }
     if(blue&&count===nextSpin){
@@ -302,7 +344,7 @@ export function swimmer(pool,seed=1){
     const rise=entry>a.y&&!leg.clearStart?.22:0,fall=exit>y&&!leg.clearEnd?.22:0;
     const progress=clamp((u-rise)/(1-rise-fall),0,1);
     // Long glides carry speed through the middle of the stroke.
-    const f=grass&&!leg.sprint?mix(progress,ease(progress),.35):ease(progress);
+    const f=(grass||eel||channel)&&!leg.sprint?mix(progress,ease(progress),.35):ease(progress);
     const leaving=1-ease(Math.min(1,u/.22)),arriving=1-ease(Math.min(1,(1-u)/.22));
     pose.x=mix(a.x,x,f);pose.z=mix(a.z,z,f);
     if(leg.arc){
@@ -338,27 +380,36 @@ export function swimmer(pool,seed=1){
       // Turn the head up before rising, skim the meniscus at the mouth,
       // pivot there and retrace the clear corridor down to the substrate.
       const q=Math.min(1,u/.39,(1-u)/.39),pivot=ease(clamp((u-.39)/.22,0,1));
-      const f=ease(q),pitch=1.29*ease(Math.min(1,q*3));
+      const f=ease(q),pitch=(bow?1.16:1.29)*ease(Math.min(1,q*3));
       pose.gulp=ease(clamp((u-.345)/.052,0,1))*(1-ease(clamp((u-.411)/.075,0,1)));
       pose.pitch=pitch*(1-2*pivot);
       pose.yaw=leg.yaw+leg.angle+PI*ease(clamp((u-.36)/.28,0,1));
       pose.x=mix(leg.a.x,leg.x,f);pose.z=mix(leg.a.z,leg.z,f);
-      const cap=water-L*mix(.48,.54,pivot);
+      const cap=water-L*mix(bow?.474:walking?.49:.48,.54,pivot);
       const needed=leg.a.y+L*.5*sin(pitch);
       pose.y=Math.min(cap,Math.max(needed,mix(leg.a.y,cap,f)));
       bedWeight=leg.origin.obstacle?0:1-ease(Math.min(1,q*4));
       bend=.74*sin(pivot*PI);
-      effort=.95*sin(q*PI)+.19*bend;
+      effort=(bow?.17:.95)*sin(q*PI)+.19*bend;
+      if(walking)bend+=.43*sin(PI*q)*cos(PI*pivot);
+    }else if(state==='stalk'){
+      travel(.19*leg.swimTime*s);
+      effort=.098*sin(PI*u);
     }else if(state==='feed'){
       feed=ease(Math.min(1,u/.29,(1-u)/.28));
       effort=.075*feed;
     }else if(state==='rest'){
       if(leg?.coast)travel(leg.swimTime+age);
     }else{
-      travel(age);
+      if(bass&&leg.sprint){
+        travel(leg.swimTime*(.19+.81*(1-(1-u)**2)));
+        pose.gulp=sin(Math.min(1,u*1.56)*PI)**2;
+      }else travel(age);
       const push=sin(PI*u);
       if(style){
         effort=leg.sprint?1.19*push*(1+.32*sin(2*PI*u)):stroke.effort*ease(Math.min(1,u/.16,(1-u)/.15));
+        if(shiner&&!leg.sprint)effort*=.15+.85*ease(clamp((.5-clock%.63)/.13,0,1));
+        if((bass||motion==='oscar')&&leg.sprint)effort=1.54*sin(PI*Math.min(1,u*1.41));
       }else if(carp)effort=.32*ease(Math.min(1,u/.155,(1-u)/.16));
       else if(leg.sprint&&(nile||crappie))effort=1.2*push*(1+.38*sin(2*PI*u));
       else effort=push*(bottom?.77:leg.sprint?1:crappie?.095:nile?.146:.22)*(1+.18*sin(2*PI*u));
@@ -375,6 +426,12 @@ export function swimmer(pool,seed=1){
     const pulse=.5+.5*sin(2.42*t+.63*sin(1.61*t));
     const beat=stroke?stroke.idle+stroke.gain*drive:carp?.61+1.68*drive:crappie?.24+4.9*drive:nile?.51+3.44*drive:bottom?.23+1.39*drive:.59+.25*pulse+4.7*drive;
     view.tail+=dt*2*PI*beat;
+    if(eel||bow||walking){
+      // Change direction by slowing the travelling wave, without resetting phase.
+      reverseBlend=mix(reverseBlend,state==='reverse'?-1:1,1-Math.exp(-dt/.084));
+      wave+=dt*2*PI*(bow?1.23+drive*1.9:beat)*reverseBlend;
+      view.wave=wave;
+    }
     view.stroke+=dt*2*PI*(stroke?stroke.fin+.26*pulse+.65*drive:bottom?.31+.28*drive:.72+.31*pulse+.95*drive);
     view.amplitude=bottom?.018+.027*pulse+.51*drive:.029+.025*pulse+.21*drive;
     view.fold=bottom?.16+.13*settle+.037*breathing+.41*drive:Math.max(0,drive-.23)+.029*(1+breathing);
@@ -385,6 +442,11 @@ export function swimmer(pool,seed=1){
       view.amplitude=cat?.064+.43*drive:grass?.083+.355*drive:blue?.009+.24*drive:
         pool.motion==='redear'?.011+.26*drive+.052*pulse**8:.028+.228*drive;
       view.fold=Math.min(.95,view.fold);
+      if(bow)view.amplitude=.006+.021*drive+.31*Math.max(0,drive-.27);
+      if(shiner)view.amplitude=.011+.118*drive;
+      if(channel)view.amplitude=.061+.37*drive;
+      if(motion==='oscar')view.amplitude=.044+.29*drive;
+      if(bass)view.amplitude=.013+.31*drive;
       if(perch){
         // The rigid first sail stands up while sighting, then folds into the dash.
         const alert=state==='lock'||(state==='turn'&&leg.sprint);
@@ -413,6 +475,9 @@ export function swimmer(pool,seed=1){
       view.pitch+=slack*balance*(.034*sin(2.34*t+.89)+.011*breathing);
       view.yaw+=balance*(.055*sin(1.94*t)+.014*sin(view.stroke))+.053*curve;
       view.bank=slack*(.021*sin(view.stroke-.57)-.135*curve);
+      if(shiner)view.bank+=slack*(.056*sin(t*4.2)-.21*curve);
+      if(channel)view.pitch-=slack*.178*settle;
+      if(motion==='oscar')view.bank+=slack*.062*sin(1.69*t);
       if(cat)view.yaw+=.19*view.amplitude*sin(view.tail+1.62);
       if(state==='rest'&&style){
         const look=sin(PI*u)**2;
@@ -424,7 +489,14 @@ export function swimmer(pool,seed=1){
         }
       }
       if(crappie)view.pitch+=slack*settle*(.078+.074*sin(1.53*t));
-      if(feed){
+      if(feed&&sucker){
+        const suction=(.5-.5*cos(PI*6*u))**2,angle=.305+.058*suction;
+        const depth=.465*sin(angle)+.065*cos(angle)+.012*(1-suction);
+        view.y=mix(view.y,feedingHeight+depth*L,feed);
+        view.pitch=mix(view.pitch,-angle,feed);
+        view.gulp=suction*feed;
+        view.bank*=1-feed;
+      }else if(feed){
         const angle=(37+3.5*sin(clock*5.7))*PI/180;
         // Project the lower lip ellipse and jaw hinge onto the substrate.
         const lip=.512*sin(angle)+(.0248+.073*jaw)*cos(angle)+hypot(.008*sin(angle),.0067*cos(angle));

@@ -58,7 +58,9 @@ export function habitat(tank,crests){
   const spec=residents[tank.resident.name],L=spec.length,bottom=!!spec.bottom;
   const {width,depth,circle,height}=sizes[tank.type],water=height*(tank.fill??100)/100;
   const radius=L*.55+.012,halfW=width/2-radius,halfD=depth/2-radius;
-  const crown=L*(bottom?.34:.29)+.01,belly=bottom?L*discDepth:L*.25+.005;
+  const motion=spec.motion,carp=motion==='carp',crappie=motion==='crappie';
+  const crown=L*(crappie?.37:bottom?.34:motion?.32:.29)+.01;
+  const belly=bottom?L*discDepth:L*(crappie?.36:motion==='nile'?.31:.25)+.005;
   const uneven=!!(tank.sculpt||tank.levels);
   if(Math.min(halfW,halfD)<.016)return {error:'这条鱼在缸中无法转身，请换更大的鱼缸。'};
   const sand=(x,z)=>sandHeight(tank,x/width,z/depth);
@@ -94,14 +96,16 @@ export function habitat(tank,crests){
   let start=null,best=Infinity;
   // Prefer clear foreground and a low bed. The bounded search also handles
   // cylinders, small tanks, high terrain and half-filled displays.
-  for(let j=0;j<=8;j++)for(let i=0;i<=16;i++){
-    const x=halfW*(i/8-1),z=halfD*(1-j/4);
+  const cols=carp?64:16;
+  for(let j=0;j<=8;j++)for(let i=0;i<=cols;i++){
+    const x=halfW*(2*i/cols-1),z=halfD*(1-j/4);
     if(!inside(x,z))continue;
     const f=floor(x,z),min=f.y+belly;
     if(min>ceiling||bottom&&f.obstacle)continue;
-    const score=f.y+.14*Math.abs(x/halfW-.08)+.18*Math.abs(z/halfD-.72);
+    const score=f.y+.14*Math.abs(x/halfW-.08)+.18*Math.abs(z/halfD-.72)
+      +(carp&&f.obstacle?.45:0);
     if(score<best){
-      start={x,z,y:bottom?min:mix(min,ceiling,.45)};best=score;
+      start={x,z,y:bottom?min:mix(min,ceiling,carp?.24:motion==='nile'?.62:.45)};best=score;
     }
   }
   // A rock shelf can fill a small tank. Try a real point of support before
@@ -116,13 +120,14 @@ export function habitat(tank,crests){
     if(start)break;
   }
   if(!start)return {error:'水下空间不足，请提高水位、移开造景或将鱼放回仓库。'};
-  return {L,bottom,water,ceiling,belly,inside,floor,sand,perches,start,uneven};
+  return {L,bottom,water,ceiling,belly,inside,floor,sand,perches,start,uneven,motion};
 }
 
 // Smooth, finite bouts of locomotion. Only the simulation clock advances;
 // there are no timers or gameplay RNG calls in the aquarium.
 export function swimmer(pool,seed=1){
   const {L,bottom,water,belly,ceiling,inside,floor,start}=pool;
+  const nile=pool.motion==='nile',carp=pool.motion==='carp',crappie=pool.motion==='crappie';
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   // Keep navigation separate from balance and respiration. Small movements
   // during a pause never accumulate in the target of the next swim.
@@ -137,7 +142,7 @@ export function swimmer(pool,seed=1){
   let seat;
   function plan(trySurface=true){
     const air=trySurface&&bottom&&breath<=0&&water-pose.y>L*1.06;
-    const sprint=!bottom&&(count%5===3||rnd()<.12);
+    const sprint=crappie?count%3===1:!bottom&&!carp&&(count%5===3||rnd()<.12);
     const a={x:pose.x,z:pose.z,y:pose.y};
     const origin=floor(a.x,a.z);
     // Occasionally climb onto a reachable, exposed stone or driftwood tip.
@@ -149,21 +154,29 @@ export function swimmer(pool,seed=1){
     let best=-Infinity,chosen;
     for(let i=0;i<24;i++){
       const target=i===0&&climb?.perch;
-      const yaw=target?Math.atan2(target.z-a.z,a.x-target.x):i===0?pose.yaw:rnd()*2*PI;
-      const range=air?Math.min(1.9,(water-a.y)*.69)/L:bottom?1.16:sprint?3.4:1.85;
-      const d=target?hypot(target.x-a.x,target.z-a.z)-snout*L:L*range*(.18+.82*rnd())*(i>15?.35:1);
+      const home=carp&&count%3===2&&i===0;
+      const yaw=home?Math.atan2(start.z-a.z,a.x-start.x):target?Math.atan2(target.z-a.z,a.x-target.x):i===0?pose.yaw:rnd()*2*PI;
+      const range=air?Math.min(1.9,(water-a.y)*.69)/L:bottom?1.16:crappie?(sprint?1.38:.84):sprint?3.4:1.85;
+      const d=home?hypot(start.x-a.x,start.z-a.z):target?hypot(target.x-a.x,target.z-a.z)-snout*L:L*range*(.18+.82*rnd())*(i>15?.35:1);
+      if(d<.001)continue;
       const x=a.x-d*cos(yaw),z=a.z+d*sin(yaw);
       if(!inside(x,z))continue;
+      const direction=turn(yaw-pose.yaw);
+      // Quadratic control point for a broad turn. Both possible tank shapes
+      // are convex. Test the same curved track for clearance below.
+      let arc=nile&&!sprint?-.32*d*clamp(direction,-1,1):0;
+      if(arc&&!inside((x+a.x)/2+arc*sin(yaw),(z+a.z)/2+arc*cos(yaw)))arc=0;
       const end=floor(x,z);
       // Never stop over the bounding disk of a plant or beside a rock.
       // Only a measured summit directly below the mouth counts as a perch.
       if(bottom&&!air&&(target?end.obstacle!==climb:!!end.obstacle))continue;
       let low=Math.max(end.y,origin.y);
-      const n=Math.ceil(d/.045);
+      const stride=hypot(d,2*arc),n=Math.ceil(stride/.045);
       let onSand=!origin.obstacle&&!end.obstacle;
       for(let j=0;j<n;j++){
         const u=(j+.5)/n;
-        const sample=floor(mix(a.x,x,u),mix(a.z,z,u),d/(2*n));
+        const offset=2*u*(1-u)*arc;
+        const sample=floor(mix(a.x,x,u)+offset*sin(yaw),mix(a.z,z,u)+offset*cos(yaw),stride/(2*n));
         low=Math.max(low,sample.y);
         if(sample.obstacle)onSand=false;
         corridor[j]=sample.y;
@@ -171,11 +184,14 @@ export function swimmer(pool,seed=1){
       if(low+belly>ceiling)continue;
       if(air&&low>a.y-belly+.006)continue;
       if(bottom&&!air&&!onSand&&low>Math.max(origin.y,end.y)+.024)continue;
-      const angle=turn(yaw-pose.yaw);
-      const score=target?10:d/L-.18*Math.abs(angle)-(bottom?4*(low-a.y+belly):2*(low+belly));
+      const tangent=Math.atan2(2*arc,d),angle=turn(direction+tangent);
+      const cover=crappie&&!end.obstacle&&floor(x,z,L*.46).obstacle;
+      const score=target||home?10:d/L-(carp?.41:.18)*Math.abs(angle)
+        -(bottom?4*(low-a.y+belly):2*(low+belly))+(cover?.82:0);
       if(score<=best)continue;
       best=score;
-      const y=bottom?end.y+belly:mix(end.y+belly,ceiling,.12+rnd()*.42);
+      const band=bottom?0:nile?.47+rnd()*.39:carp?.11+rnd()*.23:crappie?.36+rnd()*.22:.12+rnd()*.42;
+      const y=bottom?end.y+belly:mix(end.y+belly,ceiling,band);
       // Allow simultaneous forward and vertical motion only if the swept
       // corridor is clear for the entire ramp at that end of the path.
       let clearStart=true,clearEnd=true;
@@ -183,7 +199,7 @@ export function swimmer(pool,seed=1){
         if(corridor[j]>origin.y)clearStart=false;
         if(corridor[n-1-j]>end.y)clearEnd=false;
       }
-      chosen={a,x,z,y,air,sprint,yaw:pose.yaw,angle,origin,end,onSand,clearStart,clearEnd,
+      chosen={a,x,z,y,air,sprint,yaw:pose.yaw,angle,arc,tangent,origin,end,onSand,clearStart,clearEnd,
         entry:Math.max(low+belly,a.y),
         exit:Math.max(low+belly,y),low,d};
     }
@@ -191,27 +207,39 @@ export function swimmer(pool,seed=1){
     if(!chosen){leg=null;duration=.85;return;}
     leg=chosen;count++;
     if(air)breath=32+28*rnd();
-    pose.state='turn';duration=.16+Math.abs(leg.angle)*(bottom?.43:.21);
+    pose.state='turn';duration=.16+Math.abs(leg.angle)*(bottom?.43:carp?.36:nile?.30:.21);
+  }
+  let feedingHeight=0,lastFeed=-3;
+  function forage(){
+    if(!carp||count-lastFeed<2||floor(pose.x,pose.z).obstacle)return false;
+    // The lower lip reaches the bed with the tail raised. Avoid grazing
+    // through the waterline or over a ledge on sculpted substrates.
+    feedingHeight=pool.sand(pose.x-L*.39*cos(pose.yaw),pose.z+L*.39*sin(pose.yaw));
+    if(water-feedingHeight<L*.86||floorY-feedingHeight>.012)return false;
+    lastFeed=count;pose.state='feed';duration=3.65+.85*rnd();
+    return true;
   }
   function next(){
     age=0;
-    if(pose.state==='rest'){plan();return;}
+    if(pose.state==='rest'){if(!forage())plan();return;}
+    if(pose.state==='feed'){plan();return;}
     if(pose.state==='turn'){
       if(leg.air){
         pose.state='surface';
         duration=.94+1.78*(water-leg.a.y)/1.7;
       }else{
         pose.state=leg.sprint?'sprint':'glide';
-        duration=.44+leg.d/(bottom?.18:leg.sprint?.69:.22)+
+        const speed=crappie?(leg.sprint?1.16:.125):nile?(leg.sprint?.99:.184):carp?.209:bottom?.18:leg.sprint?.69:.22;
+        duration=(leg.sprint&&(nile||crappie)?.12:.44)+leg.d/speed+
           (leg.entry-leg.a.y+leg.exit-leg.y)/.36;
         leg.swimTime=duration;
         // The last few centimetres are unpowered. Momentum carries the
         // tilapia into its pause while the fins open to brake.
-        leg.coast=bottom?0:Math.min(leg.sprint?.21:.42,duration*.16);
+        leg.coast=bottom?0:crappie?.057:carp?.13:nile&&leg.sprint?.065:Math.min(leg.sprint?.21:.42,duration*.16);
       }
       return;
     }
-    pose.state='rest';duration=bottom?3.1+4.7*rnd():.42+1.14*rnd();
+    pose.state='rest';duration=bottom?3.1+4.7*rnd():crappie?2.7+2.1*rnd():carp?.19+.13*rnd():.42+1.14*rnd();
   }
   function travel(elapsed){
     const {a,x,z,y,entry,exit,low,swimTime,coast,origin,end}=leg;
@@ -220,6 +248,11 @@ export function swimmer(pool,seed=1){
     const f=ease(clamp((u-rise)/(1-rise-fall),0,1));
     const leaving=1-ease(Math.min(1,u/.22)),arriving=1-ease(Math.min(1,(1-u)/.22));
     pose.x=mix(a.x,x,f);pose.z=mix(a.z,z,f);
+    if(leg.arc){
+      const heading=leg.yaw+leg.angle-leg.tangent,offset=2*f*(1-f)*leg.arc;
+      pose.x+=offset*sin(heading);pose.z+=offset*cos(heading);
+      pose.yaw=heading+Math.atan2(2*(1-2*f)*leg.arc,leg.d);
+    }
     pose.y=mix(entry,exit,f)-(entry-a.y)*leaving-(exit-y)*arriving;
     floorY=low-(low-origin.y)*leaving-(low-end.y)*arriving;
     bedWeight=leg.onSand?1:(!origin.obstacle?leaving:0)+(!end.obstacle?arriving:0);
@@ -232,7 +265,7 @@ export function swimmer(pool,seed=1){
     age+=dt;breath-=dt;
     const u=Math.min(1,age/duration),s=ease(u),state=pose.state;
     pose.gulp=0;
-    let effort=0,bend=0,lift=0;
+    let effort=0,bend=0,lift=0,feed=0;
     if(state==='turn'){
       pose.yaw=leg.yaw+s*leg.angle;
       bend=clamp(leg.angle,-1,1)*sin(PI*u);
@@ -253,12 +286,18 @@ export function swimmer(pool,seed=1){
       bedWeight=leg.origin.obstacle?0:1-ease(Math.min(1,q*4));
       bend=.74*sin(pivot*PI);
       effort=.95*sin(q*PI)+.19*bend;
+    }else if(state==='feed'){
+      feed=ease(Math.min(1,u/.29,(1-u)/.28));
+      effort=.075*feed;
     }else if(state==='rest'){
       if(leg?.coast)travel(leg.swimTime+age);
     }else{
       travel(age);
       const push=sin(PI*u);
-      effort=push*(bottom?.77:leg.sprint?1:.22)*(1+.18*sin(2*PI*u));
+      if(carp)effort=.32*ease(Math.min(1,u/.155,(1-u)/.16));
+      else if(leg.sprint&&(nile||crappie))effort=1.2*push*(1+.38*sin(2*PI*u));
+      else effort=push*(bottom?.77:leg.sprint?1:crappie?.095:nile?.146:.22)*(1+.18*sin(2*PI*u));
+      if(leg.arc)bend=-leg.arc/leg.d*push;
       lift=.029*push;
     }
     // The peduncle and fins trail the turn, then damp out over several
@@ -269,11 +308,16 @@ export function swimmer(pool,seed=1){
     settle=mix(settle,state==='rest'?1:0,1-Math.exp(-dt/.24));
     const t=clock+phase,breathing=sin(t*(bottom?3.25:4.2)+.31*sin(.89*t));
     const pulse=.5+.5*sin(2.42*t+.63*sin(1.61*t));
-    view.tail+=dt*2*PI*(bottom?.23+1.39*drive:.59+.25*pulse+4.7*drive);
+    const beat=carp?.61+1.68*drive:crappie?.24+4.9*drive:nile?.51+3.44*drive:bottom?.23+1.39*drive:.59+.25*pulse+4.7*drive;
+    view.tail+=dt*2*PI*beat;
     view.stroke+=dt*2*PI*(bottom?.31+.28*drive:.72+.31*pulse+.95*drive);
     view.amplitude=bottom?.018+.027*pulse+.51*drive:.029+.025*pulse+.21*drive;
     view.fold=bottom?.16+.13*settle+.037*breathing+.41*drive:Math.max(0,drive-.23)+.029*(1+breathing);
-    Object.assign(view,pose,{drive,curve,settle,breathing,bank:0});
+    if(carp)view.amplitude=.074+.37*drive;
+    if(crappie)view.amplitude=.009+.26*drive;
+    if(nile)view.amplitude=.028+.19*drive;
+    const jaw=carp?.066*(.5+.5*breathing)+feed*.082*(.5+.5*sin(view.stroke*1.68)):0;
+    Object.assign(view,pose,{drive,curve,settle,breathing,bank:0,feed,jaw});
     if(bottom){
       if(pool.uneven&&bedWeight>0){
         if(!seat||seat.x!==pose.x||seat.z!==pose.z||seat.yaw!==pose.yaw){
@@ -288,11 +332,21 @@ export function swimmer(pool,seed=1){
       if(state!=='surface')view.y=Math.min(ceiling,view.y+lift*L);
     }else{
       const slack=clamp(Math.min(ceiling-pose.y,pose.y-belly-floorY)/(.09*L),0,1);
-      const balance=.36+.64*settle;
+      const balance=(.36+.64*settle)*(carp?.16:crappie?.27:nile?.49:1);
       view.y+=L*slack*balance*(.012*sin(2.34*t)+.004*breathing);
       view.pitch+=slack*balance*(.034*sin(2.34*t+.89)+.011*breathing);
       view.yaw+=balance*(.055*sin(1.94*t)+.014*sin(view.stroke))+.053*curve;
       view.bank=slack*(.021*sin(view.stroke-.57)-.135*curve);
+      if(crappie)view.pitch+=slack*settle*(.078+.074*sin(1.53*t));
+      if(feed){
+        const angle=(37+3.5*sin(clock*5.7))*PI/180;
+        // Project the lower lip ellipse and jaw hinge onto the substrate.
+        const lip=.512*sin(angle)+(.0248+.073*jaw)*cos(angle)+hypot(.008*sin(angle),.0067*cos(angle));
+        const contact=feedingHeight+L*(lip-.001);
+        view.y=mix(view.y,contact,feed);
+        view.pitch=mix(view.pitch,-angle,feed);
+        view.bank*=1-feed;
+      }
     }
     if(u>=1-1e-9){next();view.state=pose.state;}
   }

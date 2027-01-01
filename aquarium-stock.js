@@ -1,6 +1,9 @@
 // Stored references are per physical item, never a species unlock.
 export const residents={
   '罗非鱼':{length:.35,image:'tilapia',layer:'中下层'},
+  '尼罗罗非鱼':{length:.40,image:'nile-tilapia',layer:'中层及浅水区',motion:'nile'},
+  '普通鲤鱼':{length:.55,image:'common-carp',layer:'中下层至底层',motion:'carp'},
+  '黑莓鲈':{length:.28,image:'blackberry',layer:'中层',motion:'crappie'},
   '豹纹翼甲鲶':{length:.42,image:'leopard-pleco',layer:'底层',bottom:true}
 };
 export const stockable=item=>item&&Object.hasOwn(residents,item.name)&&typeof item.id==='string'&&/^[1-9]\d*$/.test(item.id)&&Number.isSafeInteger(+item.id);

@@ -260,13 +260,13 @@ export function openAquarium(store,onExit,fishModels){
       const image=find('.aq-specimen img'),url=assetUrl('fish-images/thumbnails/cutouts/'+spec.image+'.webp');
       if(image.getAttribute('src')!==url)image.src=url;
       find('.aq-specimen b').textContent=ref.name;
-      find('.aq-specimen span').textContent=spec.length*100+' cm · '+spec.layer;
+      find('.aq-specimen span').textContent=Math.round(spec.length*100)+' cm · '+spec.layer;
       btn('watch').textContent=view.follow&&mode==='front'?'查看全缸':'观察游姿';
     }
     const error=ref&&habitat(t).error;
     btn('watch').disabled=!!error;
     find('.aq-stock p').textContent=error||(ref?'保存后生效，取出时归还仓库。':
-      choices.length?'每缸一条，保存后从仓库移入。':'请先将罗非鱼或豹纹翼甲鲶放入仓库。');
+      choices.length?'每缸一条，保存后从仓库移入。':'请先在仓库存入可饲养的鱼。支持'+Object.keys(residents).join('、')+'。');
   }
   function showWater(t){
     const s=tanks[t.type];

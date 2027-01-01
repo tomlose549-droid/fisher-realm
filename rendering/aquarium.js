@@ -355,6 +355,37 @@ function foliageMesh(g,time,{positions,colors,motion,indices}){
   };
   mesh(g,geo,mat);
 }
+// A single small, deterministic spray at the carp's lips. No writes to the
+// sculpted substrate, and no per-frame particle allocations.
+function foragingSand(g){
+  const geo=new T.BufferGeometry(),r=seed(433),p=[];
+  for(let i=0;i<68;i++)p.push(r(),r(),r());
+  geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  const material=new T.ShaderMaterial({
+    uniforms:{phase:{value:0},strength:{value:0}},transparent:true,depthWrite:false,
+    vertexShader:`
+      uniform float phase, strength;
+      varying float opacity;
+      void main(){
+        float age=fract(position.x+phase*(1.1+.4*position.z));
+        float a=6.283*position.y;
+        float radial=(.01+age*.068)*(.43+position.z);
+        vec3 grain=vec3(cos(a)*radial,4.*age*(1.-age)*(.008+.035*position.z),sin(a)*radial);
+        vec4 mv=modelViewMatrix*vec4(grain,1.);
+        gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp((7.+position.z*14.)/max(.1,-mv.z),1.,6.);
+        opacity=strength*age*(1.-age)*1.9;
+      }`,
+    fragmentShader:`
+      varying float opacity;
+      void main(){
+        gl_FragColor=vec4(.84,.735,.52,opacity*(1.-smoothstep(.13,.5,distance(gl_PointCoord,vec2(.5)))));
+      }`});
+  const points=new T.Points(geo,material);
+  points.frustumCulled=false;
+  g.add(points);
+  return points;
+}
 function bubbles(g,w,d,r,time){
   const geo=new T.BufferGeometry(),p=[];
   for(let i=0;i<(w<1?14:w>=10?180:45);i++)p.push(w*(i%2?.28:-.28)+(r()-.5)*Math.min(w*.08,w>=10?.38:.06),r(),d*(.04+r()*.12));
@@ -855,7 +886,8 @@ export function createGallery(canvas,settings,fishModels){
         flat(0xffffff,{map:shade,transparent:true,depthWrite:false}));
       shadow.rotation.order='YXZ';shadow.rotation.x=-Math.PI/2;
       g.add(model.root);
-      node.fish={...model,shadow,g,id:ref.id,scope:createResourceScope(g)};
+      const silt=spec.motion==='carp'?foragingSand(g):null;
+      node.fish={...model,shadow,g,silt,id:ref.id,scope:createResourceScope(g)};
     }
     const fish=node.fish,key=JSON.stringify([tank.fill,tank.sculpt,tank.levels,tank.items]);
     if(fish.key===key)return;
@@ -878,6 +910,16 @@ export function createGallery(canvas,settings,fishModels){
     f.root.position.set(q.x,STAND+q.y,q.z);
     f.root.rotation.set(q.bank,q.yaw,-q.pitch,'YZX');
     f.animate(q);
+    if(f.silt){
+      f.silt.visible=q.feed>.9;
+      if(f.silt.visible){
+        const reach=f.pool.L*(.512*Math.cos(q.pitch)+.03*Math.sin(q.pitch));
+        const x=q.x-reach*Math.cos(q.yaw),z=q.z+reach*Math.sin(q.yaw);
+        f.silt.position.set(x,STAND+f.pool.sand(x,z),z);
+        f.silt.material.uniforms.phase.value=seconds;
+        f.silt.material.uniforms.strength.value=(q.feed-.9)*10*(.47+3.4*q.jaw);
+      }
+    }
     // The follow camera should not cancel the fish's fine hovering motions.
     if(!f.focus)f.focus=f.root.position.clone();
     const follow=1-Math.exp(-dt/.15),limit=f.pool.L*.11;

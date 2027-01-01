@@ -6,9 +6,9 @@ import {createResourceScope} from '../scene-resources.js';
 // the bent surface normal and the view direction, including close-up ortho.
 function reflectFixture(material){
   const eye=material.name.endsWith(' Eye');
-  // Only the thin, exposed edges of the tilapia scales catch the strip.
+  // Only the thin, exposed edges of scales catch the strip.
   // Pleco scutes are matte. Their raised keels use the PBR lighting alone.
-  if(!eye&&material.name!=='tilapia Skin')return;
+  if(!eye&&(!material.name.endsWith(' Skin')||material.name==='leopard-pleco Skin'))return;
   material.customProgramCacheKey=()=>eye?'gallery-eye':'gallery-scales';
   material.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -39,21 +39,30 @@ export function poseFish(root,spec){
   });
   const {Back,Peduncle,Caudal,Dorsal,Jaw,PectoralL,PectoralR,VentralL,VentralR}=bones;
   const home=Dorsal.position.x,flat=spec.bottom;
+  const carp=spec.motion==='carp',nile=spec.motion==='nile',crappie=spec.motion==='crappie';
+  const fans=crappie?[0,1,2].map(i=>[bones['Sail'+i],bones['Anal'+i]]):null;
   function animate(q){
     const a=q.amplitude,t=q.tail,bend=q.curve;
     // A turning fish leads with its head. The plates restrict movement in
     // the pleco's trunk, so most of the trailing curve is in its peduncle.
-    Back.rotation.z=a*(flat?.18:.39)*Math.sin(t)-bend*(flat?.095:.31);
+    Back.rotation.z=a*(flat?.18:carp?.51:nile?.24:.39)*Math.sin(t)-bend*(flat?.095:.31);
     Peduncle.rotation.z=a*.82*Math.sin(t-.82)-bend*(flat?.39:.32);
     Caudal.rotation.z=a*.92*Math.sin(t-1.69)-bend*.23;
     Peduncle.rotation.y=flat?-.043-.019*Math.sin(t*.61):.026*Math.sin(t*.76);
     Dorsal.scale.z=1-.8*q.fold;
     Dorsal.rotation.x=.032*Math.sin(t-.57)+.085*bend;
     Dorsal.position.x=home+spec.length*q.fold*.084;
-    const spread=flat?.047+.18*q.drive:.29+.09*q.settle-.14*q.drive;
+    // Pass a small travelling wave from the leading rays to both fan edges.
+    if(fans)for(let i=0;i<fans.length;i++){
+      const [upper,lower]=fans[i],phase=q.stroke*2.7-i*1.39;
+      const flex=(.042+.025*q.settle)*(1+i*.22);
+      upper.rotation.x=flex*Math.sin(phase);
+      lower.rotation.x=-flex*Math.sin(phase+.64);
+    }
+    const spread=flat?.047+.18*q.drive:crappie?.11:carp?.15:nile?.23:.29+.09*q.settle-.14*q.drive;
     const offset=.37+.19*Math.sin(t*.48);
     const left=Math.sin(q.stroke-offset),right=Math.sin(q.stroke+offset);
-    const flare=flat?0:.11*q.settle-.095*q.drive;
+    const flare=flat?0:carp?.18:crappie?.09:.11*q.settle-.095*q.drive;
     PectoralL.rotation.z=-(flare+spread*left)+.13*bend;
     PectoralR.rotation.z=flare+spread*right+.13*bend;
     if(flat){
@@ -65,12 +74,14 @@ export function poseFish(root,spec){
       VentralL.rotation.x=.036*q.settle-.06*q.drive;
       VentralR.rotation.x=-VentralL.rotation.x;
     }else{
-      PectoralL.rotation.x=.14*Math.cos(q.stroke-offset)+.052*bend;
-      PectoralR.rotation.x=-.14*Math.cos(q.stroke+offset)+.052*bend;
+      const lift=crappie?.048:carp?.078:nile?.11:.14;
+      PectoralL.rotation.x=lift*Math.cos(q.stroke-offset)+.052*bend;
+      PectoralR.rotation.x=-lift*Math.cos(q.stroke+offset)+.052*bend;
     }
     VentralL.rotation.z=-.06*left;
     VentralR.rotation.z=.06*right;
     Jaw.rotation.y=-.17*q.gulp-(flat?.014*(1-q.settle):.066)*(.5+.5*q.breathing);
+    if(carp)Jaw.rotation.y=-q.jaw;
   }
   return {root,animate,release(){
     root.removeFromParent();

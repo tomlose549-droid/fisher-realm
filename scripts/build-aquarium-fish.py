@@ -1,5 +1,6 @@
-"""Build the aquarium's two metre-scale, rigged fish in Blender 5.
+"""Build the aquarium's metre-scale, rigged fish in Blender 5.
 blender -b --factory-startup --python-exit-code 1 -P scripts/build-aquarium-fish.py
+Append -- --trio for the Nile tilapia, carp and black crappie collection.
 The UV paintings are synthesized here in the .blend, independent of inventory art.
 """
 from math import cos, exp, pi, sin, sqrt
@@ -11,7 +12,7 @@ import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from aquarium_surfaces import (FIN_UV, PLECO_EYE, TILAPIA_EYE, fin_atlas,
+from aquarium_surfaces import (EYES, FIN_UV, PLECO_EYE, TILAPIA_EYE, fin_atlas,
                                iris_map, operculum, scale_tip, scute_tip, skin_maps)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,6 +38,25 @@ CICHLID = [
     (.17,.123,-.112,.083),(.27,.163,-.145,.101),(.39,.176,-.162,.106),
     (.52,.158,-.148,.092),(.63,.123,-.117,.07),(.73,.073,-.068,.041),
     (.79,.055,-.05,.023),(.835,.059,-.052,.014),(.85,.012,-.01,.002)]
+
+
+FRESHWATER={
+    'nile-tilapia':[
+        (0,.005,-.022,.016),(.041,.045,-.066,.051),(.117,.101,-.118,.079),
+        (.21,.15,-.155,.108),(.34,.184,-.173,.119),(.45,.185,-.18,.115),
+        (.57,.157,-.175,.088),(.68,.115,-.143,.064),(.766,.068,-.084,.038),
+        (.81,.061,-.07,.024),(.85,.015,-.015,.002)],
+    'common-carp':[
+        (0,.003,-.025,.022),(.026,.032,-.048,.045),(.095,.078,-.068,.064),
+        (.205,.129,-.094,.087),(.33,.166,-.121,.109),(.454,.173,-.129,.118),
+        (.564,.154,-.12,.098),(.68,.104,-.086,.067),(.768,.063,-.057,.041),
+        (.827,.057,-.054,.021),(.85,.009,-.008,.002)],
+    'blackberry':[
+        (0,.004,-.025,.015),(.04,.039,-.06,.026),(.112,.078,-.113,.046),
+        (.218,.156,-.165,.066),(.348,.198,-.185,.076),(.45,.198,-.196,.075),
+        (.57,.175,-.172,.061),(.676,.102,-.118,.041),(.745,.065,-.076,.029),
+        (.814,.055,-.059,.016),(.85,.009,-.01,.002)]
+}
 
 
 def mix(a,b,t):
@@ -79,7 +99,7 @@ def material(name,armour,kind='Face'):
         return tex.outputs
 
     if kind=='Skin':
-        pigment,relief,orm=skin_maps(armour)
+        pigment,relief,orm=skin_maps(armour,name)
         color=texture('Pigment',pigment)
         normal=nodes.new('ShaderNodeNormalMap')
         normal.location=(-526,-494)
@@ -92,9 +112,9 @@ def material(name,armour,kind='Face'):
         for channel,key in [('Green','Roughness'),('Blue','Metallic')]:
             links.new(split.outputs[channel],shader.inputs[key])
     elif kind=='Eye':
-        color=texture('Iris',iris_map(armour))
+        color=texture('Iris',iris_map(armour,name))
     elif kind=='Fins':
-        color=texture('Fin rays',fin_atlas(armour))
+        color=texture('Fin rays',fin_atlas(armour,name))
         mat.surface_render_method='BLENDED'
         links.new(color['Alpha'],shader.inputs['Alpha'])
     else:
@@ -130,6 +150,10 @@ def rig_for(group,point,armour):
     joint('Peduncle',.64,parent='Back')
     joint('Caudal',.809,parent='Peduncle')
     joint('Dorsal',.36,.095 if armour else .142,parent='Back')
+    if group.name=='blackberry':
+        for label,height in [('Sail',.173),('Anal',-.153)]:
+            for i in range(3):
+                joint(label+str(i),.485+.091*i,height,parent='Back')
     for side,k in [('L',1),('R',-1)]:
         joint('Pectoral'+side,.23 if armour else .252,-.03,k*(.086 if armour else .097))
         joint('Ventral'+side,.39 if armour else .315,-.043 if armour else -.113,k*.034)
@@ -205,8 +229,19 @@ class Mesh:
 
 
 
-def fins_for(armour,path):
+def fins_for(armour,path,name):
     fins=Mesh()
+    carp=name=='common-carp'
+    bass=name=='blackberry'
+    def ripple(label,u,v,x):
+        # Blend three successive rays. Keep the bases attached to the spine.
+        t=u*2
+        j=min(1,int(t))
+        k=v**1.5
+        weights={b:w*(1-k) for b,w in spine(x,False).items()}
+        weights[label+str(j)]=k*(1-t+j)
+        weights[label+str(j+1)]=k*(t-j)
+        return weights
     def fan(n,fn,kind='pair'):
         x,y,w,h=FIN_UV[kind]
         def ray(u,v):
@@ -220,12 +255,27 @@ def fins_for(armour,path):
 
     def tail(u,v,r):
         a=2*u-1
+        if name in FRESHWATER:
+            notch=.089 if carp else .032 if bass else -.016
+            edge=1-max(0,-notch)-notch*(1-abs(a)**.91)
+            # Account for the protruding lips in snout-to-tail length.
+            edge-=.011 if carp else .004 if bass else .009
+            y=a*mix(.05,.166 if bass else .143,v)*(1-.09*v*abs(a)**9)
+            x=mix(.798,edge-.009*abs(a)**14,v)
+            return (x,y,.005*(r-.5)*v),spine(x,False)
         x=mix(.797,.957+.043*a*a if armour else 1-.047*a*a,v)
         y=a*mix(.032 if armour else .048,(.078 if a<0 else .141) if armour else .145,v)+.008*sin(v*pi)
         return (x,y,.004*(r-.5)*v),spine(x,armour)
     fan(18,tail,'tail')
 
     def dorsal(u,v,r):
+        if bass or carp:
+            base=.398+.28*u if bass else .372+.323*u
+            x=base+v*(.091+.085*sin(pi*u) if bass else .047+.039*sin(pi*u))
+            h=.163*sin(pi*u)**.63+.024 if bass else .122*exp(-((u-.197)/.187)**2)+.062*sin(pi*u)+.01
+            y=sections(path,base)[0]-.013+v*h
+            weights=ripple('Sail',u,v,base) if bass else hinged(spine(base,False),'Dorsal',v*.94)
+            return (x,y,.004*r),weights
         base=.24+u*.39 if armour else .22+u*.48
         y=sections(path,base)[0]-.014
         h=(.17*(1-u**2.23)+.077*sin(u*pi)+.012 if armour else
@@ -235,10 +285,15 @@ def fins_for(armour,path):
     fan(13 if armour else 21,dorsal,'sail')
 
     def anal(u,v,r):
+        if bass or carp:
+            base=.449+.24*u if bass else .602+.112*u
+            x=base+v*(.117+.055*sin(pi*u) if bass else .062)
+            y=sections(path,base)[1]+.008-v*(.023+(.154 if bass else .098)*sin(pi*u)**.68)
+            return (x,y,.004*r),ripple('Anal',u,v,base) if bass else spine(base,False)
         x=.52+.18*u+v*(.116+.048*sin(u*pi))
         y=sections(path,.52+.18*u)[1]+.012-v*(.038 if armour else .065+.052*sin(u*pi)-.022*u)
         return (x,y,.004*sin(u*pi)*v+.002*r),spine(x,armour)
-    fan(9,anal)
+    fan(21 if bass else 9,anal,'sail' if bass else 'pair')
 
     if armour:
         def adipose(u,v,r):
@@ -248,6 +303,11 @@ def fins_for(armour,path):
     for side,k in [('L',1),('R',-1)]:
         def pectoral(u,v,r):
             t=sin(u*pi)
+            if name in FRESHWATER:
+                x=.246+v*(.131+.073*t-.049*u)
+                y=-.02-.048*u+v*((-.062 if carp else .023)-.036*u+.03*t)
+                z=k*((.063 if bass else .085 if carp else .098)+v*(.083+.04*t))
+                return (x,y,z),hinged({'Head':1},'Pectoral'+side,min(1,v*3))
             x=(.225 if armour else .252)+v*(.078+.175*u if armour else .157+.09*t-.045*u)
             y=(-.026 if armour else -.018)-u*(.036 if armour else .032)
             y+=v*(.004*u-.007 if armour else -.035*u+.03*t)+.003*r
@@ -256,6 +316,10 @@ def fins_for(armour,path):
         fan(11,pectoral)
 
         def ventral(u,v,r):
+            if name in FRESHWATER:
+                base=(.425 if carp else .289)+.078*u
+                y=sections(path,base)[1]+.018-v*((.103 if carp else .142)-.049*u)
+                return (base+.094*v,y,k*(.027+.044*v)),hinged(spine(base,False),'Ventral'+side,min(1,v*3))
             x=(.394 if armour else .315)+.075*u+v*(.083+.06*sin(pi*u))
             y=(-.043 if armour else -.113)-v*(.021 if armour else .117-.063*u)
             z=k*(.034+v*(.129-.064*u if armour else .046))
@@ -264,10 +328,10 @@ def fins_for(armour,path):
     return fins
 
 
-def eye_pair(face,armour,path):
+def eye_pair(face,armour,path,name):
     """Blend the outer socket into the cheek. Dome the iris towards the viewer."""
     eyes=Mesh()
-    cx,cy,r,rim,_=PLECO_EYE if armour else TILAPIA_EYE
+    cx,cy,r,rim,_=EYES.get(name,PLECO_EYE if armour else TILAPIA_EYE)
     def flank(x,y):
         top,low,beam=sections(path,x)
         c=max(-1,min(1,(2*y-top-low)/(top-low)))
@@ -300,7 +364,7 @@ def eye_pair(face,armour,path):
     return eyes
 
 
-def face_for(armour,path):
+def face_for(armour,path,name):
     face=Mesh()
 
     def oval(x,y,z,w,h,d,tint,bone='Head'):
@@ -319,7 +383,16 @@ def face_for(armour,path):
                 return (x,y,z),rgb(0x98683d).lerp(rgb(0x3a291d),u),{'Jaw':1}
             face.grid(12,8,barbel,reverse=k<0)
         else:
-            oval(.054,.018,.045*k,.0045,.0028,.0017,0x34261a)
+            oval(.054,.018,sections(path,.054)[2]*.924*k,.0045,.0028,.0017,0x34261a)
+            if name=='common-carp':
+                for size in (.59,1):
+                    def whisker(u,v):
+                        radius=.004*(1-.96*u)
+                        x=.027*size+u*u*.062*size+radius*cos(2*pi*v)
+                        y=-.024-.051*u*size+radius*sin(2*pi*v)
+                        z=k*(.029+.01*size+.019*sin(2.31*u))
+                        return (x,y,z),rgb(0xc88a42).lerp(rgb(0x80401c),u),{'Jaw':1}
+                    face.grid(16,8,whisker,reverse=k<0)
     if armour:
         def sucker(u,v):
             a=2*pi*u
@@ -340,15 +413,19 @@ def face_for(armour,path):
                 corner=abs(t)**1.84
                 width=1-.89*corner
                 a=2*pi*v
-                x=-.001+.053*corner-.008*cos(a)*width
+                x=-.001+(.087 if name=='blackberry' else .053)*corner-.008*cos(a)*width
                 y=-.009-.022*corner+sign*(.0068+.0067*sin(a))*width
-                z=.048*t+.006*t*cos(a)*width
+                z=(.036 if name=='blackberry' else .048)*t+.006*t*cos(a)*width
+                if name=='common-carp':
+                    x-=.011*width
+                    y-=.009*width
+                    z*=1.12
                 outer=rgb(0x915e50 if sign>0 else 0xbb856d)
                 shade=outer.lerp(rgb(0x422525),(.58-.41*sin(a))*(1-.41*corner))
                 shade*=.91+.16*cos(81*t+.3*sin(a))+.09*sin(31*t-3*a)
                 return (x,y,z),shade,{'Head' if sign>0 else 'Jaw':1}
             face.grid(84,14,lip,reverse=sign>0)
-    eyes=eye_pair(face,armour,path)
+    eyes=eye_pair(face,armour,path,name)
     return face,eyes
 
 
@@ -405,7 +482,7 @@ def body_plates(mesh,armour,surface):
 
 
 def build(name,length,armour):
-    path=ARMOUR if armour else CICHLID
+    path=FRESHWATER.get(name,ARMOUR if armour else CICHLID)
     group=bpy.data.collections.new(name)
     scene.collection.children.link(group)
     def point(x,y,z):
@@ -427,8 +504,8 @@ def build(name,length,armour):
         return (x,(a+b+arch*(a-b))/2+c*lift,z),None,spine(x,armour)
     body.grid(160 if armour else 96,48,ring)
     body_plates(body,armour,ring)
-    face,eyes=face_for(armour,path)
-    for geo,kind in [(body,'Skin'),(fins_for(armour,path),'Fins'),(face,'Face'),(eyes,'Eye')]:
+    face,eyes=face_for(armour,path,name)
+    for geo,kind in [(body,'Skin'),(fins_for(armour,path,name),'Fins'),(face,'Face'),(eyes,'Eye')]:
         geo.finish(rig,group,point,material(name,armour,kind))
     bpy.ops.object.select_all(action='DESELECT')
     for obj in group.objects:
@@ -442,10 +519,14 @@ def build(name,length,armour):
     return rig
 
 
-tilapia=build('tilapia',.35,False)
-pleco=build('leopard-pleco',.42,True)
-tilapia.location.z=.132
-pleco.location.z=-.136
+trio='--trio' in sys.argv
+if trio:
+    build('nile-tilapia',.40,False).location.z=.284
+    build('common-carp',.55,False).location.z=0
+    build('blackberry',.28,False).location.z=-.26
+else:
+    build('tilapia',.35,False).location.z=.132
+    build('leopard-pleco',.42,True).location.z=-.136
 bpy.ops.object.select_all(action='DESELECT')
 for area in bpy.context.screen.areas:
     if area.type=='VIEW_3D':
@@ -456,4 +537,4 @@ for area in bpy.context.screen.areas:
         space.region_3d.view_rotation=(sqrt(.5),sqrt(.5),0,0)
         space.region_3d.view_perspective='ORTHO'
         space.region_3d.view_distance=.64
-bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/'residents.blend'),compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/('freshwater.blend' if trio else 'residents.blend')),compress=True)

@@ -85,7 +85,11 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
     ['弓鳍鱼','bowfin'],
     ['非洲宝石慈鲷','african-jewel-cichlid']
   ];
-  for(const batch of [collection,backwater]){
+  const ambush=[
+    ['红鳍狗鱼','redfin-pickerel'],['杰克登普西慈鲷','jack-dempsey'],['孔雀鲈','peacock-bass'],
+    ['链纹狗鱼','chain-pickerel'],['佛罗里达雀鳝','florida-gar'],['长吻雀鳝','longnose-gar']
+  ];
+  for(const batch of [collection,backwater,ambush]){
     const stock=batch.map(([name],i)=>({id:String(15+i),name,x:5*(i%2),y:2*Math.floor(i/2)}));
     data.inventory.storage.boxes[0].items=stock;
     await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify(s)),[saveKey,slot]);

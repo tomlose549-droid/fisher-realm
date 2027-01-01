@@ -29,8 +29,11 @@ def field(u, v, scale, seed):
 
 
 def scale_grid(x,side):
-    """Staggered trailing edges of overlapping scales in body UV coordinates."""
-    return x*45, side*17+.55*np.sin(6*x+.4)
+    """Integrate local row density so the pitch varies without a UV seam."""
+    # Tighter rows on cheek, caudal peduncle and along the dorsal ridge.
+    dx=42*x+2.4*np.tanh(8*(x-.17))+2.8*np.tanh(8*(x-.73))
+    dy=side*16+1.45*np.tanh(8*(side-.18))
+    return dx+3,dy+2+.55*np.sin(6*x+.4)+.12*np.sin(12*x+4*side)
 
 
 def scute_grid(x,side):
@@ -50,18 +53,18 @@ def tilapia(u, side, mottling, grain):
     # Rows follow the lateral line. Smaller scales wrap the cheek and tail.
     h = np.cos(PI*side)
     x,y = scale_grid(u,side)
-    x += .5*(np.floor(y) % 2)+.019*grain+.025*mottling
+    x += .5*(np.floor(y) % 2)+.019*grain+.061*mottling+.13*np.sin(13*side+21*u)
     b = (y % 1)-.5
     curve = scale_tip(b)/.61
     s = (x-scale_tip(b)) % 1
     rng = np.random.default_rng(927)
-    tint = rng.uniform(-1, 1, (24, 43))[np.floor(y).astype(int), np.floor(x-scale_tip(b)).astype(int)]
+    tint = rng.uniform(-1, 1, (24, 50))[np.floor(y).astype(int), np.floor(x-scale_tip(b)).astype(int)]
     # Each embedded root is darker than the exposed, very thin silver edge.
     silver = np.exp(-((s-.815-.045*tint)/.131)**2)*curve*(.87+.34*tint)
     root = (1-smooth(.0,.416,s))*(.40+.60*curve)
     seam = np.exp(-((s-.978)/.042)**2)
     veil = (1-smooth(.32,.5,np.abs(b)))
-    exposed = smooth(.124,.249,u+.067*h)*(1-smooth(.809,.87,u))
+    exposed = smooth(.129,.236,u+.045*h)*(1-smooth(.809,.87,u))
     micro = np.sin(s*72+1.5*grain)*np.sin(b*12+u*27)
     bars = (.5+.5*np.cos(u*58+1.3*h+.58*mottling))**3
     body = mix([.083,.115,.106], [.47,.512,.479], smooth(.04,.47,side))
@@ -70,12 +73,12 @@ def tilapia(u, side, mottling, grain):
     body -= (.16*bars*smooth(.2,.29,u)*(1-smooth(.46,.77,side)))[...,None]
     # Chromatophores, pearly shoulders and a line of small sensory pores.
     blue = (.5+.5*np.sin(8*u+side*10+1.1*tint))*(1-smooth(.48,.73,side))
-    gloss = (.282*silver-.21*root-.154*seam+.084*tint+.045*micro)*(.60+.40*veil)
+    gloss = (.211*silver-.153*root-.124*seam+.082*tint+.037*micro)*(.60+.40*veil)
     heart = np.exp(-18*(s-.43-.1*tint)**2-14*b*b)
     # A dark interrupted crescent inside each free margin, fading at its tips.
     crescent = np.exp(-109*(s-.59+.89*b*b-.046*tint)**2-14*b*b)
     gloss -= .17*crescent*(.81-.39*tint)
-    gloss -= (.11+.32*smooth(.44,.77,u))*heart
+    gloss -= (.09+.15*smooth(.44,.77,u))*heart
     gloss += .071*grain+.047*np.sin(s*19+b*3.8)
     contrast = 1-.61*smooth(.6,.948,side)
     body += (exposed*contrast)[...,None]*(gloss[...,None]+
@@ -106,7 +109,7 @@ def tilapia(u, side, mottling, grain):
     veins = np.exp(-31*(.69*mottling+.41*specks+.11*grain)**2)
     body += cheek[...,None]*(.184*specks+.202*veins+.092*grain-.05)[...,None]*[.61,.85,1.]
     body += (smooth(.48,.68,side)*cheek)[...,None]*[.13,.024,.006]
-    relief = exposed*(.55*silver-.34*root-.52*seam+.16*veil+.105*micro)-.58*edge-.51*pore
+    relief = exposed*(.81*silver-.44*root-.54*seam+.12*veil+.085*micro)-.58*edge-.51*pore
     relief += .13*grain+.26*cheek*veins-.48*brow
     roughness = .565-.245*silver*exposed+.13*root*exposed+.053*mottling+.065*grain
     return body, relief+.52*lip-.42*canal, roughness
@@ -211,11 +214,28 @@ def skin_maps(armour,name=None):
     dy, dx = np.gradient(relief)
     normal = np.stack([-dx,-dy,np.full_like(dx,(.90 if armour else 1.07)*1024/nx)],axis=2)
     normal = .5+.5*normal/np.linalg.norm(normal,axis=2)[...,None]
-    roughness = roughness.reshape(256,ny//256,512,nx//512).mean(axis=(1,3))
-    # glTF packs roughness into green and metallic response into blue.
-    packed = np.zeros((256,512,3))
-    packed[:,:,1] = roughness
-    packed[:,:,2] = .44 if name=='shiner' else .0 if armour else .065
+    # Derive the glints from the full relief, before area filtering. Three
+    # source texels span two output texels along each axis (1536 -> 1024).
+    def reduce_axis(a,axis):
+        lo,mid,hi=np.moveaxis(a,axis,0).reshape(-1,3,a.shape[1-axis]).transpose(1,0,2)
+        pair=np.stack((2*lo+mid,mid+2*hi),axis=1)/3
+        return np.moveaxis(pair.reshape(-1,a.shape[1-axis]),0,axis)
+    def filtered(a):
+        return reduce_axis(reduce_axis(a,0),1)
+    rim=np.clip(np.hypot(dx,dy)*1.34,0,1)
+    packed = np.zeros((512,1024,3))
+    # Short-range cavity occlusion from the two principal scales of relief.
+    # Clamp longitudinal samples at the muzzle; V wraps around the back.
+    cavity=np.zeros_like(relief)
+    for width in (2,6):
+        prior=np.maximum(np.arange(nx)-width,0)
+        following=np.minimum(np.arange(nx)+width,nx-1)
+        average=(relief[:,prior]+relief[:,following]+np.roll(relief,width,0)+np.roll(relief,-width,0))*.25
+        cavity+=np.maximum(0,average-relief)
+    packed[:,:,0]=filtered(np.clip(1-.47*cavity,.45,1))
+    packed[:,:,1] = filtered(np.clip(roughness+rim*.12-.038,.19,.92))
+    metal=.44 if name=='shiner' else .0 if armour else .065
+    packed[:,:,2] = metal*filtered(1.15-.65*rim)
     return color, normal, packed
 
 
@@ -261,13 +281,15 @@ def iris_map(armour,name=None):
         tone = mix(tone,[.051,.155,.19],smooth(.76,.94,radius))
         tone += ring[...,None]*[.676,.412,.071]
     tone *= ((1-.73*smooth(.89,.997,radius))*(1-.54*smooth(.23,.9,y)))[...,None]
-    black = mix([.005,.008,.014],[.035,.074,.099],smooth(-.22,.4,y))
+    black = mix([.002,.003,.006],[.012,.023,.034],smooth(-.22,.4,y))
     return mix(black,tone,smooth(-.012,.014,aperture))
 
 
 # Lower half of the fin atlas holds the dorsal sail. The tail and paired
 # fins each have a separate quarter to keep the markings aligned to the rays.
 FIN_UV = {'sail':(0,0,512,256),'tail':(0,256,256,256),'pair':(256,256,256,256)}
+SPINY = {'tilapia','nile-tilapia','blackberry','bluegill','redear','european-perch',
+         'oscar','largemouth-bass','jack-dempsey','african-jewel-cichlid','mayan-cichlid','peacock-bass'}
 
 
 def fin_atlas(armour,name=None):
@@ -279,7 +301,11 @@ def fin_atlas(armour,name=None):
         noise = field(u,v,61,13)
         lane = u*rays
         along = v*(5.3 if armour else 6.7)+.34*np.sin(7*u)+.092*noise+.23*np.cos(np.floor(lane)*29)
-        ray = np.exp(-112*((lane+.5) % 1-.5)**2)
+        fork=.21*smooth(.48,.96,v)
+        gap=np.abs((lane+.5)%1-.5)
+        branch=np.exp(-262*(gap-fork)**2)
+        hard=(u<.55) if kind=='sail' and name in SPINY else False
+        ray=np.where(hard,np.exp(-85*gap**2),branch)
         weave = .056*np.cos(4*PI*lane+.3*noise)
         if armour:
             blot = smooth(.5,1.04,np.hypot(.86*np.sin(PI*lane),np.cos(PI*along))+.16*noise)

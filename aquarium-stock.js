@@ -20,7 +20,13 @@ export const residents={
   '大口黑鲈':{length:0.43,image:'largemouth-bass',layer:'中层及遮蔽物旁',motion:'bass'},
   '弓鳍鱼':{length:0.5,image:'bowfin',layer:'中下层及草泽',motion:'bowfin'},
   '非洲宝石慈鲷':{length:0.15,image:'african-jewel-cichlid',layer:'中下层及浅滩',motion:'jewel'},
-  '豹纹翼甲鲶':{length:.42,image:'leopard-pleco',layer:'底层',bottom:true}
+  '豹纹翼甲鲶':{length:.42,image:'leopard-pleco',layer:'底层',bottom:true},
+  '红鳍狗鱼':{length:.27,image:'redfin-pickerel',layer:'浅水草间',motion:'redfin'},
+  '杰克登普西慈鲷':{length:.21,image:'jack-dempsey',layer:'中下层及沉木石块旁',motion:'dempsey'},
+  '孔雀鲈':{length:.46,image:'peacock-bass',layer:'中上层至中层',motion:'peacock'},
+  '链纹狗鱼':{length:.54,image:'chain-pickerel',layer:'中层及水草边缘',motion:'chain'},
+  '佛罗里达雀鳝':{length:.72,image:'florida-gar',layer:'中上层至近水面',motion:'florida'},
+  '长吻雀鳝':{length:.91,image:'longnose-gar',layer:'表层至中上层',motion:'longnose'}
 };
 export const stockable=item=>item&&Object.hasOwn(residents,item.name)&&typeof item.id==='string'&&/^[1-9]\d*$/.test(item.id)&&Number.isSafeInteger(+item.id);
 export function stocked(layout){

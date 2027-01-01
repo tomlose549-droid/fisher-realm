@@ -177,6 +177,7 @@ function buildHall(world,mask){
     }[layout.light];
     for(const mat of [wall,floor,ceiling])mat.color.set(tone);
     light.color.set(bulb);sky.intensity=1.9*power;sun.intensity=1.7*power;sun.color.set(bulb);
+    world.environmentIntensity=.37*power;
   }
   return {mask,scene,scope,apply,ground,walls,wall,area,get finish(){return current;}};
 }
@@ -357,6 +358,48 @@ function foliageMesh(g,time,{positions,colors,motion,indices}){
 }
 // A single small, deterministic spray at the carp's lips. No writes to the
 // sculpted substrate, and no per-frame particle allocations.
+// Keep each disturbance at the contact point, independent of the fish's
+// retreat. Two draw calls while visible, owned by the resident's scope.
+function surfaceTrace(g,splash){
+  const trace=group(g),count=splash?18:7;
+  const ring=mesh(trace,new T.RingGeometry(.94,1,48),
+    flat(0xe5ffff,{transparent:true,side:T.DoubleSide,depthWrite:false}));
+  ring.rotation.x=-Math.PI/2;
+  const drops=new T.InstancedMesh(new T.SphereGeometry(1,8,6),
+    new T.MeshPhongMaterial({color:0xc9faff,specular:0xffffff,shininess:48,transparent:true,depthWrite:false}),count);
+  const bead=new T.Object3D();
+  drops.frustumCulled=false;
+  trace.add(drops);
+  trace.visible=false;
+  return (event,pool)=>{
+    const u=event?.age/(splash?.57:1.16);
+    trace.visible=u<1;
+    if(!trace.visible)return;
+    trace.position.set(event.x,STAND+pool.water+.002,event.z);
+    const margin=pool.circle?pool.halfW-Math.hypot(event.x,event.z):
+      Math.min(pool.halfW-Math.abs(event.x),pool.halfD-Math.abs(event.z));
+    const radius=Math.min(splash?.165:.078,margin+.55*pool.L+.009);
+    ring.scale.setScalar(radius*(.13+.87*Math.sqrt(u)));
+    ring.material.opacity=.58*(1-u)**2;
+    drops.material.opacity=.77*(1-u);
+    for(let i=0;i<count;i++){
+      const a=i*2.4,t=(u-.023*(i%6))*(splash?1.42:1.18);
+      const r=radius*(.07+(.37+.081*(i%6))*t);
+      // Full tanks have a solid rim. Show entrained bubbles below it,
+      // only throwing droplets into actual air space above the water.
+      const air=pool.height-pool.water-.035;
+      const airborne=splash&&air>.012&&i%3!==0;
+      const y=airborne?Math.min(4*air,.17+.062*(i%5))*t*(1-t):
+        splash?-(.12+.05*(i%5))*t*(1-t)-.013:-.048*(1-t);
+      const size=t>0&&t<1?(.0026+.0009*(i%4))*Math.sin(Math.PI*t)**.4:0;
+      bead.position.set(r*Math.cos(a),y,r*Math.sin(a));
+      bead.scale.set(size,size*(splash?1.64:1),size);
+      bead.updateMatrix();
+      drops.setMatrixAt(i,bead.matrix);
+    }
+    drops.instanceMatrix.needsUpdate=true;
+  };
+}
 function foragingSand(g){
   const geo=new T.BufferGeometry(),r=seed(433),p=[];
   for(let i=0;i<68;i++)p.push(r(),r(),r());
@@ -783,21 +826,55 @@ function addContactShadow(g,type){
   shadow.name='contact-shadow';shadow.rotation.x=-Math.PI/2;
 }
 
+// A small linear HDR panorama. Two ceiling fixtures, diffuse light from
+// the glass sides and a dark substrate. Filter once per gallery, never per tank.
+function galleryEnvironment(renderer){
+  const w=256,h=128,data=new Uint16Array(w*h*4);
+  const half=T.DataUtils.toHalfFloat;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const phi=Math.PI*((j+.5)/h-.5),theta=tau*((i+.5)/w-.5);
+    const x=Math.cos(phi)*Math.cos(theta),y=Math.sin(phi),z=Math.cos(phi)*Math.sin(theta);
+    const sky=Math.max(y,0),bounce=.27*Math.exp(-((y+.15)**2)*6);
+    const bar=sky*14*Math.exp(-(((Math.abs(z)-.51)/.076)**2)-x*x*2.4);
+    const windowGlow=2.4*Math.exp(-(((y-.26)/.15)**2)-((x+.37)**2)*8);
+    const k=4*(j*w+i);
+    data[k]=half(.036+.34*sky+.22*bounce+bar+.44*windowGlow);
+    data[k+1]=half(.047+.43*sky+bounce+bar+.88*windowGlow);
+    data[k+2]=half(.051+.48*sky+.94*bounce+.88*bar+windowGlow);
+    data[k+3]=half(1);
+  }
+  const source=new T.DataTexture(data,w,h,T.RGBAFormat,T.HalfFloatType);
+  source.mapping=T.EquirectangularReflectionMapping;
+  source.minFilter=source.magFilter=T.LinearFilter;
+  source.needsUpdate=true;
+  const generator=new T.PMREMGenerator(renderer);
+  try{return generator.fromEquirectangular(source);}
+  finally{generator.dispose();source.dispose();}
+}
+
 export function createGallery(canvas,settings,fishModels){
   const renderer=new T.WebGLRenderer({canvas,antialias:settings.quality!=='low',alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.025,22);
   const plan=new T.OrthographicCamera(-1,1,1,-1,.01,30),time={value:0};
-  const scope=createResourceScope(scene),objects=new Map(),templates=new Map(),library=group(scene);
+  const targets=[],scope=createResourceScope(scene,{targets}),objects=new Map(),templates=new Map(),library=group(scene);
+  const litShade=flat(0xffedb2);
   library.visible=false;
   const detail=settings.quality==='low'?.45:settings.quality==='medium'?.7:1;
   let room,width=0,height=0;
   function dispose(){
     for(const node of objects.values())removeResident(node);
+    fishModels?.dispose();
+    scene.environment=null;
     litShade.dispose();
     scope.dispose();renderer.dispose();renderer.forceContextLoss();
   }
   try{
     renderer.setPixelRatio(Math.min(devicePixelRatio,settings.quality==='high'?1.65:1));
+    if(renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float')){
+      const env=galleryEnvironment(renderer);
+      targets.push(env);
+      scene.environment=env.texture;
+    }
   }catch(error){dispose();throw error;}
   // Reuse a small, bounded set of meshes. Moving and rotating only update transforms.
   function instance(parent,type,tiered,seat){
@@ -874,7 +951,7 @@ export function createGallery(canvas,settings,fishModels){
     if(node.fish&&node.fish.id!==ref?.id)removeResident(node);
     if(!ref)return;
     if(!node.fish){
-      const g=group(node.root),spec=residents[ref.name],model=fishModels.create(spec);
+      const g=group(node.root),spec=residents[ref.name],model=fishModels.create(spec,renderer,time);
       const shade=paint(128,64,(c,w,h)=>{
         wash(c,w/2,h/2,w/2,h/2,'#132a25bf');
         if(['bullhead','whitecat','eel','walking','sucker','channel'].includes(spec.motion)){
@@ -890,7 +967,8 @@ export function createGallery(canvas,settings,fishModels){
       shadow.rotation.order='YXZ';shadow.rotation.x=-Math.PI/2;
       g.add(model.root);
       const silt=spec.motion==='carp'?foragingSand(g):null;
-      node.fish={...model,shadow,g,silt,id:ref.id,scope:createResourceScope(g)};
+      const trace=['florida','peacock'].includes(spec.motion)?surfaceTrace(g,spec.motion==='peacock'):null;
+      node.fish={...model,shadow,g,silt,trace,id:ref.id,scope:createResourceScope(g)};
     }
     const fish=node.fish,key=JSON.stringify([tank.fill,tank.sculpt,tank.levels,tank.items]);
     if(fish.key===key)return;
@@ -913,6 +991,7 @@ export function createGallery(canvas,settings,fishModels){
     f.root.position.set(q.x,STAND+q.y,q.z);
     f.root.rotation.set(q.bank,q.yaw,-q.pitch,'YZX');
     f.animate(q);
+    f.trace?.(q.ripple,f.pool);
     if(f.silt){
       f.silt.visible=q.feed>.9;
       if(f.silt.visible){
@@ -1071,7 +1150,6 @@ export function createGallery(canvas,settings,fishModels){
       }
     }
   }
-  const litShade=flat(0xffedb2);
   function pick(x,y){
     ray.setFromCamera(new T.Vector2(x,y),camera);
     // Match the visible cylinder/foliage instead of picking through empty box corners.
@@ -1162,12 +1240,13 @@ export function createGallery(canvas,settings,fishModels){
       let slope=.125;
       if(target){
         const {motion,L,water}=fish.pool;
-        const flex=motion==='eel'||motion==='walking';
+          const pike=motion==='redfin'||motion==='chain';
+          const flex=motion==='eel'||motion==='walking'||pike;
         const depth=sizes[parent.type].depth;
         const surfacing=motion==='walking'||motion==='bowfin';
         // Reserve the raised snout and the vertical follow-camera lag before
         // pitching down. The long eel stays submerged and needs less space.
-        const clearance=STAND+water-mid-L*(surfacing?.61:flex?.2:.52);
+          const clearance=STAND+water-mid-L*(surfacing?.61:pike?.24:flex?.2:.52);
         // A diagonal viewing angle reveals lateral undulation. Lower the
         // camera before an air gulp so the glass rim stays out of the way.
         const reach=flex||surfacing?Math.max(L*.64,depth*.5-target.z+L*.55):depth;

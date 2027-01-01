@@ -2,12 +2,14 @@
 from math import sin, cos, pi
 import numpy as np
 import aquarium_backwater as lake
+import aquarium_ambush as ambush
 
 CATS = {'white-catfish','yellow-bullhead',lake.CHANNEL,lake.WALK}
 # length in metres, transverse sections (station, crown, belly, half-beam),
 # eye (x, elevation, iris, socket, pupil), iris tint, caudal spread and fork,
 # dorsal / anal fins (start, end, height, sweep, ray count).
 RIVER = {
+    **ambush.AMBUSH,
     **lake.BACKWATER,
     'european-perch':(.32,[
         (0,.006,-.025,.012),(.1,.064,-.074,.052),(.28,.151,-.112,.087),
@@ -48,6 +50,7 @@ RIVER = {
 
 # Back, flank, belly, fin membrane, fin rays
 PALETTES = {
+    **ambush.COLORS,
     **lake.COLORS,
     'european-perch':('333b25','baa24e','fff1d8','a32c0b','ffb239'),
     'redear':('3c3424','bc9952','ffa829','564024','d9b85c'),
@@ -64,6 +67,8 @@ def palette(name):
 
 
 def river_skin(name,u,s,grain,noise,relief,rough,mix,smooth):
+    if name in ambush.AMBUSH:
+        return ambush.skin(name,u,s,grain,noise,relief,rough,mix,smooth,palette(name))
     if name in lake.BACKWATER:
         return lake.skin(name,u,s,grain,noise,relief,rough,mix,smooth,palette(name))
     back,flank,belly,_,_=palette(name)
@@ -103,6 +108,8 @@ def river_skin(name,u,s,grain,noise,relief,rough,mix,smooth):
 
 
 def river_fins(name,kind,u,v,ray,noise,weave,mix,smooth):
+    if name in ambush.AMBUSH:
+        return ambush.web(name,kind,u,v,ray,noise,weave,mix,smooth,palette(name))
     if name in lake.BACKWATER:
         return lake.web(name,kind,u,v,ray,noise,weave,mix,smooth,palette(name))
     _,_,_,dark,light=palette(name)
@@ -125,12 +132,16 @@ def river_fans(name,path,fan,sections,spine,hinged):
     taper=.034 if name in CATS or name in ('redear','bluegill') else .013
     def margin(a):
         return fork*abs(a)**1.25-taper*abs(a)**10
-    origin=.991-max(margin(i/9) for i in range(10))
+    tip=.999 if name in ambush.GARS else .991
+    origin=tip-max(margin(i/9) for i in range(10))
     def tail(u,v,r):
         a=u*2-1
         edge=origin+margin(a)
         x=.792+(edge-.792)*v
-        y=a*(.042+(spread-.042)*v)*(1-.12*v*abs(a)**8)
+        root=.026 if name in ambush.GARS+ambush.PIKES else .042
+        y=a*(root+(spread-root)*v)*(1-.12*v*abs(a)**8)
+        if name in ambush.GARS:
+            y+=.012*v
         return (x,y,.004*v*r),body(x)
     if name==lake.EEL:
         lake.eel_fringe(fan,path,sections)
@@ -151,6 +162,10 @@ def river_fans(name,path,fan,sections,spine,hinged):
                 shape=.25+.83*u
             if spiny and name=='european-perch':
                 shape*=.72+.28*r*v+.28*(1-v)
+            if spiny and name in (ambush.JACK,ambush.BASS):
+                shape*=1-.24*(1-r)*v
+            if name==ambush.JACK and start>.4:
+                shape=.22+.72*sin(pi*u)**.69+.38*u
             x=root+sweep*v*(.62+.65*u)
             if name=='oscar':
                 x+=.076*v*sin(pi*u)**2
@@ -167,6 +182,8 @@ def river_fans(name,path,fan,sections,spine,hinged):
             if pelvic and name in lake.FLEX:
                 continue
             x0=(.437 if name in CATS or name=='grass-carp' else .297) if pelvic else .254
+            if name in ambush.AMBUSH:
+                x0=ambush.roots(name)[int(pelvic)]
             if name==lake.EEL:
                 x0=.151
             elif name in (lake.SUCKER,'shiner','bowfin') and pelvic:
@@ -184,6 +201,14 @@ def river_fans(name,path,fan,sections,spine,hinged):
                     if name in CATS:
                         y=low*.48-.017*v-.061*u*v
                         z+=v*(u-.29)*.108
+                if name in ambush.GARS+ambush.PIKES:
+                    x=x0+.58*(x-x0)
+                    if pelvic:
+                        y=low*.86-.026*v*(1.3-u)
+                        z=.012+.038*v
+                    else:
+                        y=low*.43+.009*(2*u-1)+v*((u-.62)*.052-.011*wide)
+                        z=width*.83+v*(.021+.019*wide+.002*r)
                 if name==lake.EEL:
                     x=x0+.51*(x-x0)
                     y*=.44

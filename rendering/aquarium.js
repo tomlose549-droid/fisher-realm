@@ -877,6 +877,9 @@ export function createGallery(canvas,settings,fishModels){
       const g=group(node.root),spec=residents[ref.name],model=fishModels.create(spec);
       const shade=paint(128,64,(c,w,h)=>{
         wash(c,w/2,h/2,w/2,h/2,'#132a25bf');
+        if(spec.motion==='bullhead'||spec.motion==='whitecat'){
+          wash(c,w*.43,h*.5,w*.34,h*.35,'#251d11ea');
+        }
         if(spec.bottom){
           wash(c,w*.33,h*.5,w*.32,h*.36,'#19170ff5');
           wash(c,w*.145,h*.5,w*.09,h*.16,'#120e08fa');
@@ -932,7 +935,8 @@ export function createGallery(canvas,settings,fishModels){
     f.shadow.position.set(q.x,STAND+ground+.002,q.z);
     f.shadow.rotation.y=q.yaw;
     const gap=Math.max(0,q.y-ground-f.pool.belly);
-    f.shadow.material.opacity=f.pool.bottom?.86*Math.exp(-gap*19):Math.max(0,.64-1.9*(q.y-ground));
+    const nearBed=f.pool.bottom||f.pool.motion==='bullhead'||f.pool.motion==='whitecat';
+    f.shadow.material.opacity=nearBed?.86*Math.exp(-gap*19):Math.max(0,.64-1.9*(q.y-ground));
     f.shadow.visible=f.shadow.material.opacity>0;
     if(!f.shadow.visible)return;
     const last=f.shadowPose;

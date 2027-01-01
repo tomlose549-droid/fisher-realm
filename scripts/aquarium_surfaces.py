@@ -1,5 +1,6 @@
 """Procedural surface maps for the Blender aquarium rigs. RGB is in display space."""
 import numpy as np
+from aquarium_river import RIVER, river_skin, river_fins
 
 PI = np.pi
 
@@ -199,7 +200,9 @@ def skin_maps(armour,name=None):
     grain = field(u,v,440,94)+.55*field(u,v,265,41)
     color, relief, roughness = (pleco if armour else tilapia)(u,side,blotches,grain)
     # Contact shading under the orbital rim, with no painted pupil or catchlight.
-    if name in EYES:
+    if name in RIVER:
+        color, relief, roughness = river_skin(name,u,side,grain,blotches,relief,roughness,mix,smooth)
+    elif name in EYES:
         color=freshwater_skin(name,color,side,u,v,grain,blotches)
     x,_,_,r,_ = EYES.get(name,PLECO_EYE if armour else TILAPIA_EYE)
     y = .294 if armour else .363
@@ -224,6 +227,7 @@ PLECO_EYE = (.140, .043, 20/1445, 24/1445, 9.5/1445)
 
 
 EYES = {
+    **{name:spec[2] for name,spec in RIVER.items()},
     'nile-tilapia':(.117,.039,.021,.027,.0125),
     'common-carp':(.098,.031,.013,.017,.007),
     'blackberry':(.121,.027,.025,.032,.014),
@@ -241,7 +245,7 @@ def iris_map(armour,name=None):
     aperture = radius-pupil/iris
     ring = np.exp(-((aperture-.045)/.036)**2)
     if name in EYES:
-        hue={'nile-tilapia':[.68,.59,.42],'common-carp':[1,.76,.36],
+        hue=RIVER[name][3] if name in RIVER else {'nile-tilapia':[.68,.59,.42],'common-carp':[1,.76,.36],
              'blackberry':[.98,.69,.136]}[name]
         tone=mix([.068,.07,.05],hue,.6-.32*y+.37*fibers+.139*grain)
         tone*=1-.48*np.exp(-((radius-.82)/.058)**2)[...,None]
@@ -292,7 +296,9 @@ def fin_atlas(armour,name=None):
             tone += (.427*ray+.056*noise+weave)[...,None]
             rim = smooth(.91,.996,v+.023*np.cos(lane*5))
             tone = mix(tone,[.884,.243,.156],rim*(.83 if kind=='tail' else .43))
-        if name=='common-carp':
+        if name in RIVER:
+            tone=river_fins(name,kind,u,v,ray,noise,weave,mix,smooth)
+        elif name=='common-carp':
             tone=mix([.30,.152,.08],[.94,.664,.35],.28+.29*v+ray*.38+noise*.12+weave)
             tone-=.12*np.sin(u*PI)[...,None]
         elif name=='blackberry':

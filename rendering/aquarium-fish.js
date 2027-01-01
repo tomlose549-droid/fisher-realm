@@ -40,6 +40,8 @@ export function poseFish(root,spec){
   const {Back,Peduncle,Caudal,Dorsal,Jaw,PectoralL,PectoralR,VentralL,VentralR}=bones;
   const home=Dorsal.position.x,flat=spec.bottom;
   const carp=spec.motion==='carp',nile=spec.motion==='nile',crappie=spec.motion==='crappie';
+  const cat=spec.motion==='bullhead'||spec.motion==='whitecat',grass=spec.motion==='grass';
+  const blue=spec.motion==='bluegill',disc=blue||spec.motion==='redear';
   const fans=crappie?[0,1,2].map(i=>[bones['Sail'+i],bones['Anal'+i]]):null;
   function animate(q){
     const a=q.amplitude,t=q.tail,bend=q.curve;
@@ -48,6 +50,22 @@ export function poseFish(root,spec){
     Back.rotation.z=a*(flat?.18:carp?.51:nile?.24:.39)*Math.sin(t)-bend*(flat?.095:.31);
     Peduncle.rotation.z=a*.82*Math.sin(t-.82)-bend*(flat?.39:.32);
     Caudal.rotation.z=a*.92*Math.sin(t-1.69)-bend*.23;
+    if(cat){
+      // A long travelling S, from the shoulder to the tail. Each pair
+      // of barbels trails the head, with a small independent probing stroke.
+      Back.rotation.z=a*.79*Math.sin(t)-bend*.22;
+      Peduncle.rotation.z=a*1.19*Math.sin(t-1.83)-bend*.34;
+      Caudal.rotation.z=a*1.13*Math.sin(t-3.38)-bend*.25;
+      const sweep=.088*Math.sin(q.stroke*1.17)+.09*bend;
+      bones.WhiskerL.rotation.z=sweep+.047*Math.sin(t*.8);
+      bones.WhiskerR.rotation.z=sweep-.047*Math.sin(t*.8+.66);
+      bones.WhiskerL.rotation.x=.031*Math.sin(q.stroke);
+      bones.WhiskerR.rotation.x=.031*Math.cos(q.stroke);
+    }else if(disc||grass||spec.motion==='perch'){
+      Back.rotation.z=a*(grass?.46:.12)*Math.sin(t)-bend*.21;
+      Peduncle.rotation.z=a*(grass?1.14:.94)*Math.sin(t-1.15)-bend*.34;
+      Caudal.rotation.z=a*1.18*Math.sin(t-2.3)-bend*.26;
+    }
     Peduncle.rotation.y=flat?-.043-.019*Math.sin(t*.61):.026*Math.sin(t*.76);
     Dorsal.scale.z=1-.8*q.fold;
     Dorsal.rotation.x=.032*Math.sin(t-.57)+.085*bend;
@@ -59,10 +77,10 @@ export function poseFish(root,spec){
       upper.rotation.x=flex*Math.sin(phase);
       lower.rotation.x=-flex*Math.sin(phase+.64);
     }
-    const spread=flat?.047+.18*q.drive:crappie?.11:carp?.15:nile?.23:.29+.09*q.settle-.14*q.drive;
-    const offset=.37+.19*Math.sin(t*.48);
+    const spread=cat?.071:grass?.134:disc?.36-.19*q.drive:spec.motion==='perch'?.165:flat?.047+.18*q.drive:crappie?.11:carp?.15:nile?.23:.29+.09*q.settle-.14*q.drive;
+    const offset=blue?.73+.73*Math.sin(t*.63):.37+.19*Math.sin(t*.48);
     const left=Math.sin(q.stroke-offset),right=Math.sin(q.stroke+offset);
-    const flare=flat?0:carp?.18:crappie?.09:.11*q.settle-.095*q.drive;
+    const flare=cat?.031:flat?0:carp?.18:crappie?.09:.11*q.settle-.095*q.drive;
     PectoralL.rotation.z=-(flare+spread*left)+.13*bend;
     PectoralR.rotation.z=flare+spread*right+.13*bend;
     if(flat){
@@ -74,7 +92,7 @@ export function poseFish(root,spec){
       VentralL.rotation.x=.036*q.settle-.06*q.drive;
       VentralR.rotation.x=-VentralL.rotation.x;
     }else{
-      const lift=crappie?.048:carp?.078:nile?.11:.14;
+      const lift=cat?.037:disc?.235:crappie?.048:carp?.078:nile?.11:.14;
       PectoralL.rotation.x=lift*Math.cos(q.stroke-offset)+.052*bend;
       PectoralR.rotation.x=-lift*Math.cos(q.stroke+offset)+.052*bend;
     }

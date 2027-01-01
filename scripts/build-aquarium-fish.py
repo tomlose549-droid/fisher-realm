@@ -1,6 +1,6 @@
 """Build the aquarium's metre-scale, rigged fish in Blender 5.
 blender -b --factory-startup --python-exit-code 1 -P scripts/build-aquarium-fish.py
-Append -- --trio for the Nile tilapia, carp and black crappie collection.
+Append -- --seven for the river collection, -- --trio for the Nile tilapia, carp and black crappie collection.
 The UV paintings are synthesized here in the .blend, independent of inventory art.
 """
 from math import cos, exp, pi, sin, sqrt
@@ -12,6 +12,7 @@ import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from aquarium_river import RIVER, CATS, river_fans, barbels
 from aquarium_surfaces import (EYES, FIN_UV, PLECO_EYE, TILAPIA_EYE, fin_atlas,
                                iris_map, operculum, scale_tip, scute_tip, skin_maps)
 
@@ -155,6 +156,8 @@ def rig_for(group,point,armour):
             for i in range(3):
                 joint(label+str(i),.485+.091*i,height,parent='Back')
     for side,k in [('L',1),('R',-1)]:
+        if group.name in CATS:
+            joint('Whisker'+side,.041,-.025,k*.052)
         joint('Pectoral'+side,.23 if armour else .252,-.03,k*(.086 if armour else .097))
         joint('Ventral'+side,.39 if armour else .315,-.043 if armour else -.113,k*.034)
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -252,6 +255,10 @@ def fins_for(armour,path,name):
         def uv(u,v):
             return ((x+3.5+u*(w-7))/512,(y+3.5+v*(h-7))/512)
         fins.grid(n*4,16,ray,texcoord=uv)
+
+    if name in RIVER:
+        river_fans(name,path,fan,sections,spine,hinged)
+        return fins
 
     def tail(u,v,r):
         a=2*u-1
@@ -384,6 +391,8 @@ def face_for(armour,path,name):
             face.grid(12,8,barbel,reverse=k<0)
         else:
             oval(.054,.018,sections(path,.054)[2]*.924*k,.0045,.0028,.0017,0x34261a)
+            if name in CATS:
+                barbels(face,k,rgb)
             if name=='common-carp':
                 for size in (.59,1):
                     def whisker(u,v):
@@ -420,6 +429,8 @@ def face_for(armour,path,name):
                     x-=.011*width
                     y-=.009*width
                     z*=1.12
+                if name in RIVER:
+                    z*=1.6 if name in CATS else .84
                 outer=rgb(0x915e50 if sign>0 else 0xbb856d)
                 shade=outer.lerp(rgb(0x422525),(.58-.41*sin(a))*(1-.41*corner))
                 shade*=.91+.16*cos(81*t+.3*sin(a))+.09*sin(31*t-3*a)
@@ -482,7 +493,7 @@ def body_plates(mesh,armour,surface):
 
 
 def build(name,length,armour):
-    path=FRESHWATER.get(name,ARMOUR if armour else CICHLID)
+    path=RIVER[name][1] if name in RIVER else FRESHWATER.get(name,ARMOUR if armour else CICHLID)
     group=bpy.data.collections.new(name)
     scene.collection.children.link(group)
     def point(x,y,z):
@@ -495,6 +506,14 @@ def build(name,length,armour):
         a,b,r=sections(path,x)
         c,s=cos(2*pi*v),sin(2*pi*v)
         arch=c*(1.61+.61*c) if armour and c<0 else c
+        if name in RIVER and x<.018:
+            # Close the muzzle under the lips, including the frontal view.
+            f=sqrt(max(0,1-((x-.018)/.018)**2))
+            a,b,r=mix(-.009,a,f),mix(-.009,b,f),r*f
+        if name in RIVER and x>.788:
+            # Round off the caudal peduncle inside the web of the tail.
+            f=sqrt(max(0,1-((x-.788)/.062)**2))
+            a,b,r=a*f,b*f,r*f
         z=(r*(1-.16*c if armour else 1)+lift)*s
         if not armour:
             side=min(v,1-v)*2
@@ -503,7 +522,8 @@ def build(name,length,armour):
             z+=s*flare
         return (x,(a+b+arch*(a-b))/2+c*lift,z),None,spine(x,armour)
     body.grid(160 if armour else 96,48,ring)
-    body_plates(body,armour,ring)
+    if name not in CATS:
+        body_plates(body,armour,ring)
     face,eyes=face_for(armour,path,name)
     for geo,kind in [(body,'Skin'),(fins_for(armour,path,name),'Fins'),(face,'Face'),(eyes,'Eye')]:
         geo.finish(rig,group,point,material(name,armour,kind))
@@ -520,7 +540,12 @@ def build(name,length,armour):
 
 
 trio='--trio' in sys.argv
-if trio:
+seven='--seven' in sys.argv
+if seven:
+    for i,name in enumerate(RIVER):
+        rig=build(name,RIVER[name][0],False)
+        rig.location=(.33*(2*(i%2)-1) if i!=6 else 0,0,.42-.28*(i//2))
+elif trio:
     build('nile-tilapia',.40,False).location.z=.284
     build('common-carp',.55,False).location.z=0
     build('blackberry',.28,False).location.z=-.26
@@ -537,4 +562,4 @@ for area in bpy.context.screen.areas:
         space.region_3d.view_rotation=(sqrt(.5),sqrt(.5),0,0)
         space.region_3d.view_perspective='ORTHO'
         space.region_3d.view_distance=.64
-bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/('freshwater.blend' if trio else 'residents.blend')),compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/('river.blend' if seven else 'freshwater.blend' if trio else 'residents.blend')),compress=True)

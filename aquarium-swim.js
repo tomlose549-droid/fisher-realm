@@ -8,6 +8,36 @@ const ease=t=>t*t*(3-2*t);
 const turn=a=>Math.atan2(sin(a),cos(a));
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 
+// Band is a fraction of usable depth above the local substrate. Range is
+// measured in body lengths, speeds in metres per second, pauses in seconds.
+const riverStyles={
+  perch:   {band:[.22,.48],range:1.72,speed:.235,dash:1.42,turn:.11,pause:.89,cover:.81,belly:.26,crown:.32},
+  redear:  {band:[.03,.16],range:1.28,speed:.116,dash:.86,turn:.2,pause:1.65,cover:.76,belly:.32,crown:.34},
+  grass:   {band:[.52,.79],range:4.7,speed:.4,dash:2.1,turn:.265,pause:.06,cover:0,belly:.21,crown:.23},
+  bluegill:{band:[.39,.62],range:.98,speed:.137,dash:.89,turn:.13,pause:1.36,cover:.82,belly:.32,crown:.36},
+  whitecat:{band:[0,.18],range:2.1,speed:.185,dash:0,turn:.32,pause:.48,cover:.38,belly:.17,crown:.24},
+  maya:    {band:[.19,.47],range:1.88,speed:.221,dash:1.23,turn:.106,pause:.95,cover:.83,belly:.31,crown:.36},
+  bullhead:{band:[0,.009],range:1.24,speed:.092,dash:.78,turn:.31,pause:1.41,cover:.92,belly:.171,crown:.25}
+};
+
+// Tail beats per second (idling + powered), cruise effort and pectoral rate.
+const strokes={
+  perch:   {idle:.41,gain:5.42,effort:.245,fin:1.08},
+  redear:  {idle:.32,gain:3.94,effort:.072,fin:1.08},
+  grass:   {idle:.59,gain:1.59,effort:.46,fin:.55},
+  bluegill:{idle:.22,gain:4.6,effort:.038,fin:1.86},
+  whitecat:{idle:.36,gain:1.5,effort:.39,fin:.38},
+  maya:    {idle:.32,gain:3.94,effort:.17,fin:1.08},
+  bullhead:{idle:.21,gain:1.5,effort:.39,fin:.38}
+};
+
+function depthAboveBed(motion,available,band,L){
+  if(motion==='bullhead')return Math.min(available*band,.018*L);
+  if(motion==='whitecat')return Math.min(available*band,.26*L);
+  if(motion==='redear')return Math.min(available*band,.48*L);
+  return available*band;
+}
+
 // Height of the suction disc in the Blender rig, measured from the body axis.
 // A small overlap with the grain surface prevents daylight under the lip.
 const discDepth=.0715;
@@ -59,8 +89,9 @@ export function habitat(tank,crests){
   const {width,depth,circle,height}=sizes[tank.type],water=height*(tank.fill??100)/100;
   const radius=L*.55+.012,halfW=width/2-radius,halfD=depth/2-radius;
   const motion=spec.motion,carp=motion==='carp',crappie=motion==='crappie';
-  const crown=L*(crappie?.37:bottom?.34:motion?.32:.29)+.01;
-  const belly=bottom?L*discDepth:L*(crappie?.36:motion==='nile'?.31:.25)+.005;
+  const style=riverStyles[motion];
+  const crown=L*(style?.crown??(crappie?.37:bottom?.34:motion?.32:.29))+.01;
+  const belly=bottom?L*discDepth:L*(style?.belly??(crappie?.36:motion==='nile'?.31:.25))+.005;
   const uneven=!!(tank.sculpt||tank.levels);
   if(Math.min(halfW,halfD)<.016)return {error:'这条鱼在缸中无法转身，请换更大的鱼缸。'};
   const sand=(x,z)=>sandHeight(tank,x/width,z/depth);
@@ -105,7 +136,8 @@ export function habitat(tank,crests){
     const score=f.y+.14*Math.abs(x/halfW-.08)+.18*Math.abs(z/halfD-.72)
       +(carp&&f.obstacle?.45:0);
     if(score<best){
-      start={x,z,y:bottom?min:mix(min,ceiling,carp?.24:motion==='nile'?.62:.45)};best=score;
+      const band=style?mix(...style.band,.5):carp?.24:motion==='nile'?.62:.45;
+      start={x,z,y:bottom?min:min+depthAboveBed(motion,ceiling-min,band,L)};best=score;
     }
   }
   // A rock shelf can fill a small tank. Try a real point of support before
@@ -128,6 +160,9 @@ export function habitat(tank,crests){
 export function swimmer(pool,seed=1){
   const {L,bottom,water,belly,ceiling,inside,floor,start}=pool;
   const nile=pool.motion==='nile',carp=pool.motion==='carp',crappie=pool.motion==='crappie';
+  const style=riverStyles[pool.motion],perch=pool.motion==='perch',blue=pool.motion==='bluegill';
+  const grass=pool.motion==='grass',cat=pool.motion==='bullhead'||pool.motion==='whitecat';
+  const stroke=strokes[pool.motion];
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   // Keep navigation separate from balance and respiration. Small movements
   // during a pause never accumulate in the target of the next swim.
@@ -135,6 +170,7 @@ export function swimmer(pool,seed=1){
   const ground=floor(start.x,start.z);
   let floorY=ground.y,bedWeight=ground.obstacle?0:1;
   const view={...pose,tail:0,stroke:0,fold:0,amplitude:0};
+  let nextDash=2,nextSpin=4;
   let age=0,duration=bottom?2.5:.55,breath=17+9*rnd(),leg,count=0;
   let clock=0,drive=0,curve=0,settle=1;
   const phase=2*PI*(seed%997)/997;
@@ -142,7 +178,7 @@ export function swimmer(pool,seed=1){
   let seat;
   function plan(trySurface=true){
     const air=trySurface&&bottom&&breath<=0&&water-pose.y>L*1.06;
-    const sprint=crappie?count%3===1:!bottom&&!carp&&(count%5===3||rnd()<.12);
+    const sprint=style?style.dash>0&&count===nextDash:crappie?count%3===1:!bottom&&!carp&&(count%5===3||rnd()<.12);
     const a={x:pose.x,z:pose.z,y:pose.y};
     const origin=floor(a.x,a.z);
     // Occasionally climb onto a reachable, exposed stone or driftwood tip.
@@ -155,9 +191,14 @@ export function swimmer(pool,seed=1){
     for(let i=0;i<24;i++){
       const target=i===0&&climb?.perch;
       const home=carp&&count%3===2&&i===0;
-      const yaw=home?Math.atan2(start.z-a.z,a.x-start.x):target?Math.atan2(target.z-a.z,a.x-target.x):i===0?pose.yaw:rnd()*2*PI;
-      const range=air?Math.min(1.9,(water-a.y)*.69)/L:bottom?1.16:crappie?(sprint?1.38:.84):sprint?3.4:1.85;
-      const d=home?hypot(start.x-a.x,start.z-a.z):target?hypot(target.x-a.x,target.z-a.z)-snout*L:L*range*(.18+.82*rnd())*(i>15?.35:1);
+      // A bluegill backs away from its last peck, keeping its eyes on target.
+      // Test the swept volume as usual, with no change in heading.
+      const reverse=blue&&!sprint&&count%5===1&&i<5;
+      const yaw=reverse?pose.yaw+PI:home?Math.atan2(start.z-a.z,a.x-start.x):target?Math.atan2(target.z-a.z,a.x-target.x):i===0?pose.yaw:rnd()*2*PI;
+      const riverRange=reverse?.27:sprint?(grass?5.6:1.83):style?.range;
+      const range=style?riverRange:air?Math.min(1.9,(water-a.y)*.69)/L:bottom?1.16:crappie?(sprint?1.38:.84):sprint?3.4:1.85;
+      const step=cat&&i>15?.12:i>15?.35:1;
+      const d=home?hypot(start.x-a.x,start.z-a.z):target?hypot(target.x-a.x,target.z-a.z)-snout*L:L*range*(.18+.82*rnd())*step;
       if(d<.001)continue;
       const x=a.x-d*cos(yaw),z=a.z+d*sin(yaw);
       if(!inside(x,z))continue;
@@ -182,16 +223,20 @@ export function swimmer(pool,seed=1){
         corridor[j]=sample.y;
       }
       if(low+belly>ceiling)continue;
+      // Don't climb the bounding box of a tall plant to find a resting spot.
+      if(cat&&!origin.obstacle&&!onSand)continue;
       if(air&&low>a.y-belly+.006)continue;
       if(bottom&&!air&&!onSand&&low>Math.max(origin.y,end.y)+.024)continue;
-      const tangent=Math.atan2(2*arc,d),angle=turn(direction+tangent);
-      const cover=crappie&&!end.obstacle&&floor(x,z,L*.46).obstacle;
-      const score=target||home?10:d/L-(carp?.41:.18)*Math.abs(angle)
-        -(bottom?4*(low-a.y+belly):2*(low+belly))+(cover?.82:0);
+      const tangent=Math.atan2(2*arc,d),angle=reverse?0:turn(direction+tangent);
+      const cover=(crappie||style?.cover)&&!end.obstacle&&floor(x,z,L*.46).obstacle;
+      const score=reverse||target||home?10:d/L-(grass?.43:carp?.41:.18)*Math.abs(angle)
+        -(bottom?4*(low-a.y+belly):2*(low+belly))+(cover?(style?.cover??.82):0)-(cat&&!onSand?1.35:0);
       if(score<=best)continue;
       best=score;
-      const band=bottom?0:nile?.47+rnd()*.39:carp?.11+rnd()*.23:crappie?.36+rnd()*.22:.12+rnd()*.42;
-      const y=bottom?end.y+belly:mix(end.y+belly,ceiling,band);
+      const band=style?mix(...style.band,rnd()):bottom?0:nile?.47+rnd()*.39:carp?.11+rnd()*.23:crappie?.36+rnd()*.22:.12+rnd()*.42;
+      const min=end.y+belly;
+      const height=depthAboveBed(pool.motion,ceiling-min,band,L);
+      const y=reverse?Math.max(a.y,min):min+(cat&&count%3===0?0:height);
       // Allow simultaneous forward and vertical motion only if the swept
       // corridor is clear for the entire ramp at that end of the path.
       let clearStart=true,clearEnd=true;
@@ -199,15 +244,16 @@ export function swimmer(pool,seed=1){
         if(corridor[j]>origin.y)clearStart=false;
         if(corridor[n-1-j]>end.y)clearEnd=false;
       }
-      chosen={a,x,z,y,air,sprint,yaw:pose.yaw,angle,arc,tangent,origin,end,onSand,clearStart,clearEnd,
+      chosen={a,x,z,y,air,reverse,sprint,yaw:pose.yaw,angle,arc,tangent,origin,end,onSand,clearStart,clearEnd,
         entry:Math.max(low+belly,a.y),
         exit:Math.max(low+belly,y),low,d};
     }
     if(!chosen&&air)return plan(false);
-    if(!chosen){leg=null;duration=.85;return;}
+    if(!chosen){pose.state='rest';leg=null;duration=.85;return;}
     leg=chosen;count++;
+    if(style&&sprint)nextDash=count+3+Math.floor(4*rnd());
     if(air)breath=32+28*rnd();
-    pose.state='turn';duration=.16+Math.abs(leg.angle)*(bottom?.43:carp?.36:nile?.30:.21);
+    pose.state='turn';duration=(style?.turn??.16)+Math.abs(leg.angle)*(style?.turn??(bottom?.43:carp?.36:nile?.30:.21));
   }
   let feedingHeight=0,lastFeed=-3;
   function forage(){
@@ -223,29 +269,40 @@ export function swimmer(pool,seed=1){
     age=0;
     if(pose.state==='rest'){if(!forage())plan();return;}
     if(pose.state==='feed'){plan();return;}
-    if(pose.state==='turn'){
+    if(pose.state==='spin'){plan();return;}
+    if(pose.state==='turn'&&perch&&leg.sprint){
+      pose.state='lock';duration=.46;return;
+    }
+    if(pose.state==='turn'||pose.state==='lock'){
       if(leg.air){
         pose.state='surface';
         duration=.94+1.78*(water-leg.a.y)/1.7;
       }else{
-        pose.state=leg.sprint?'sprint':'glide';
-        const speed=crappie?(leg.sprint?1.16:.125):nile?(leg.sprint?.99:.184):carp?.209:bottom?.18:leg.sprint?.69:.22;
-        duration=(leg.sprint&&(nile||crappie)?.12:.44)+leg.d/speed+
+        pose.state=leg.reverse?'reverse':leg.sprint?'sprint':'glide';
+        const speed=style?(leg.sprint?style.dash:style.speed):crappie?(leg.sprint?1.16:.125):nile?(leg.sprint?.99:.184):carp?.209:bottom?.18:leg.sprint?.69:.22;
+        duration=(leg.sprint&&(style||nile||crappie)?.12:style?.24:.44)+leg.d/speed+
           (leg.entry-leg.a.y+leg.exit-leg.y)/.36;
         leg.swimTime=duration;
         // The last few centimetres are unpowered. Momentum carries the
         // tilapia into its pause while the fins open to brake.
-        leg.coast=bottom?0:crappie?.057:carp?.13:nile&&leg.sprint?.065:Math.min(leg.sprint?.21:.42,duration*.16);
+        leg.coast=style?(leg.sprint?.047:grass?.032:.093):bottom?0:crappie?.057:carp?.13:nile&&leg.sprint?.065:Math.min(leg.sprint?.21:.42,duration*.16);
       }
       return;
     }
-    pose.state='rest';duration=bottom?3.1+4.7*rnd():crappie?2.7+2.1*rnd():carp?.19+.13*rnd():.42+1.14*rnd();
+    if(blue&&count===nextSpin){
+      nextSpin+=6+Math.floor(rnd()*6);
+      travel(leg.swimTime+leg.coast);
+      pose.state='spin';leg.spinStart=pose.yaw;duration=1.88;return;
+    }
+    pose.state='rest';duration=style?style.pause*(.65+.7*rnd()):bottom?3.1+4.7*rnd():crappie?2.7+2.1*rnd():carp?.19+.13*rnd():.42+1.14*rnd();
   }
   function travel(elapsed){
     const {a,x,z,y,entry,exit,low,swimTime,coast,origin,end}=leg;
     const u=Math.min(1,elapsed/(swimTime+coast));
     const rise=entry>a.y&&!leg.clearStart?.22:0,fall=exit>y&&!leg.clearEnd?.22:0;
-    const f=ease(clamp((u-rise)/(1-rise-fall),0,1));
+    const progress=clamp((u-rise)/(1-rise-fall),0,1);
+    // Long glides carry speed through the middle of the stroke.
+    const f=grass&&!leg.sprint?mix(progress,ease(progress),.35):ease(progress);
     const leaving=1-ease(Math.min(1,u/.22)),arriving=1-ease(Math.min(1,(1-u)/.22));
     pose.x=mix(a.x,x,f);pose.z=mix(a.z,z,f);
     if(leg.arc){
@@ -266,7 +323,13 @@ export function swimmer(pool,seed=1){
     const u=Math.min(1,age/duration),s=ease(u),state=pose.state;
     pose.gulp=0;
     let effort=0,bend=0,lift=0,feed=0;
-    if(state==='turn'){
+    if(state==='spin'){
+      pose.yaw=leg.spinStart+2*PI*s;
+      bend=.61*sin(PI*u);
+      effort=.19*bend;
+    }else if(state==='lock'){
+      effort=.022*(1-s);
+    }else if(state==='turn'){
       pose.yaw=leg.yaw+s*leg.angle;
       bend=clamp(leg.angle,-1,1)*sin(PI*u);
       effort=.48*Math.abs(bend);
@@ -294,7 +357,9 @@ export function swimmer(pool,seed=1){
     }else{
       travel(age);
       const push=sin(PI*u);
-      if(carp)effort=.32*ease(Math.min(1,u/.155,(1-u)/.16));
+      if(style){
+        effort=leg.sprint?1.19*push*(1+.32*sin(2*PI*u)):stroke.effort*ease(Math.min(1,u/.16,(1-u)/.15));
+      }else if(carp)effort=.32*ease(Math.min(1,u/.155,(1-u)/.16));
       else if(leg.sprint&&(nile||crappie))effort=1.2*push*(1+.38*sin(2*PI*u));
       else effort=push*(bottom?.77:leg.sprint?1:crappie?.095:nile?.146:.22)*(1+.18*sin(2*PI*u));
       if(leg.arc)bend=-leg.arc/leg.d*push;
@@ -308,14 +373,25 @@ export function swimmer(pool,seed=1){
     settle=mix(settle,state==='rest'?1:0,1-Math.exp(-dt/.24));
     const t=clock+phase,breathing=sin(t*(bottom?3.25:4.2)+.31*sin(.89*t));
     const pulse=.5+.5*sin(2.42*t+.63*sin(1.61*t));
-    const beat=carp?.61+1.68*drive:crappie?.24+4.9*drive:nile?.51+3.44*drive:bottom?.23+1.39*drive:.59+.25*pulse+4.7*drive;
+    const beat=stroke?stroke.idle+stroke.gain*drive:carp?.61+1.68*drive:crappie?.24+4.9*drive:nile?.51+3.44*drive:bottom?.23+1.39*drive:.59+.25*pulse+4.7*drive;
     view.tail+=dt*2*PI*beat;
-    view.stroke+=dt*2*PI*(bottom?.31+.28*drive:.72+.31*pulse+.95*drive);
+    view.stroke+=dt*2*PI*(stroke?stroke.fin+.26*pulse+.65*drive:bottom?.31+.28*drive:.72+.31*pulse+.95*drive);
     view.amplitude=bottom?.018+.027*pulse+.51*drive:.029+.025*pulse+.21*drive;
     view.fold=bottom?.16+.13*settle+.037*breathing+.41*drive:Math.max(0,drive-.23)+.029*(1+breathing);
     if(carp)view.amplitude=.074+.37*drive;
     if(crappie)view.amplitude=.009+.26*drive;
     if(nile)view.amplitude=.028+.19*drive;
+    if(style){
+      view.amplitude=cat?.064+.43*drive:grass?.083+.355*drive:blue?.009+.24*drive:
+        pool.motion==='redear'?.011+.26*drive+.052*pulse**8:.028+.228*drive;
+      view.fold=Math.min(.95,view.fold);
+      if(perch){
+        // The rigid first sail stands up while sighting, then folds into the dash.
+        const alert=state==='lock'||(state==='turn'&&leg.sprint);
+        view.fold=mix(view.crestFold??.55,alert?.012:.48+.38*drive,1-Math.exp(-dt/.097));
+        view.crestFold=view.fold;
+      }
+    }
     const jaw=carp?.066*(.5+.5*breathing)+feed*.082*(.5+.5*sin(view.stroke*1.68)):0;
     Object.assign(view,pose,{drive,curve,settle,breathing,bank:0,feed,jaw});
     if(bottom){
@@ -332,11 +408,21 @@ export function swimmer(pool,seed=1){
       if(state!=='surface')view.y=Math.min(ceiling,view.y+lift*L);
     }else{
       const slack=clamp(Math.min(ceiling-pose.y,pose.y-belly-floorY)/(.09*L),0,1);
-      const balance=(.36+.64*settle)*(carp?.16:crappie?.27:nile?.49:1);
+      const balance=(.36+.64*settle)*(style?(grass?.19:cat?.31:.57):carp?.16:crappie?.27:nile?.49:1);
       view.y+=L*slack*balance*(.012*sin(2.34*t)+.004*breathing);
       view.pitch+=slack*balance*(.034*sin(2.34*t+.89)+.011*breathing);
       view.yaw+=balance*(.055*sin(1.94*t)+.014*sin(view.stroke))+.053*curve;
       view.bank=slack*(.021*sin(view.stroke-.57)-.135*curve);
+      if(cat)view.yaw+=.19*view.amplitude*sin(view.tail+1.62);
+      if(state==='rest'&&style){
+        const look=sin(PI*u)**2;
+        if(pool.motion==='redear')view.pitch-=slack*.33*look;
+        if(pool.motion==='maya')view.yaw+=.32*sin(2*PI*u)*look;
+        if(blue){
+          view.gulp=look**5;
+          view.pitch-=slack*.23*view.gulp;
+        }
+      }
       if(crappie)view.pitch+=slack*settle*(.078+.074*sin(1.53*t));
       if(feed){
         const angle=(37+3.5*sin(clock*5.7))*PI/180;

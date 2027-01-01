@@ -219,6 +219,42 @@ test('Nile tilapia arcs then sprints straight, crappie hovers with a raised head
   assert.ok(frames.some(q=>q.state==='sprint'&&q.drive>.6));
 });
 
+test('river fish use distinct depth bands, coordinated strikes and directed hovering',()=>{
+  function sample(name){
+    const tank=layoutFrom().objects[0];
+    tank.resident={name,id:'1'};
+    const pool=habitat(tank),sim=swimmer(pool,1337);
+    const frames=Array.from({length:900},()=>({...sim.step(.04)}));
+    return {pool,frames,rest:frames.filter(q=>q.state==='rest')};
+  }
+  const perch=sample('欧洲河鲈').frames;
+  const strike=perch.findIndex(q=>q.state==='sprint');
+  assert.ok(strike>10);
+  const aim=perch.slice(strike-9,strike);
+  assert.ok(aim.every(q=>q.state==='lock'&&q.x===aim[0].x&&q.z===aim[0].z));
+  assert.ok(aim.at(-1).fold<.05);
+  const red=sample('红耳太阳鱼'),blue=sample('蓝鳃太阳鱼');
+  assert.ok(red.rest.some(q=>q.pitch<-.24));
+  assert.ok(blue.rest.some(q=>q.gulp>.95));
+  assert.ok(red.pool.start.y<blue.pool.start.y);
+  const reverse=blue.frames.filter(q=>q.state==='reverse');
+  assert.ok(reverse.some((q,i)=>{
+    const p=reverse[i-1];
+    return i>0&&(q.x-p.x)*Math.cos(q.yaw)-(q.z-p.z)*Math.sin(q.yaw)>.001;
+  }));
+  const grass=sample('草鱼');
+  assert.ok(grass.pool.start.y>blue.pool.start.y);
+  assert.ok(grass.frames.some(q=>q.state==='glide'&&Math.abs(q.x-grass.pool.start.x)>grass.pool.L*1.5));
+  const white=sample('白鮰'),yellow=sample('黄鲶');
+  for(const {pool,frames} of [white,yellow]){
+    const gaps=frames.map(q=>q.y-pool.sand(q.x,q.z)-pool.belly);
+    assert.ok(Math.min(...gaps)<.002);
+    assert.ok(Math.max(...gaps)<(pool.motion==='whitecat'?.14:.012));
+  }
+  const patrol=sample('玛雅慈鲷').rest;
+  assert.ok(patrol.some((q,i)=>i>0&&q.x===patrol[i-1].x&&Math.abs(q.yaw-patrol[i-1].yaw)>.045));
+});
+
 for(const [name,spec] of Object.entries(residents)){
   test(name+' ships a metre-scale Blender rig with textured skin, eyes and translucent fins',()=>{
     const bytes=readFileSync(new URL('../aquarium-models/'+spec.image+'.glb',import.meta.url));
@@ -235,11 +271,13 @@ for(const [name,spec] of Object.entries(residents)){
     const cornea=gltf.meshes.find(m=>m.name===spec.image+' Eye');
     const iris=gltf.accessors[cornea.primitives[0].attributes.POSITION];
     const diameter=(iris.max[0]-iris.min[0])/spec.length;
-    const eyeWidth={tilapia:74/1477,'leopard-pleco':40/1445,'common-carp':.026,'nile-tilapia':.042,blackberry:.05};
+    const eyeWidth={tilapia:74/1477,'leopard-pleco':40/1445,'common-carp':.026,'nile-tilapia':.042,blackberry:.05,
+      'european-perch':.042,redear:.048,'grass-carp':.022,bluegill:.058,'white-catfish':.024,'mayan-cichlid':.052,'yellow-bullhead':.03};
     assert.ok(Math.abs(diameter-eyeWidth[spec.image])<.0001);
     assert.equal(surface('Fins').alphaMode,'BLEND');
     assert.ok(surface('Fins').pbrMetallicRoughness.baseColorTexture);
     const joints=gltf.skins[0].joints.map(i=>gltf.nodes[i].name);
+    if(['whitecat','bullhead'].includes(spec.motion))assert.ok(joints.includes('WhiskerL')&&joints.includes('WhiskerR'));
     if(spec.motion==='crappie')for(const label of ['Sail','Anal']){
       for(let i=0;i<3;i++)assert.ok(joints.includes(label+i));
     }
@@ -258,7 +296,7 @@ for(const [name,spec] of Object.entries(residents)){
     const tank=layoutFrom().objects[0];
     tank.resident={name,id:'1'};
     assert.ok(habitat({...tank,fill:5}).error);
-    assert.equal(!habitat({...tank,type:'nano',items:[]}).error,spec.motion==='crappie');
+    assert.equal(!habitat({...tank,type:'nano',items:[]}).error,['crappie','redear','bluegill','maya'].includes(spec.motion));
     const pool=habitat(tank),sim=swimmer(pool,1337),states=new Set();
     let fold=0,maxHeight=0;
     for(let i=0;i<2500;i++){
@@ -268,11 +306,15 @@ for(const [name,spec] of Object.entries(residents)){
       assert.ok(q.y<=pool.ceiling+1e-6);
       assert.ok(q.y>=pool.floor(q.x,q.z).y+pool.belly-1e-6);
     }
-    assert.deepEqual(states,new Set(['rest','turn','glide',spec.bottom?'surface':spec.motion==='carp'?'feed':'sprint']));
+    const expected=new Set(['rest','turn','glide']);
+    if(spec.motion!=='whitecat')expected.add(spec.bottom?'surface':spec.motion==='carp'?'feed':'sprint');
+    if(spec.motion==='perch')expected.add('lock');
+    if(spec.motion==='bluegill')expected.add('reverse').add('spin');
+    assert.deepEqual(states,expected);
     if(spec.bottom){
       assert.ok(maxHeight>pool.water-.51*pool.L);
       assert.ok(Math.abs(pool.start.y-.075-pool.belly)<1e-5);
-    }else if(spec.motion!=='carp')assert.ok(fold>.7);
+    }else if(!['carp','whitecat'].includes(spec.motion))assert.ok(fold>.7);
     const round=habitat({...tank,type:'round',items:[]}),loop=swimmer(round);
     for(let i=0;i<1200;i++){
       const p=loop.step(.08);

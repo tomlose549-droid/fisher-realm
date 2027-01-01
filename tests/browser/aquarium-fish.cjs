@@ -52,14 +52,21 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
   await select();await action('returnFish');await action('save');
   assert.deepEqual((await saved()).boxes[0].items.sort((a,b)=>a.id-b.id),items);
   await action('exit');await left();
-  const trio=[['尼罗罗非鱼','nile-tilapia'],['普通鲤鱼','common-carp'],['黑莓鲈','blackberry']];
-  const stock=trio.map(([name],i)=>({id:String(15+i),name,x:3*i,y:0}));
+  const collection=[['尼罗罗非鱼','nile-tilapia'],['普通鲤鱼','common-carp'],['黑莓鲈','blackberry'],
+    ['欧洲河鲈','european-perch'],
+    ['红耳太阳鱼','redear'],
+    ['草鱼','grass-carp'],
+    ['蓝鳃太阳鱼','bluegill'],
+    ['白鮰','white-catfish'],
+    ['玛雅慈鲷','mayan-cichlid'],
+    ['黄鲶','yellow-bullhead']];
+  const stock=collection.map(([name],i)=>({id:String(15+i),name,x:3*(i%3),y:2*Math.floor(i/3)}));
   data.inventory.storage.boxes[0].items=stock;
   await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify(s)),[saveKey,slot]);
   models.length=0;
   await open();
-  assert.equal(models.length,3);
-  for(const [i,[name,image]] of trio.entries()){
+  assert.equal(models.length,collection.length);
+  for(const [i,[name,image]] of collection.entries()){
     assert.ok(models.some(url=>url.pathname.endsWith('/'+image+'.glb')));
     await select();
     if(i)await action('returnFish');
@@ -70,7 +77,7 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
     assert.ok(await page.locator('.aq-specimen img').evaluate(img=>img.naturalWidth>0));
     await snap('fish-'+image);
     await action('save');
-    assert.equal((await saved()).boxes[0].items.length,2);
+    assert.equal((await saved()).boxes[0].items.length,collection.length-1);
     await action('exit');await left();await open();
     assert.deepEqual(await current(),{id:stock[i].id,name});
   }

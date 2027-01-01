@@ -2,6 +2,32 @@ import {residents} from '../aquarium-stock.js';
 import {assetUrl} from '../release-assets.js';
 import {createResourceScope} from '../scene-resources.js';
 
+// A narrow reflection of the overhead fixture. Use the actual light colour,
+// the bent surface normal and the view direction, including close-up ortho.
+function reflectFixture(material){
+  const eye=material.name.endsWith(' Eye');
+  // Only the thin, exposed edges of the tilapia scales catch the strip.
+  // Pleco scutes are matte. Their raised keels use the PBR lighting alone.
+  if(!eye&&material.name!=='tilapia Skin')return;
+  material.customProgramCacheKey=()=>eye?'gallery-eye':'gallery-scales';
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      #if NUM_DIR_LIGHTS > 0
+        vec3 ray=reflect(-geometryViewDir,normal);
+        vec3 lightDir=directionalLights[0].direction;
+        vec3 axis=normalize(cross(lightDir,abs(lightDir.z)>.999?vec3(0.,1.,0.):vec3(0.,0.,1.)));
+        vec3 crossAxis=cross(axis,lightDir);
+        float along=dot(axis,ray),across=dot(crossAxis,ray);
+        float gloss=1.-smoothstep(.23,.435,roughnessFactor);
+        float mask=smoothstep(.61,.92,dot(ray,lightDir));
+        float line=exp(-across*across*${eye?'133.':'64.'}-along*along*${eye?'19.':'9.'});
+        vec3 fixture=directionalLights[0].color*mask*line;
+        outgoingLight+=fixture*gloss*${eye?'0.34':'0.059'};
+      #endif
+      #include <opaque_fragment>`);
+  };
+}
+
 // The Blender armature points along local Y. The exporter puts the conversion
 // to the gallery's Y-up frame on Head, leaving the other joints in bind space.
 export function poseFish(root,spec){
@@ -52,7 +78,8 @@ export async function loadFishModels(stock){
       model.traverse(o=>{
         if(!o.isSkinnedMesh)return;
         o.skeleton.dispose();
-        for(const map of [o.material.map,o.material.normalMap])map?.image?.close?.();
+        const m=o.material;
+        for(const map of new Set([m.map,m.normalMap,m.roughnessMap,m.metalnessMap]))map?.image?.close?.();
       });
       createResourceScope(model).dispose();
     }
@@ -64,7 +91,11 @@ export async function loadFishModels(stock){
       if(!response.ok)throw Error('鱼只模型加载失败');
       const {scene}=await loader.parseAsync(await response.arrayBuffer(),'');
       templates.set(file,scene);
-      scene.traverse(o=>{if(o.isSkinnedMesh&&o.material.transparent)o.material.forceSinglePass=true;});
+      scene.traverse(o=>{
+        if(!o.isSkinnedMesh)return;
+        if(o.material.transparent)o.material.forceSinglePass=true;
+        reflectFixture(o.material);
+      });
     }));
     if(results.some(r=>r.status==='rejected'))throw Error('水族馆鱼只模型加载失败，请重试。');
     return {create:spec=>poseFish(clone(templates.get(spec.image)),spec),dispose};

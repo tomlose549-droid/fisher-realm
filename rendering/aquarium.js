@@ -1067,7 +1067,7 @@ export function createGallery(canvas,settings,fishModels){
     }
     const fish=mode==='front'&&view.follow&&objects.get(parent.id)?.fish;
     const target=fish?.swim&&fish.root.position;
-    if(target)scale=Math.min(canvas.clientWidth/(fish.pool.L*2.5),canvas.clientHeight/(fish.pool.L*1.65));
+    if(target)scale=Math.min(canvas.clientWidth/(fish.pool.L*1.62),canvas.clientHeight/(fish.pool.L*1.22));
     const w=canvas.clientWidth/scale,h=canvas.clientHeight/scale;
     const above=Math.max(12,room.area.height+2);
     Object.assign(plan,{left:-w/2,right:w/2,top:h/2,bottom:-h/2,far:Math.max(40,above+5)});plan.updateProjectionMatrix();

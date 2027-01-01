@@ -4,10 +4,15 @@ The UV paintings are synthesized here in the .blend, independent of inventory ar
 """
 from math import cos, exp, pi, sin, sqrt
 from pathlib import Path
+import sys
 
 import bpy
 import numpy as np
 from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from aquarium_surfaces import (FIN_UV, PLECO_EYE, TILAPIA_EYE, fin_atlas,
+                               iris_map, operculum, scale_tip, scute_tip, skin_maps)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'aquarium-models'
@@ -22,7 +27,8 @@ bpy.context.preferences.filepaths.save_version = 0
 
 # Station, dorsal line, ventral line, beam radius. Positive height is Blender Z.
 ARMOUR = [
-    (0,-.017,-.046,.012),(.03,.009,-.057,.054),(.1,.051,-.061,.094),
+    (0,-.031,-.033,.001),(.003,-.018,-.043,.019),(.013,-.005,-.051,.037),
+    (.03,.009,-.057,.054),(.1,.051,-.061,.094),
     (.17,.084,-.06,.112),(.26,.112,-.058,.119),(.36,.112,-.055,.107),
     (.49,.084,-.048,.081),(.64,.05,-.039,.05),(.76,.036,-.03,.029),
     (.825,.039,-.029,.016),(.85,0,-.011,.002)]
@@ -37,11 +43,6 @@ def mix(a,b,t):
     return a+(b-a)*t
 
 
-def smooth(a,b,s):
-    t=np.clip((s-a)/(b-a),0,1)
-    return t*t*(3-2*t)
-
-
 def sections(path,x):
     i=0
     while i<len(path)-2 and x>path[i+1][0]:
@@ -54,91 +55,54 @@ def sections(path,x):
         (1-u)*(b[k]-prev[k])/(b[0]-prev[0])-u*(nxt[k]-a[k])/(nxt[0]-a[0])) for k in (1,2,3)]
 
 
-def pigment(armour):
-    # One seamless wrap across both flanks, with a second map for relief.
-    v,u=np.mgrid[0:512,0:1024]
-    u,v=u/1023*.85,v/511
-    h=np.cos(2*pi*v)
-    side=np.arccos(h)/pi
-    fade=smooth(.06,.19,u)
-    if armour:
-        rng=np.random.default_rng(924)
-        x=u*33
-        y=side*9
-        x+=.26*np.sin(y*1.1+u*8)+.09*np.sin(3.7*y+x)
-        y+=.22*np.sin(x*.9)+.12*np.cos(x*2.2+y)
-        # Irregular amber edges around the dark centres of the armour plates.
-        seeds=rng.random((39,18,2))
-        i,j=np.floor(x).astype(int),np.floor(y).astype(int)
-        r,t=np.full_like(x,10),np.full_like(x,10)
-        for a in (-1,0,1):
-            for b in (-1,0,1):
-                delta=seeds[i+a,j+b]
-                d=np.hypot(x-i-a-.5-.81*(delta[:,:,0]-.5),y-j-b-.5-.81*(delta[:,:,1]-.5))
-                t=np.minimum(t,np.maximum(r,d))
-                r=np.minimum(r,d)
-        spot=1-smooth(.02,.21+.045*np.sin(x*3.1),t-r)
-        tone=mix(np.array([.039,.032,.025]),np.array([.63,.381,.152]),spot[...,None])
-        plate=(30*u+np.abs((side*6)%1-.5)*.47)%1
-        tone*=(1+fade*(.27*np.sin(side*37)-.38*smooth(.78,1,plate)))[...,None]
-        tone=mix(tone,np.array([.56,.39,.22]),.68*smooth(.7,1,side)[...,None])
-        relief=fade*(.36*np.sin(side*37)-.45*smooth(.63,1,plate))-.22*spot
-    else:
-        y=side*14
-        x=34*u+.5*(np.floor(y)%2)
-        edge=(x+1.52*(y%1-.5)**2)%1
-        shine=smooth(.17,.27,u)
-        scales=1+shine*(.36*(1-smooth(.01,.27,edge))-.48*smooth(.62,1,edge))
-        bars=(.5+.5*np.cos(58*u+1.55*h))**2
-        tone=mix(np.array([.044,.089,.093]),np.array([.42,.54,.5]),smooth(.03,.61,side)[...,None])
-        tone=mix(tone,np.array([.85,.71,.52]),smooth(.51,.84,side)[...,None])
-        tone*=((1-.61*bars*fade*(1-smooth(.5,.79,side)))*scales)[...,None]
-        tone+=np.array([.103,.052,.003])*np.sin(side*8+u*12)[...,None]*shine[...,None]
-        tone+=np.array([.024,.068,.095])*(smooth(.05,.16,u)*(1-smooth(.2,.26,u)))[...,None]
-        tone+=np.array([.135,.038,.006])*(smooth(.25,.6,side)*(1-smooth(.2,.32,u)))[...,None]
-        relief=shine*(.35*np.sin(edge*pi)-.38*smooth(.68,.97,edge))
-    dy,dx=np.gradient(relief)
-    normal=np.stack([-dx,-dy,np.full_like(dx,.92)],axis=2)
-    normal=.5+.5*normal/np.linalg.norm(normal,axis=2)[...,None]
-    return tone,normal
-
-
-def material(name,armour,skin=False,fins=False):
-    mat=bpy.data.materials.new(name)
+def material(name,armour,kind='Face'):
+    mat=bpy.data.materials.new(name+' '+kind)
     mat.use_nodes=True
     nodes,links=mat.node_tree.nodes,mat.node_tree.links
     shader=nodes.get('Principled BSDF')
-    shader.inputs['Roughness'].default_value=.48 if skin else .53 if fins else .29
-    shader.inputs['Metallic'].default_value=.11 if skin else .03
-    if skin:
-        for is_normal,pixels in enumerate(pigment(armour)):
-            image=bpy.data.images.new(name+(' Relief' if is_normal else ' Pigment'),1024,512,alpha=False)
-            if is_normal:
-                image.colorspace_settings.name='Non-Color'
-            rgba=np.ones((512,1024,4),dtype=np.float32)
-            rgba[:,:,:3]=np.clip(pixels,0,1)**(1 if is_normal else 1/2.2)
-            image.pixels.foreach_set(rgba.ravel())
-            image.update()
-            image.pack()
-            texture=nodes.new('ShaderNodeTexImage')
-            texture.image=image
-            texture.location=(-860,260-is_normal*430)
-            if is_normal:
-                normal=nodes.new('ShaderNodeNormalMap')
-                normal.location=(-520,-240)
-                normal.inputs['Strength'].default_value=.63
-                links.new(texture.outputs['Color'],normal.inputs['Color'])
-                links.new(normal.outputs['Normal'],shader.inputs['Normal'])
-            else:
-                links.new(texture.outputs['Color'],shader.inputs['Base Color'])
+    shader.inputs['Roughness'].default_value={'Eye':.17,'Face':.64 if armour else .48,
+                                               'Fins':.62 if armour else .52,'Skin':.53}[kind]
+
+    def texture(label,pixels,y=220,raw=False):
+        h,w,channels=pixels.shape
+        image=bpy.data.images.new(name+' '+label,w,h,alpha=channels==4)
+        if raw:
+            image.colorspace_settings.name='Non-Color'
+        rgba=np.ones((h,w,4),dtype=np.float32)
+        rgba[:,:,:channels]=np.clip(pixels,0,1)
+        image.pixels.foreach_set(rgba.ravel())
+        image.update()
+        image.pack()
+        tex=nodes.new('ShaderNodeTexImage')
+        tex.image=image
+        tex.location=(-920,y)
+        return tex.outputs
+
+    if kind=='Skin':
+        pigment,relief,orm=skin_maps(armour)
+        color=texture('Pigment',pigment)
+        normal=nodes.new('ShaderNodeNormalMap')
+        normal.location=(-526,-494)
+        normal.inputs['Strength'].default_value=1.14 if armour else .98
+        links.new(texture('Relief',relief,-500,True)['Color'],normal.inputs['Color'])
+        links.new(normal.outputs['Normal'],shader.inputs['Normal'])
+        split=nodes.new('ShaderNodeSeparateColor')
+        split.location=(-526,-150)
+        links.new(texture('Roughness Metal',orm,-140,True)['Color'],split.inputs['Color'])
+        for channel,key in [('Green','Roughness'),('Blue','Metallic')]:
+            links.new(split.outputs[channel],shader.inputs[key])
+    elif kind=='Eye':
+        color=texture('Iris',iris_map(armour))
+    elif kind=='Fins':
+        color=texture('Fin rays',fin_atlas(armour))
+        mat.surface_render_method='BLENDED'
+        links.new(color['Alpha'],shader.inputs['Alpha'])
     else:
-        color=nodes.new('ShaderNodeVertexColor')
-        color.layer_name='Tint'
-        color.location=(-550,240)
-        links.new(color.outputs['Color'],shader.inputs['Base Color'])
-        if fins:
-            mat.surface_render_method='BLENDED'
-            shader.inputs['Alpha'].default_value=.91
+        vertex=nodes.new('ShaderNodeVertexColor')
+        vertex.layer_name='Tint'
+        vertex.location=(-550,240)
+        color=vertex.outputs
+    links.new(color['Color'],shader.inputs['Base Color'])
     return mat
 
 
@@ -167,7 +131,7 @@ def rig_for(group,point,armour):
     joint('Caudal',.809,parent='Peduncle')
     joint('Dorsal',.36,.095 if armour else .142,parent='Back')
     for side,k in [('L',1),('R',-1)]:
-        joint('Pectoral'+side,.23,-.03 if armour else 0,k*.086)
+        joint('Pectoral'+side,.23 if armour else .252,-.03,k*(.086 if armour else .097))
         joint('Ventral'+side,.39 if armour else .315,-.043 if armour else -.113,k*.034)
     bpy.ops.object.mode_set(mode='OBJECT')
     arm.data.display_type='STICK'
@@ -193,15 +157,20 @@ class Mesh:
     def __init__(self):
         self.points,self.faces,self.weights,self.colors,self.uv=[],[],[],[],[]
 
-    def grid(self,n,m,fn,reverse=False):
+    def grid(self,n,m,fn,reverse=False,texcoord=None,projected=False):
         start=len(self.points)
         for i in range(n+1):
             for j in range(m+1):
                 a=start+i*(m+1)+j
-                pos,tint,weights=fn(i/n,j/m)
+                if projected:
+                    (pos,tint,weights),uv=fn(i/n,j/m)
+                else:
+                    pos,tint,weights=fn(i/n,j/m)
+                    uv=texcoord(i/n,j/m) if texcoord else (i/n,j/m)
                 self.points.append(pos)
-                self.colors.append((*tint,1))
-                self.uv.append((i/n,j/m))
+                if tint is not None:
+                    self.colors.append((*tint,1))
+                self.uv.append(uv)
                 self.weights.append(weights)
                 if i<n and j<m:
                     face=(a,a+1,a+m+2,a+m+1)
@@ -213,8 +182,8 @@ class Mesh:
         data.update()
         for f in data.polygons:
             f.use_smooth=True
-        if 'Skin' in mat.name:
-            uv=data.uv_layers.new(name='Flanks')
+        if not mat.name.endswith('Face'):
+            uv=data.uv_layers.new(name='UVMap')
             for loop in data.loops:
                 uv.data[loop.index].uv=self.uv[loop.vertex_index]
         else:
@@ -238,33 +207,32 @@ class Mesh:
 
 def fins_for(armour,path):
     fins=Mesh()
-    palette=(0x412c21,0xd3ad6c,0xaf8349) if armour else (0x254351,0xccc9ab,0xde653f)
-
-    def fan(n,fn,colors=palette):
-        base,tip,rim=map(rgb,colors)
+    def fan(n,fn,kind='pair'):
+        x,y,w,h=FIN_UV[kind]
         def ray(u,v):
             ridge=max(0,cos(2*pi*u*n))**3
-            band=(.5+.5*sin(v*34+sin(u*pi)*3+sin(u*34)+sin(u*67+v*16)))**2
-            tone=base.lerp(tip,.52*ridge+.4*band).lerp(rim,max(0,(v-.895)*9))
-            pos,w=fn(u,v*(.958+ridge*.042),ridge)
-            return pos,tone,w
-        fins.grid(n*4,16,ray)
+            tooth=.068 if kind=='sail' and not armour else .026
+            pos,weights=fn(u,v*(1-tooth*(1-ridge)),ridge)
+            return pos,None,weights
+        def uv(u,v):
+            return ((x+3.5+u*(w-7))/512,(y+3.5+v*(h-7))/512)
+        fins.grid(n*4,16,ray,texcoord=uv)
 
     def tail(u,v,r):
         a=2*u-1
         x=mix(.797,.957+.043*a*a if armour else 1-.047*a*a,v)
-        y=a*mix(.032 if armour else .048,(.069 if a<0 else .141) if armour else .145,v)+.008*sin(v*pi)
+        y=a*mix(.032 if armour else .048,(.078 if a<0 else .141) if armour else .145,v)+.008*sin(v*pi)
         return (x,y,.004*(r-.5)*v),spine(x,armour)
-    fan(18,tail)
+    fan(18,tail,'tail')
 
     def dorsal(u,v,r):
         base=.24+u*.39 if armour else .22+u*.48
         y=sections(path,base)[0]-.014
-        h=(.20*(1-u**1.75)+.052*sin(u*pi)+.014 if armour else
-           (.04+.072*(1-exp(-17*u))+.013*sin(u*9))*(1-.72*u**6))
-        x=base+v*(.132-.088*u if armour else .046+.099*u)
+        h=(.17*(1-u**2.23)+.077*sin(u*pi)+.012 if armour else
+           (.03+.081*(1-exp(-14*u))+.012*sin(u*9))*(1-.56*u**6))
+        x=base+v*(.132-.088*u if armour else .029+.114*u)
         return (x,y+h*v,.009*sin(u*6)*v+.004*r),hinged(spine(base,armour),'Dorsal',v*.94)
-    fan(13 if armour else 21,dorsal)
+    fan(13 if armour else 21,dorsal,'sail')
 
     def anal(u,v,r):
         x=.52+.18*u+v*(.116+.048*sin(u*pi))
@@ -280,12 +248,12 @@ def fins_for(armour,path):
     for side,k in [('L',1),('R',-1)]:
         def pectoral(u,v,r):
             t=sin(u*pi)
-            x=.225+v*(.078+.175*u if armour else .155+.112*t-.052*u)
-            y=(-.026 if armour else .007)-u*(.036 if armour else .046)
-            y+=v*(.004*u-.007 if armour else -.061*u+.031*t)+.003*r
-            z=k*((.082 if armour else .064)+v*(.165-.083*u if armour else .092+.039*t))
+            x=(.225 if armour else .252)+v*(.078+.175*u if armour else .157+.09*t-.045*u)
+            y=(-.026 if armour else -.018)-u*(.036 if armour else .032)
+            y+=v*(.004*u-.007 if armour else -.035*u+.03*t)+.003*r
+            z=k*((.094 if armour else .097)+v*(.153-.083*u if armour else .082+.039*t))
             return (x,y,z),hinged({'Head':1},'Pectoral'+side,min(1,v*3))
-        fan(11,pectoral,palette if armour else (0x77432d,0xe6bf7e,0xba7248))
+        fan(11,pectoral)
 
         def ventral(u,v,r):
             x=(.394 if armour else .315)+.075*u+v*(.083+.06*sin(pi*u))
@@ -294,6 +262,42 @@ def fins_for(armour,path):
             return (x,y,z),hinged(spine(x,armour),'Ventral'+side,min(1,v*3))
         fan(7,ventral)
     return fins
+
+
+def eye_pair(face,armour,path):
+    """Blend the outer socket into the cheek. Dome the iris towards the viewer."""
+    eyes=Mesh()
+    cx,cy,r,rim,_=PLECO_EYE if armour else TILAPIA_EYE
+    def flank(x,y):
+        top,low,beam=sections(path,x)
+        c=max(-1,min(1,(2*y-top-low)/(top-low)))
+        if armour and c<0:
+            c=(sqrt(1.61**2+2.44*c)-1.61)/1.22
+        return beam*sqrt(1-c*c)*(1-.16*c if armour else 1)
+
+    for sign in (-1,1):
+        def locus(u,t,depth):
+            a=2*pi*u
+            x,y=cx+cos(a)*t*r,cy+sin(a)*t*r*.958
+            return x,y,sign*(flank(x,y)+depth*r)
+
+        def cornea(u,v):
+            # A single convex surface carries the iris. The highlight comes from lighting.
+            return locus(u,v,.146+.492*(1-v*v)),None,{'Head':1}
+        eyes.grid(48,10,cornea,reverse=sign<0,
+                  texcoord=lambda u,v:(.5+.499*v*cos(2*pi*u),.5+.499*v*sin(2*pi*u)))
+
+        def socket(u,v):
+            angle=2*pi*u
+            fleck=sin(21*angle+v*3)*cos(38*angle-v*7)
+            t=.89+v*(rim/r-.89+.029*cos(2*angle)+.034*fleck)
+            depth=.189+.044*sin(v*pi*2)-.21*v*v+.013*v*fleck
+            color=rgb(0x1d1612 if armour else 0x10222a)
+            edge=rgb(0x604930 if armour else 0x658192)
+            shade=(.63-.29*sin(angle))*(.92+.19*cos(angle*25)+.21*cos(6*angle+5*v)+.36*fleck)
+            return locus(u,t,depth),color.lerp(edge,v**.75)*shade,{'Head':1}
+        face.grid(96,9,socket,reverse=sign<0)
+    return eyes
 
 
 def face_for(armour,path):
@@ -305,43 +309,99 @@ def face_for(armour,path):
             return (x+w*cos(t)*cos(2*pi*u),y+h*sin(t),z+d*cos(t)*sin(2*pi*u)),rgb(tint),{bone:1}
         face.grid(16,9,sphere)
 
-    def tube(points,r,tint):
-        path=[Vector(p) for p in points]
-        def ring(u,v):
-            j=round(u*(len(path)-1))
-            forward=(path[min(len(path)-1,j+1)]-path[max(0,j-1)]).normalized()
-            a=forward.cross(Vector((0,0,1))).normalized()
-            b=forward.cross(a)
-            return path[j]+r*(a*cos(2*pi*v)+b*sin(2*pi*v)),rgb(tint),{'Head':1}
-        face.grid(len(path)-1,6,ring)
     for k in (-1,1):
-        x,y,z,r=(.146,.045,.087,.019) if armour else (.118,.036,.065,.026)
-        oval(x,y,k*z,1.14*r,1.14*r,.58*r,0x22211b)
-        oval(x,y,k*(z+.25*r),r,r,.5*r,0xc7a667 if armour else 0xef9640)
-        oval(x,y,k*(z+.52*r),r*.72,r*.77,r*.36,0x060f17)
-        oval(x-.24*r,y+.34*r,k*(z+.84*r),.22*r,.19*r,.09*r,0xffffec)
         if armour:
-            tube([(.045,-.046,k*.044),(.038,-.054,k*.06),(.021,-.071,k*.078)],.003,0x795632)
-            for i in range(3):
-                tube([(.175,.04-i*.014,k*.108),(.206,.029-i*.012,k*.116),(.238,.022-i*.012,k*.119)],.0023,0xad8349)
+            def barbel(u,v):
+                w=.0045*(1-.98*u)
+                x=.041-.022*u+.007*u*u+w*cos(2*pi*v)
+                y=-.047-.024*u-.003*sin(pi*u)+w*sin(2*pi*v)
+                z=k*(.039+.048*u)
+                return (x,y,z),rgb(0x98683d).lerp(rgb(0x3a291d),u),{'Jaw':1}
+            face.grid(12,8,barbel,reverse=k<0)
         else:
-            gill=[]
-            for i in range(20):
-                u=i/19
-                x,y=.148+sin(u*pi)*.079,.094-u*.201
-                a,b,r=sections(path,x)
-                gill.append((x,y,k*(.001+r*sqrt(max(0,1-((2*y-a-b)/(a-b))**2)))))
-            tube(gill,.0022,0x6e5241)
-            tube([(x-.006,y,z) for x,y,z in gill],.0018,0xdfb183)
-            oval(.054,.018,.045*k,.0055,.003,.002,0x34261a)
-            tube([(.002,-.014,.021*k),(.022,-.019,.031*k),(.055,-.024,.049*k)],.0027,0x552f25)
+            oval(.054,.018,.045*k,.0045,.0028,.0017,0x34261a)
     if armour:
-        oval(.032,-.057,0,.042,.013,.056,0xb8905a,'Jaw')
-        oval(.031,-.065,0,.028,.009,.039,0x49352a,'Jaw')
+        def sucker(u,v):
+            a=2*pi*u
+            muscle=sin(v*pi)
+            r=.38+.62*v
+            y=-.056-.016*muscle+.0012*sin(52*a)*muscle
+            lip=rgb(0x3d281b).lerp(rgb(0xa57d52),muscle*(.86+.14*cos(52*a)))
+            return (.036+.038*cos(a)*r,y,.054*sin(a)*r),lip,{'Jaw':1}
+        face.grid(108,8,sucker)
+        oval(.036,-.055,0,.025,.004,.031,0x211817,'Jaw')
     else:
-        oval(.015,-.005,0,.022,.011,.037,0xad7260)
-        oval(.016,-.022,0,.019,.009,.032,0xdeae86,'Jaw')
-    return face
+        # Taper the upper and lower labial folds into the cheek. The seam
+        # follows the corners of the mouth as the lower jaw opens.
+        oval(.006,-.012,0,.011,.009,.023,0x351f1d)
+        for sign in (1,-1):
+            def lip(u,v):
+                t=2*u-1
+                corner=abs(t)**1.84
+                width=1-.89*corner
+                a=2*pi*v
+                x=-.001+.053*corner-.008*cos(a)*width
+                y=-.009-.022*corner+sign*(.0068+.0067*sin(a))*width
+                z=.048*t+.006*t*cos(a)*width
+                outer=rgb(0x915e50 if sign>0 else 0xbb856d)
+                shade=outer.lerp(rgb(0x422525),(.58-.41*sin(a))*(1-.41*corner))
+                shade*=.91+.16*cos(81*t+.3*sin(a))+.09*sin(31*t-3*a)
+                return (x,y,z),shade,{'Head' if sign>0 else 'Jaw':1}
+            face.grid(84,14,lip,reverse=sign>0)
+    eyes=eye_pair(face,armour,path)
+    return face,eyes
+
+
+def body_plates(mesh,armour,surface):
+    """Sculpt each exposed edge and bind it to the same spine as the skin.
+    At both ends of each plate the membrane dives slightly into the underlying
+    flank. A raised posterior edge casts a narrow lip over the next root.
+    """
+    if armour:
+        columns=range(1,21)
+        rows=range(5)
+    else:
+        columns=range(9,37)
+        rows=range(1,16)
+
+    for side in (-1,1):
+        for row in rows:
+            for col in columns:
+                seed=sin(row*35.71+col*4.9+side*.22)
+                if armour:
+                    def position(t,b):
+                        # The chevron edge follows the longitudinal keel.
+                        x=.221+(col-.32*(row%2)+scute_tip(b)+t-.995)/34
+                        return x,(row+.5+b-.11*sin(7*x))/6.2+.078
+                else:
+                    def position(t,b):
+                        x=(col-.5*(row%2)+scale_tip(b)+t-.995)/45
+                        return x,(row+.5+b-.55*sin(6*x+.4))/17
+                    x,h=position(.5,0)
+                    if x<operculum(h)+.015 or x>.798:
+                        continue
+
+                def flap(u,v):
+                    b=(v-.5)*.994
+                    t=(.96 if armour else .97)*u
+                    x,h=position(t,b)
+                    if armour:
+                        breadth=.54+.46*cos(2*pi*b)
+                        height=(.0021+.0032*breadth)*sin(pi*u*.71)
+                        height+=.0026*breadth*u*u+.00049*seed
+                        height*=min(1,(.85-x)*9,.40+(x-.20)*13)
+                        height*=.28 if row==4 else .74 if row==0 else .9
+                    else:
+                        breadth=1-3.85*b*b
+                        height=.00246*(.95+.16*seed)*breadth*(u**1.4)
+                        height*=min(1,(.85-x)*11)
+                    if u==0 or v==0 or v==1:
+                        height=-.00049
+                    angle=.5*h if side>0 else 1-.5*h
+                    uv=(x/.85,angle)
+                    return surface(*uv,height),uv
+
+                mesh.grid(3,6 if armour else 4,flap,reverse=side<0,projected=True)
 
 
 def build(name,length,armour):
@@ -353,19 +413,23 @@ def build(name,length,armour):
     rig=rig_for(group,point,armour)
     body=Mesh()
 
-    def ring(u,v):
+    def ring(u,v,lift=0):
         x=u*.85
         a,b,r=sections(path,x)
         c,s=cos(2*pi*v),sin(2*pi*v)
-        arch=-sqrt(-c) if armour and c<0 else c
-        # Low keels behind the head on the plated posterior flanks.
-        ridges=1+.045*max(0,cos(2*pi*v*14))**3*min(1,max(0,8*(x-.19))) if armour else 1
-        z=r*s*(1-.16*c if armour else 1)*ridges
-        return (x,(a+b+arch*(a-b))/2,z),(1,1,1),spine(x,armour)
-    body.grid(64,48 if armour else 36,ring)
-    body.finish(rig,group,point,material(name+' Skin',armour,skin=True))
-    fins_for(armour,path).finish(rig,group,point,material(name+' Fins',armour,fins=True))
-    face_for(armour,path).finish(rig,group,point,material(name+' Face',armour))
+        arch=c*(1.61+.61*c) if armour and c<0 else c
+        z=(r*(1-.16*c if armour else 1)+lift)*s
+        if not armour:
+            side=min(v,1-v)*2
+            d=x-operculum(side)
+            flare=.006*exp(-((d+.015)/.021)**2)-.002*exp(-(d/.008)**2)
+            z+=s*flare
+        return (x,(a+b+arch*(a-b))/2+c*lift,z),None,spine(x,armour)
+    body.grid(160 if armour else 96,48,ring)
+    body_plates(body,armour,ring)
+    face,eyes=face_for(armour,path)
+    for geo,kind in [(body,'Skin'),(fins_for(armour,path),'Fins'),(face,'Face'),(eyes,'Eye')]:
+        geo.finish(rig,group,point,material(name,armour,kind))
     bpy.ops.object.select_all(action='DESELECT')
     for obj in group.objects:
         obj.select_set(True)
@@ -373,7 +437,8 @@ def build(name,length,armour):
     bpy.context.view_layer.update()
     bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',
                               use_selection=True,export_animations=False,export_skins=True,
-                              export_yup=True,export_image_format='AUTO',export_materials='EXPORT')
+                              export_yup=True,export_image_format='WEBP',export_image_quality=94,
+                              export_materials='EXPORT')
     return rig
 
 

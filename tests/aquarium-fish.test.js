@@ -116,13 +116,24 @@ test('pleco aligns its mouth over a measured rock or wood crest and rests there'
 });
 
 for(const [name,spec] of Object.entries(residents)){
-  test(name+' ships a Blender rig in metres with packed pigment and normal maps',()=>{
+  test(name+' ships a metre-scale Blender rig with textured skin, eyes and translucent fins',()=>{
     const bytes=readFileSync(new URL('../aquarium-models/'+spec.image+'.glb',import.meta.url));
     assert.equal(bytes.toString('ascii',0,4),'glTF');
     const gltf=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
     assert.match(gltf.asset.generator,/Blender/);
-    assert.ok(gltf.images.length>=2&&gltf.images.every(i=>i.bufferView!=null));
-    assert.equal(gltf.meshes.length,3);
+    assert.ok(gltf.images.length>=5&&gltf.images.every(i=>i.bufferView!=null));
+    assert.equal(gltf.meshes.length,4);
+    const surface=part=>gltf.materials.find(m=>m.name===spec.image+' '+part);
+    const skin=surface('Skin'),eye=surface('Eye').pbrMetallicRoughness;
+    assert.ok(skin.normalTexture&&skin.pbrMetallicRoughness.metallicRoughnessTexture);
+    assert.ok(eye.baseColorTexture&&eye.roughnessFactor<.25);
+    assert.notEqual(eye.baseColorTexture.index,skin.pbrMetallicRoughness.baseColorTexture.index);
+    const cornea=gltf.meshes.find(m=>m.name===spec.image+' Eye');
+    const iris=gltf.accessors[cornea.primitives[0].attributes.POSITION];
+    const diameter=(iris.max[0]-iris.min[0])/spec.length;
+    assert.ok(Math.abs(diameter-(spec.bottom?40/1445:74/1477))<.0001);
+    assert.equal(surface('Fins').alphaMode,'BLEND');
+    assert.ok(surface('Fins').pbrMetallicRoughness.baseColorTexture);
     const joints=gltf.skins[0].joints.map(i=>gltf.nodes[i].name);
     for(const bone of ['Head','Jaw','Back','Peduncle','Caudal','Dorsal','PectoralL','PectoralR','VentralL','VentralR']){
       assert.ok(joints.includes(bone));

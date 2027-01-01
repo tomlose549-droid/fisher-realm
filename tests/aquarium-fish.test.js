@@ -357,6 +357,55 @@ test('sucker pulses at the sand, bass stalks before opening its mouth, catfish t
   assert.ok(cat.frames.some(q=>Math.abs(q.x-cat.pool.start.x)>2*cat.pool.L));
 });
 
+test('pickerels hold still, counter-bend the peduncle and release into a straight strike',()=>{
+  for(const name of ['红鳍狗鱼','链纹狗鱼']){
+    const {frames,pool}=observations(name,1800);
+    const hold=frames.filter(q=>q.state==='rest'&&q.settle>.97);
+    assert.ok(hold.length>500&&hold.some(q=>q.amplitude<.003));
+    const i=frames.findIndex(q=>q.state==='sprint');
+    assert.ok(i>3&&frames[i-2].state==='coil');
+    const loaded=frames.slice(i-4,i+2).sort((a,b)=>Math.abs(b.coil)-Math.abs(a.coil))[0];
+    assert.ok(Math.abs(loaded.coil)>.93);
+    const bones={};
+    for(const name of ['Back','Peduncle','Caudal','Dorsal','Jaw','PectoralL','PectoralR','VentralL','VentralR']){
+      bones[name]={isBone:true,name,rotation:{x:0,z:0},position:{x:0},scale:{}};
+    }
+    poseFish({traverse:fn=>Object.values(bones).forEach(fn)},residents[name]).animate(loaded);
+    assert.ok(bones.Back.rotation.z*bones.Peduncle.rotation.z<-.5);
+    assert.ok(bones.Caudal.rotation.z*bones.Peduncle.rotation.z<-.5);
+    const a=frames[i-1],b=frames[i+3];
+    assert.equal(Math.abs(b.coil),0);
+    assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>.5*pool.L);
+  }
+});
+
+test('Dempsey surveys its territory below the faster cruising peacock, longnose strikes laterally',()=>{
+  const jack=observations('杰克登普西慈鲷',1900).frames;
+  const peacock=observations('孔雀鲈',1900).frames;
+  const needle=observations('长吻雀鳝',1900).frames;
+  const mean=frames=>frames.reduce((sum,q)=>sum+q.y,0)/frames.length;
+  assert.ok(mean(jack)+.14<mean(peacock)&&mean(peacock)<mean(needle));
+  assert.ok(jack.some(q=>q.state==='rest'&&q.bank>.11));
+  const i=needle.findIndex(q=>q.state==='snap');
+  assert.ok(i>0&&needle[i-1].state==='glide');
+  assert.ok(needle.slice(i,i+7).some(q=>Math.abs(q.yaw-needle[i].yaw)>.64&&q.gulp>.75));
+});
+
+test('peacock strike and Florida air gulp reach the surface only with tail clearance',()=>{
+  for(const name of ['孔雀鲈','佛罗里达雀鳝']){
+    const {pool,frames}=observations(name,2200);
+    const touching=frames.filter(q=>q.contact);
+    assert.ok(touching.length>0);
+    for(const q of touching){
+      assert.ok(q.y+.5*pool.L*Math.sin(q.pitch)>=pool.water);
+      assert.ok(q.y-pool.L*(.5*Math.sin(q.pitch)+.13)>.075);
+      assert.ok(q.ripple&&q.ripple.age>=0);
+    }
+    const low=swimmer(habitat({type:'wide',items:[],resident:{name},fill:pool.minFill}),1337);
+    for(let i=0;i<1800;i++)assert.ok(!low.step(.04).ripple);
+  }
+});
+
 for(const [name,spec] of Object.entries(residents)){
   test(name+' ships a metre-scale Blender rig with textured skin, eyes and translucent fins',()=>{
     const bytes=readFileSync(new URL('../aquarium-models/'+spec.image+'.glb',import.meta.url));
@@ -376,7 +425,9 @@ for(const [name,spec] of Object.entries(residents)){
     const eyeWidth={tilapia:74/1477,'leopard-pleco':40/1445,'common-carp':.026,'nile-tilapia':.042,blackberry:.05,
       'european-perch':.042,redear:.048,'grass-carp':.022,bluegill:.058,'white-catfish':.024,'mayan-cichlid':.052,'yellow-bullhead':.03,
       'channel-catfish':.028,oscar:.056,'american-eel':.017,'walking-catfish':.022,'lake-sucker':.03,
-      shiner:.044,'largemouth-bass':.036,bowfin:.024,'african-jewel-cichlid':.054};
+      shiner:.044,'largemouth-bass':.036,bowfin:.024,'african-jewel-cichlid':.054,
+      'redfin-pickerel':.032,'jack-dempsey':.05,'peacock-bass':.038,'chain-pickerel':.026,
+      'florida-gar':.024,'longnose-gar':.018};
     assert.ok(Math.abs(diameter-eyeWidth[spec.image])<.0001);
     assert.equal(surface('Fins').alphaMode,'BLEND');
     assert.ok(surface('Fins').pbrMetallicRoughness.baseColorTexture);
@@ -403,7 +454,7 @@ for(const [name,spec] of Object.entries(residents)){
     const tank=layoutFrom().objects[0];
     tank.resident={name,id:'1'};
     assert.ok(habitat({...tank,fill:5}).error);
-    assert.equal(!habitat({...tank,type:'nano',items:[]}).error,['crappie','redear','bluegill','maya','oscar','shiner','jewel'].includes(spec.motion));
+    assert.equal(!habitat({...tank,type:'nano',items:[]}).error,['crappie','redear','bluegill','maya','oscar','shiner','jewel','redfin','dempsey'].includes(spec.motion));
     const pool=habitat(tank),sim=swimmer(pool,1337),states=new Set();
     let fold=0,maxHeight=0;
     for(let i=0;i<2500;i++){
@@ -421,6 +472,9 @@ for(const [name,spec] of Object.entries(residents)){
     if(spec.motion==='bass')expected.add('stalk');
     if(spec.motion==='bowfin')expected.add('surface').add('reverse');
     if(spec.motion==='perch')expected.add('lock');
+    if(['redfin','chain'].includes(spec.motion))expected.add('coil');
+    if(spec.motion==='florida')expected.add('breathe');
+    if(spec.motion==='longnose')expected.add('snap');
     if(spec.motion==='bluegill')expected.add('reverse').add('spin');
     assert.deepEqual(states,expected);
     if(spec.bottom){

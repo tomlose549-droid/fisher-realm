@@ -43,6 +43,7 @@ export function poseFish(root,spec){
   const cat=spec.motion==='bullhead'||spec.motion==='whitecat',grass=spec.motion==='grass';
   const blue=spec.motion==='bluegill',disc=blue||spec.motion==='redear';
   const {motion}=spec;
+  const pike=motion==='redfin'||motion==='chain',gar=motion==='florida'||motion==='longnose';
   const eel=motion==='eel',walking=motion==='walking',bow=motion==='bowfin',oscar=motion==='oscar';
   const channel=motion==='channel',bass=motion==='bass',sucker=motion==='sucker';
   const spine=eel||walking?Array.from({length:17},(_,i)=>bones['Wave'+(i+1)]):null;
@@ -56,7 +57,20 @@ export function poseFish(root,spec){
     Back.rotation.z=a*(flat?.18:carp?.51:nile?.24:.39)*Math.sin(t)-bend*(flat?.095:.31);
     Peduncle.rotation.z=a*.82*Math.sin(t-.82)-bend*(flat?.39:.32);
     Caudal.rotation.z=a*.92*Math.sin(t-1.69)-bend*.23;
-    if(cat||channel){
+    if(pike){
+      const c=q.coil;
+      Back.rotation.z=.72*c+.51*a*Math.sin(t)-.22*bend;
+      Peduncle.rotation.z=-1.32*c+1.14*a*Math.sin(t-1.2)-.37*bend;
+      Caudal.rotation.z=.92*c+1.2*a*Math.sin(t-2.4)-.27*bend;
+    }else if(gar){
+      Back.rotation.z=-.62*q.snap-.12*bend+.049*a*Math.sin(t);
+      Peduncle.rotation.z=-.33*q.snap-.31*bend+.84*a*Math.sin(t-.67);
+      Caudal.rotation.z=.29*q.snap-.33*bend+1.26*a*Math.sin(t-1.73);
+    }else if(motion==='dempsey'||motion==='peacock'){
+      Back.rotation.z=.19*a*Math.sin(t)-.24*bend;
+      Peduncle.rotation.z=a*Math.sin(t-.99)-.37*bend;
+      Caudal.rotation.z=1.17*a*Math.sin(t-2.13)-.28*bend;
+    }else if(cat||channel){
       // A long travelling S, from the shoulder to the tail. Each pair
       // of barbels trails the head, with a small independent probing stroke.
       Back.rotation.z=a*(channel?.41:.79)*Math.sin(t)-bend*.22;
@@ -139,6 +153,17 @@ export function poseFish(root,spec){
     if(carp)Jaw.rotation.y=-q.jaw;
     if(sucker)Jaw.rotation.y=-.074*q.gulp;
     if(bass)Jaw.rotation.y=-.49*q.gulp-.042*(.5+.5*q.breathing);
+    if(pike||gar){
+      // Keep the body and paired fins nearly motionless between strikes.
+      const flutter=(pike?.13:.22)+.45*Math.abs(bend);
+      for(const fin of [PectoralL,PectoralR,VentralL,VentralR]){
+        fin.rotation.x*=flutter;
+        fin.rotation.z*=flutter;
+      }
+      Peduncle.rotation.y*=.13;
+      Jaw.rotation.y=-.013*(.5+.5*q.breathing)-.146*q.gulp;
+    }
+    if(motion==='peacock')Jaw.rotation.y-=.18*q.gulp;
   }
   return {root,animate,release(){
     root.removeFromParent();

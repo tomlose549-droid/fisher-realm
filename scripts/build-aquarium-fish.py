@@ -1,6 +1,7 @@
 """Build the aquarium's metre-scale, rigged fish in Blender 5.
 blender -b --factory-startup --python-exit-code 1 -P scripts/build-aquarium-fish.py
-Append -- --nine for backwater species, -- --seven for the river collection, -- --trio for the Nile tilapia, carp and black crappie collection.
+Append -- --ambush for pickerels, cichlids and gars, -- --nine for backwater species,
+-- --seven for the river collection, -- --trio for Nile tilapia, carp and black crappie.
 The UV paintings are synthesized here in the .blend, independent of inventory art.
 """
 from math import cos, exp, pi, sin, sqrt
@@ -14,7 +15,7 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aquarium_backwater as lake
 import aquarium_mouths as mouth
-from aquarium_river import RIVER, CATS, river_fans, barbels
+from aquarium_river import RIVER, CATS, river_fans, barbels, ambush
 from aquarium_surfaces import (EYES, FIN_UV, PLECO_EYE, TILAPIA_EYE, fin_atlas,
                                iris_map, operculum, scale_tip, scute_tip, skin_maps)
 
@@ -159,6 +160,12 @@ def rig_for(group,point,armour):
             for i in range(3):
                 joint(label+str(i),.485+.091*i,height,parent='Back')
     for side,k in [('L',1),('R',-1)]:
+        if group.name in ambush.AMBUSH:
+            p,v=ambush.roots(group.name)
+            path=RIVER[group.name][1]
+            joint('Pectoral'+side,p,sections(path,p)[1]*.34,k*sections(path,p)[2]*.88)
+            joint('Ventral'+side,v,sections(path,v)[1]*.87,k*.016,parent='Back' if v>.5 else 'Head')
+            continue
         if group.name in CATS:
             joint('Whisker'+side,.041,-.025,k*.052)
         if group.name==lake.EEL:
@@ -396,7 +403,10 @@ def face_for(armour,path,name):
                 return (x,y,z),rgb(0x98683d).lerp(rgb(0x3a291d),u),{'Jaw':1}
             face.grid(12,8,barbel,reverse=k<0)
         else:
-            oval(.054,.018,sections(path,.054)[2]*.924*k,.0045,.0028,.0017,0x34261a)
+            if name in ambush.GARS+ambush.PIKES:
+                oval(.026,sections(path,.026)[0]*.75,sections(path,.026)[2]*.64*k,.003,.0014,.0013,0x34261a)
+            else:
+                oval(.054,.018,sections(path,.054)[2]*.924*k,.0045,.0028,.0017,0x34261a)
             if name in CATS:
                 barbels(face,k,rgb,name)
             if name=='common-carp':
@@ -420,6 +430,8 @@ def face_for(armour,path,name):
             return (.036+.038*cos(a)*r,y,.054*sin(a)*r),lip,{'Jaw':1}
         face.grid(108,8,sucker)
         oval(.036,-.055,0,.025,.004,.031,0x211817,'Jaw')
+    elif name in ambush.GARS:
+        mouth.palate(face,name,lambda x:sections(path,x),rgb)
     else:
         mouth.folds(face,name,lambda x:sections(path,x),rgb)
     eyes=eye_pair(face,armour,path,name)
@@ -505,7 +517,7 @@ def build(name,length,armour):
         z=(r*(1-.16*c if armour else 1)+lift)*s
         if not armour and name not in lake.FLEX:
             side=min(v,1-v)*2
-            d=x-operculum(side)
+            d=x-operculum(side)-(.103 if name==ambush.LONG else .026 if name==ambush.FL else 0)
             flare=.006*exp(-((d+.015)/.021)**2)-.002*exp(-(d/.008)**2)
             z+=s*flare
         weights=lake.chain_weight(x) if name in lake.FLEX else spine(x,armour)
@@ -519,9 +531,25 @@ def build(name,length,armour):
         return .026*(u/.125)**2 if u<.125 else .026+.974*(u-.125)/.875
     if armour:
         body.grid(160,48,ring)
+    elif name in ambush.GARS:
+        # Separate lip loops: no stretched skin across the open bill.
+        reach=mouth.MOUTHS[name][0]
+        for strip,count in enumerate((12,24,12)):
+            def half(u,v):
+                x=reach*u**1.5
+                edge=mouth.gape_angle(name,x,sections(path,x))
+                cuts=(0,edge,1-edge,1)
+                uv=x/.85,mix(cuts[strip],cuts[strip+1],v)
+                pos,_,_=ring(*uv)
+                w=mouth.bill_weight(x,reach) if strip==1 else 0
+                return (pos,None,{'Head':1-w,'Jaw':w}),uv
+            body.grid(45,count,half,projected=True)
+        def trunk(u,v):
+            return mix(reach/.85,1,u),v
+        body.grid(94,48,lambda u,v:ring(*trunk(u,v)),texcoord=trunk)
     else:
         body.grid(112,48,lambda u,v:ring(station(u),v),texcoord=lambda u,v:(station(u),v))
-    if name not in CATS and name!=lake.EEL:
+    if name not in CATS and name!=lake.EEL and name not in ambush.GARS:
         body_plates(body,armour,ring)
     face,eyes=face_for(armour,path,name)
     for geo,kind in [(body,'Skin'),(fins_for(armour,path,name),'Fins'),(face,'Face'),(eyes,'Eye')]:
@@ -541,12 +569,17 @@ def build(name,length,armour):
 trio='--trio' in sys.argv
 seven='--seven' in sys.argv
 nine='--nine' in sys.argv
-if nine:
+six='--ambush' in sys.argv
+if six:
+    for i,(name,spec) in enumerate(ambush.AMBUSH.items()):
+        rig=build(name,spec[0],False)
+        rig.location=(.48*(2*(i%2)-1),0,.29-.29*(i//2))
+elif nine:
     for i,(name,spec) in enumerate(lake.BACKWATER.items()):
         rig=build(name,spec[0],False)
         rig.location=(.354*(2*(i%2)-1) if i!=8 else 0,0,.51-.246*(i//2))
 elif seven:
-    for i,name in enumerate(n for n in RIVER if n not in lake.BACKWATER):
+    for i,name in enumerate(n for n in RIVER if n not in lake.BACKWATER and n not in ambush.AMBUSH):
         rig=build(name,RIVER[name][0],False)
         rig.location=(.33*(2*(i%2)-1) if i!=6 else 0,0,.42-.28*(i//2))
 elif trio:
@@ -565,8 +598,10 @@ for area in bpy.context.screen.areas:
         space.shading.type='MATERIAL'
         space.region_3d.view_rotation=(sqrt(.5),sqrt(.5),0,0)
         space.region_3d.view_perspective='ORTHO'
-        space.region_3d.view_distance=.64
-if nine:
+        space.region_3d.view_distance=1.43 if six else .64
+if six:
+    lake.save_sources(bpy,SOURCE,[('ambush',list(ambush.AMBUSH)[:4]),('gars',ambush.GARS)])
+elif nine:
     lake.save_sources(bpy,SOURCE)
 else:
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/('river.blend' if seven else 'freshwater.blend' if trio else 'residents.blend')),compress=True)

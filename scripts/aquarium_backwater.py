@@ -179,27 +179,28 @@ def eel_fringe(fan,path,sections):
     fan(94,web_point,'sail')
 
 
-def save_sources(bpy,folder):
+def save_sources(bpy,folder,batches=None):
     # Each scene includes its own rigs, meshes and packed PBR textures.
     # Splitting at a species boundary keeps both archives below 32 MiB.
     import tempfile
     from pathlib import Path
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
-        _save_scenes(bpy,folder,Path(tmp))
+        names=list(BACKWATER)
+        _save_scenes(bpy,folder,Path(tmp),batches or [('backwater',names[:5]),('backwater-fins',names[5:])])
 
 
-def _save_scenes(bpy,folder,tmp):
-    names=list(BACKWATER)
-    for filename,group in [('backwater',names[:5]),('backwater-fins',names[5:])]:
+def _save_scenes(bpy,folder,tmp,batches):
+    for filename,group in batches:
         source=bpy.data.scenes.new(filename)
         for i,name in enumerate(group):
             collection=bpy.data.collections[name]
             source.collection.children.link(collection)
             rig=next(o for o in collection.objects if o.type=='ARMATURE')
-            rig.location=(.34*(2*(i%2)-1) if i!=4 else 0,0,.24-.24*(i//2))
+            spacing=.47 if filename=='gars' else .34
+            rig.location=(spacing*(2*(i%2)-1) if i!=4 else 0,0,(0 if filename=='gars' else .24)-.24*(i//2))
         bpy.data.libraries.write(str(tmp/(filename+'.blend')),{source},compress=True)
     # Re-save the libraries as ordinary, directly viewable Blender documents.
-    for filename in ('backwater.blend','backwater-fins.blend'):
+    for filename in (name+'.blend' for name,_ in batches):
         bpy.ops.wm.open_mainfile(filepath=str(tmp/filename),load_ui=False)
         for area in bpy.context.screen.areas:
             if area.type=='VIEW_3D':
@@ -208,7 +209,7 @@ def _save_scenes(bpy,folder,tmp):
                 space.shading.type='MATERIAL'
                 space.region_3d.view_perspective='ORTHO'
                 space.region_3d.view_rotation=(.70710678,.70710678,0,0)
-                space.region_3d.view_distance=1.12
+                space.region_3d.view_distance=1.42 if filename=='gars.blend' else 1.12
         bpy.context.preferences.filepaths.save_version=0
         bpy.ops.wm.save_as_mainfile(filepath=str(folder/filename),compress=True)
 

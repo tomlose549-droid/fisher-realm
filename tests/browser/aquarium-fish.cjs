@@ -33,8 +33,13 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
   assert.equal(await page.locator('.aq-stock option[value="7"]').count(),0);
   await action('undo');
   await page.locator('.aq-water input').press('Home');
-  await action('save');
-  assert.equal((await room()).mode,'edit');
+  const min=Number(await page.locator('.aq-water input').getAttribute('min'));
+  assert.ok(min>0&&min<100);
+  assert.equal((await room()).layout.objects[0].fill,min);
+  assert.equal((await current()).id,'7');
+  assert.ok(await page.locator('[data-action="watch"]').isEnabled());
+  await action('watch');await page.waitForTimeout(240);await snap('fish-shallow');
+  await action('preview');
   assert.deepEqual((await saved()).boxes[0].items,items);
   await action('undo');
   assert.equal((await current()).id,'7');await action('undo');assert.equal(await current(),undefined);
@@ -47,9 +52,18 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
   assert.equal((await saved()).aquariumFish[0].giftOrigin,'fixture');
   assert.equal(models.length,2);
   await action('exit');await left();await open();assert.equal((await current()).id,'9');
-  await select();await action('returnFish');await choose('7');await action('save');
+  await select();await action('returnFish');await choose('7');
+  await page.locator('.aq-water input').press('Home');
+  await action('save');
   assert.equal((await saved()).boxes[0].items[0].giftOrigin,'fixture');
-  await select();await action('returnFish');await action('save');
+  await action('exit');await left();await open();
+  assert.equal((await current()).id,'7');
+  assert.equal((await room()).layout.objects[0].fill,min);
+  await select();await action('returnFish');
+  assert.equal(await page.locator('.aq-water input').getAttribute('min'),'0');
+  await page.locator('.aq-water input').press('Home');
+  assert.equal((await room()).layout.objects[0].fill,0);
+  await action('save');
   assert.deepEqual((await saved()).boxes[0].items.sort((a,b)=>a.id-b.id),items);
   await action('exit');await left();
   const collection=[['尼罗罗非鱼','nile-tilapia'],['普通鲤鱼','common-carp'],['黑莓鲈','blackberry'],

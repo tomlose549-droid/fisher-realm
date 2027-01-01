@@ -116,7 +116,7 @@ function createPanel(){
         <div class="aq-water" hidden>
           <div class="aq-heading"><b></b><span></span></div>
           <input aria-label="鱼缸水位" type="range" min="0" max="100" step="1">
-          <div class="aq-heading"><small>空缸</small><small class="aq-datum"></small><small>满水</small></div>
+          <div class="aq-heading"><small class="aq-low">空缸</small><small class="aq-datum"></small><small>满水</small></div>
           ${action('waterView','正面调水位')}
         </div>
         <div class="aq-heading"><div class="aq-caption"></div><label><input type="checkbox" name="snap"> 网格吸附</label></div>
@@ -222,7 +222,17 @@ export function openAquarium(store,onExit,fishModels){
     chooseTier(coralTier??tier,suggestReef);
   }
   const mount=find('.aq-mount input'),sand=find('.aq-sand input');
-  let layout=structuredClone(saved),p=safePosition(spawn(layout),layout),beforePreview;
+  // Repair an underfilled legacy display only on the working copy. Its
+  // physical resident stays in the tank, and disk writes still require Save.
+  function workingLayout(source){
+    const draft=structuredClone(source);
+    for(const tank of draft.objects)if(tank.resident){
+      const {minFill}=habitat(tank);
+      if(minFill<=100&&tank.fill<minFill)tank.fill=minFill;
+    }
+    return draft;
+  }
+  let layout=workingLayout(saved),p=safePosition(spawn(layout),layout),beforePreview;
   let mode='walk',tankId=null,selectedId=null,scale=1,drag,rotation,activeSlider;
   const view={x:0,z:0,zoom:1};
   let tool='raise',brush=null,tilted=true,hover=null;
@@ -245,7 +255,7 @@ export function openAquarium(store,onExit,fishModels){
   const currentTank=()=>parent()??(isTank(selected())?selected():null);
   const viewTank=()=>mode==='front'?currentTank():parent();
   const picker=find('.aq-stock select');
-  function showStock(t){
+  function showStock(t,pool){
     const ref=t.resident;
     const taken=new Set(estate.plots.flatMap((plot,i)=>stocked(i===estate.active?layout:plot).map(f=>f.id)));
     const choices=store.stock().filter(f=>!taken.has(f.id));
@@ -263,7 +273,7 @@ export function openAquarium(store,onExit,fishModels){
       find('.aq-specimen span').textContent=Math.round(spec.length*100)+' cm · '+spec.layer;
       btn('watch').textContent=view.follow&&mode==='front'?'查看全缸':'观察游姿';
     }
-    const error=ref&&habitat(t).error;
+    const error=pool?.error;
     btn('watch').disabled=!!error;
     find('.aq-stock p').textContent=error||(ref?'保存后生效，取出时归还仓库。':
       choices.length?'每缸一条，保存后从仓库移入。':'请先在仓库存入可饲养的鱼。支持'+Object.keys(residents).join('、')+'。');
@@ -276,7 +286,8 @@ export function openAquarium(store,onExit,fishModels){
     find('.aq-water b').textContent=s.name+'水位';
     find('.aq-water span').textContent=text;
     const bed=bedValues(t),cm=s.height*t.fill;
-    find('.aq-datum').textContent=!cm?'已排空':cm<=Math.min(...bed)?'水位未超过底砂':
+    find('.aq-low').textContent=+water.min>0?'最低 '+water.min+'%':'空缸';
+    find('.aq-datum').textContent=t.resident&&t.fill===+water.min?'取出鱼后可排空':!cm?'已排空':cm<=Math.min(...bed)?'水位未超过底砂':
       cm<Math.max(...bed)?'部分底砂露出水面':'从缸底量起';
     btn('waterView').hidden=!!parent()||mode!=='edit';
   }
@@ -433,7 +444,15 @@ export function openAquarium(store,onExit,fishModels){
       find('.aq-controls').hidden=!o||preview;
       const tank=currentTank();
       find('.aq-stock').hidden=!tank||mode==='preview'||!!sculpting();
-      if(!find('.aq-stock').hidden)showStock(tank);
+      let pool=tank?.resident?habitat(tank):null;
+      // Raising the sand or adding a stone can displace the last deep spot.
+      if(pool?.minFill<=100&&tank.fill<pool.minFill){
+        tank.fill=pool.minFill;layoutDirty=true;
+        say('已为'+tank.resident.name+'将水位调至安全下限 '+tank.fill+'%');
+        pool=habitat(tank);
+      }
+      water.min=pool&&!pool.error?pool.minFill:0;
+      if(!find('.aq-stock').hidden)showStock(tank,pool);
       find('.aq-water').hidden=!tank;
       if(tank)showWater(tank);
       find('.aq-hint').hidden=!!o&&!preview;
@@ -509,7 +528,7 @@ export function openAquarium(store,onExit,fishModels){
       const result=store.save(next);
       if(!result.ok){say(result.error);return;}
       estate=next;saved=estate.plots[estate.active];say('布置已保存');
-    }else{layout=structuredClone(saved);layoutDirty=true;message.hidden=true;}
+    }else{layout=workingLayout(saved);layoutDirty=true;message.hidden=true;}
     if(mode==='preview'||mode==='front')p=beforePreview;
     selectedId=tankId=null;mode='walk';history.length=future.length=0;
     const safe=save?safePosition(p,layout):p;
@@ -601,7 +620,7 @@ export function openAquarium(store,onExit,fishModels){
       chooseLand(el,estate,store.unlocked,next=>{
         const result=store.save(next);
         if(result.ok){
-          estate=next;saved=estate.plots[estate.active];layout=structuredClone(saved);
+          estate=next;saved=estate.plots[estate.active];layout=workingLayout(saved);
           layoutDirty=true;p=safePosition(spawn(layout),layout);refresh();say('地皮已保存');
         }
         return result;
@@ -912,7 +931,7 @@ export function openAquarium(store,onExit,fishModels){
         rotation??=frame();
         activeSlider=input;layoutDirty=true;
         if(input===water){
-          target.fill=+water.value;showWater(target);
+          target.fill=Math.max(+water.min,+water.value);showWater(target);
           if(mode==='edit')planDirty=true;
           else draw();
           return;

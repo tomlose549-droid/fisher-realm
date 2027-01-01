@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSaveSlots} from '../save-slots.js';
 import {createPlayerStorage} from '../player-storage.js';
-import {estateFrom,layoutFrom} from '../aquarium-layout.js';
+import {estateFrom,layoutFrom,tanks} from '../aquarium-layout.js';
 import {residents,stocked} from '../aquarium-stock.js';
 import {habitat,swimmer} from '../aquarium-swim.js';
 import {poseFish} from '../rendering/aquarium-fish.js';
@@ -97,6 +97,44 @@ test('full warehouse blocks removal or tank deletion until a contiguous space is
   assert.ok(store.run('sell',[ids[5],0]).ok);
   assert.ok(room.save(estate).ok);
   assert.deepEqual(store.model.boxes[0].items.at(-1),item);
+});
+
+test('minimum fill tracks each compatible fish, tank and bed without losing a resident',()=>{
+  for(const type in tanks)for(const name in residents){
+    const tank={type,items:[],resident:{id:'1',name}};
+    const full=habitat(tank);
+    if(full.error)continue;
+    const {minFill}=full;
+    assert.ok(Number.isInteger(minFill)&&minFill>0&&minFill<=100);
+    assert.ok(habitat({...tank,fill:minFill-1}).error);
+    const pool=habitat({...tank,fill:minFill});
+    assert.equal(pool.error,undefined,name+' '+type);
+    const sim=swimmer(pool,1337);
+    for(let i=0;i<500;i++){
+      const q=sim.step(.04);
+      assert.ok(pool.inside(q.x,q.z)&&q.y<=pool.ceiling+1e-6&&q.y>=pool.belly+.075-1e-6,name+' '+type);
+    }
+  }
+  const tank={...layoutFrom().objects[0],items:[],resident:{name:'罗非鱼',id:'1'}};
+  const {rows,cols}=sandGrid(tank);
+  const raised={...tank,sculpt:Array(rows*cols).fill(20)};
+  assert.ok(habitat(raised).minFill>habitat(tank).minFill);
+});
+
+test('open-water residents explore across and down both deep displays with gradual turns',()=>{
+  for(const type of ['ocean','abyss'])for(const name of ['罗非鱼','黑莓鲈','蓝鳃太阳鱼','地图鱼','草鱼','大口黑鲈']){
+    const p=habitat({type,items:[],resident:{name,id:'1'}});
+    const sim=swimmer(p,1337),min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    let yaw=sim.pose.yaw;
+    for(let i=0;i<7500;i++){
+      const q=sim.step(.04);
+      assert.ok(Math.abs(q.yaw-yaw)<.23,name+' '+type+' sudden turn');
+      yaw=q.yaw;
+      [q.x,q.z,q.y].forEach((v,i)=>{min[i]=Math.min(min[i],v);max[i]=Math.max(max[i],v);});
+    }
+    const room=[2*p.halfW,2*p.halfD,p.ceiling-p.belly-.075];
+    room.forEach((size,i)=>assert.ok(max[i]-min[i]>.65*size,name+' '+type+' axis '+i));
+  }
 });
 
 test('tilapia coasts into a living pause and bends through the next turn',()=>{

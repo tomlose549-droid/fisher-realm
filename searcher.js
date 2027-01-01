@@ -12,8 +12,15 @@ if(document.body.dataset.searcherUi!=='3'){
 async function start(){
  installDigitRain();
  const $=id=>document.getElementById(id),account=createSearcherSession({api:createCloudAPI(CLOUD_CONFIG),storage:localStorage});
- const panel=createSearcherPanel({account,root:$('searcher-workspace'),onDirectory:r=>{if(r.allTotal!==null)$('searcher-total').textContent=r.allTotal.toLocaleString('zh-CN');$('searcher-sync-state').textContent=r.status==='error'?'连接中断':r.status==='loading'?'同步中':'已连接';if(r.syncedAt)$('searcher-synced-at').textContent='最近同步 '+new Date(r.syncedAt).toLocaleTimeString('zh-CN',{hour12:false});}});
- $('searcher-access-state').textContent='PUBLIC';$('searcher-session-name').textContent='公开访问';$('searcher-access-label').textContent='开放操作';$('searcher-access-note').textContent='无需账号或密码';
+ const panel=createSearcherPanel({account,root:$('searcher-workspace'),onDirectory:r=>{
+  if(r.allTotal!==null)$('searcher-total').textContent=r.allTotal.toLocaleString('zh-CN');
+  const sync=$('searcher-sync-state'),pill=$('searcher-link-pill'),linkText=$('searcher-link-text');
+  sync.dataset.state=r.status;
+  sync.textContent=r.status==='error'?'连接中断':r.status==='loading'?'同步中':'已连接';
+  if(pill&&linkText){pill.dataset.state=r.status;linkText.textContent=r.status==='error'?'LINK: OFFLINE':r.status==='loading'?'LINK: SYNCING':'LINK: ONLINE';}
+  if(r.syncedAt)$('searcher-synced-at').textContent='SYNC // '+new Date(r.syncedAt).toLocaleTimeString('zh-CN',{hour12:false});
+ }});
+ $('searcher-access-state').textContent='PUBLIC';$('searcher-session-name').textContent='公开访问';$('searcher-access-label').textContent='开放操作';$('searcher-access-note').textContent='封号 · 解封 · 指令发放';
  await account.init();panel.open();document.body.dataset.ready='true';
 }
 

@@ -1,4 +1,6 @@
 import {chooseLand} from './aquarium-land-ui.js';
+import {residents,stocked} from './aquarium-stock.js';
+import {habitat} from './aquarium-swim.js';
 import {anemoneTier,coralCapacity,exhibitLimit,exhibitMax,isAnemone,isCoral,mountItem,moveWithLoad,occupant,placeExhibit,showpieces,snapPartition,supportOf,mountedOn,moveWallArt,wallPose} from './aquarium-layout.js';
 import {assetUrl} from './release-assets.js';
 import {bedGrid,bedValues,brushSand,hangings,paintings,plot,resizeBed,sampleSand,sandHeight,sandLimit,setZone,wallArt,wallItem} from './aquarium-plots.js';
@@ -104,6 +106,13 @@ function createPanel(){
           <nav class="aq-wall-side" hidden>${action('flipArt','移到隔墙另一面')}</nav>
           <label class="aq-type">更换缸型<select aria-label="更换缸型">${Object.entries(tanks).map(([k,v])=>'<option value="'+k+'">'+v.name+'</option>').join('')}</select></label>
         </div>
+        <section class="aq-stock" hidden>
+          <div class="aq-heading"><strong>缸内鱼只</strong><small></small></div>
+          <select aria-label="从仓库选择鱼只"></select>
+          <div class="aq-specimen" hidden><img alt=""><div><b></b><span></span></div></div>
+          <p></p>
+          <nav>${action('watch','观察游姿')}${action('returnFish','放回仓库')}</nav>
+        </section>
         <div class="aq-water" hidden>
           <div class="aq-heading"><b></b><span></span></div>
           <input aria-label="鱼缸水位" type="range" min="0" max="100" step="1">
@@ -181,7 +190,8 @@ function drawGuides(el,area,parent,list,selected,p,scale,w,h,error,snapStep,view
     ${selected?outline(footprintOf(selected),'#17383daa','none',6)+outline(footprintOf(selected),error?'#ff655c':'#7cffdf',error?'#ff503c59':'#5fffce20',3,true):''}</g></g>`;
 }
 
-export function openAquarium(store,onExit){
+export {loadFishModels} from './rendering/aquarium-fish.js';
+export function openAquarium(store,onExit,fishModels){
   const el=createPanel(),find=s=>el.querySelector(s),canvas=find('canvas'),panel=find('aside'),message=find('[role=status]');
   const settings=createRenderSettings().value,keys=new Set(),events=new AbortController();
   const on=(target,type,fn)=>target.addEventListener(type,fn,{signal:events.signal});
@@ -219,7 +229,7 @@ export function openAquarium(store,onExit){
   const radius=find('[aria-label="画笔半径"]'),strength=find('[aria-label="画笔力度"]');
   const sculpting=()=>mode==='edit'&&parent()&&tankTab==='sand';
   const brushRadius=()=>sizes[parent().type].depth*Number(radius.value)/100;
-  const fit=()=>Object.assign(view,{x:0,z:0,zoom:1});
+  const fit=()=>Object.assign(view,{x:0,z:0,zoom:1,follow:false});
   function clampView(){
     const s=parent()?sizes[parent().type]:plot(layout.mask);
     view.x=Math.max(-s.width/2,Math.min(s.width/2,view.x));
@@ -234,6 +244,30 @@ export function openAquarium(store,onExit){
   const water=find('.aq-water input');
   const currentTank=()=>parent()??(isTank(selected())?selected():null);
   const viewTank=()=>mode==='front'?currentTank():parent();
+  const picker=find('.aq-stock select');
+  function showStock(t){
+    const ref=t.resident;
+    const taken=new Set(estate.plots.flatMap((plot,i)=>stocked(i===estate.active?layout:plot).map(f=>f.id)));
+    const choices=store.stock().filter(f=>!taken.has(f.id));
+    const spec=ref&&residents[ref.name];
+    find('.aq-stock small').textContent=ref?'1 / 1':'0 / 1';
+    picker.hidden=!!ref||!choices.length;
+    picker.replaceChildren(new Option('从仓库放入鱼只…',''),...choices.map(f=>new Option(
+      f.name+' · 箱 '+(f.box+1)+' · '+(f.x+1)+','+(f.y+1)+(f.giftOrigin?' · 赠礼':''),f.id)));
+    find('.aq-specimen').hidden=!ref;
+    find('.aq-stock nav').hidden=!ref;
+    if(ref){
+      const image=find('.aq-specimen img'),url=assetUrl('fish-images/thumbnails/cutouts/'+spec.image+'.webp');
+      if(image.getAttribute('src')!==url)image.src=url;
+      find('.aq-specimen b').textContent=ref.name;
+      find('.aq-specimen span').textContent=spec.length*100+' cm · '+spec.layer;
+      btn('watch').textContent=view.follow&&mode==='front'?'查看全缸':'观察游姿';
+    }
+    const error=ref&&habitat(t).error;
+    btn('watch').disabled=!!error;
+    find('.aq-stock p').textContent=error||(ref?'保存后生效，取出时归还仓库。':
+      choices.length?'每缸一条，保存后从仓库移入。':'请先将罗非鱼或豹纹翼甲鲶放入仓库。');
+  }
   function showWater(t){
     const s=tanks[t.type];
     water.value=t.fill;
@@ -255,6 +289,7 @@ export function openAquarium(store,onExit){
   }
   function restore(from,to){
     if(!from.length)return;
+    message.hidden=true;
     to.push(frame());
     ({layout,tankId,selectedId}=from.pop());layoutDirty=true;fit();refresh();
   }
@@ -397,6 +432,8 @@ export function openAquarium(store,onExit){
       btn('undo').disabled=preview||!history.length;btn('redo').disabled=preview||!future.length;
       find('.aq-controls').hidden=!o||preview;
       const tank=currentTank();
+      find('.aq-stock').hidden=!tank||mode==='preview'||!!sculpting();
+      if(!find('.aq-stock').hidden)showStock(tank);
       find('.aq-water').hidden=!tank;
       if(tank)showWater(tank);
       find('.aq-hint').hidden=!!o&&!preview;
@@ -429,7 +466,7 @@ export function openAquarium(store,onExit){
         find('.aq-size').hidden=!inside&&!showpieces[o.type];
         find('.aq-controls b').textContent=sizes[o.type].name+'  '+String(o.id).padStart(2,'0');
         btn('inside').hidden=find('.aq-type').hidden=!isTank(o);
-        if(isTank(o))find('select').value=o.type;
+        if(isTank(o))find('.aq-type select').value=o.type;
       }
       find('.aq-caption').textContent=sculpting()?'砂面上限 · '+sand.max+' cm':
         inside?'造景 · '+list().length+' / '+limits.items:'添加物件 · '+list().length;
@@ -453,6 +490,7 @@ export function openAquarium(store,onExit){
     refresh();focus();
   }
   function preview(front=false){
+    view.follow=false;
     resetInput();
     if(mode==='edit'){
       beforePreview={...p};p=safePosition(p,layout);mode=front||parent()?'front':'preview';
@@ -463,6 +501,10 @@ export function openAquarium(store,onExit){
     resetInput();
     if(save&&!openEntrance(layout)){say('入口被围住了，请先留出通往展厅的走道');return;}
     if(save&&JSON.stringify(layout)!==JSON.stringify(saved)){
+      for(const tank of layout.objects)if(tank.resident){
+        const {error}=habitat(tank);
+        if(error){say(tank.resident.name+' · '+error);return;}
+      }
       const next=structuredClone(estate);next.plots[next.active]=structuredClone(layout);
       const result=store.save(next);
       if(!result.ok){say(result.error);return;}
@@ -534,6 +576,21 @@ export function openAquarium(store,onExit){
     if(input===water){record(old);refresh();}
     else change({},old);
   }
+  function chooseFish(id){
+    const t=currentTank();
+    if(!t||drag||rotation||!['edit','front'].includes(mode))return;
+    const old=frame();
+    if(id){
+      const fish=store.stock().find(f=>f.id===id);
+      if(!fish||t.resident)return;
+      t.resident={id,name:fish.name};
+      const {error}=habitat(t);
+      if(error){delete t.resident;picker.value='';say(error);return;}
+    }else delete t.resident;
+    view.follow=false;
+    record(old);refresh();focus();
+    say(id?'已放入'+t.resident.name+'，保存布置后移出仓库':'保存布置后将鱼放回仓库');
+  }
   function select(button){
     if(drag)return;
     if(rotation)finishSlider(activeSlider);
@@ -555,6 +612,12 @@ export function openAquarium(store,onExit){
     if(action==='edit')return edit();
     if(action==='save'||action==='cancel')return finish(action==='save');
     if(action==='preview')return preview();
+    if(action==='returnFish')return chooseFish('');
+    if(action==='watch'){
+      message.hidden=true;
+      if(mode==='edit')preview(true);
+      view.follow=!view.follow;refresh();focus();return;
+    }
     if(mode!=='edit')return;
     if(button.dataset.tier&&parent())return chooseTier(button.dataset.tier);
     if(sculpting()&&button.dataset.brush){tool=button.dataset.brush;zones(parent());focus();return;}
@@ -608,7 +671,10 @@ export function openAquarium(store,onExit){
     if(o?.type==='partition'&&(action==='extendLeft'||action==='extendRight')){
       return add(nextPartition(o,action==='extendLeft'?-1:1,list()),true);
     }
-    if(action==='copy'&&o)return add(o);
+    if(action==='copy'&&o){
+      const {resident,...copy}=o;
+      return add(copy);
+    }
     if(action==='flipArt'&&wallItem(o)){
       const gap=sizes.partition.depth+sizes[o.type].depth;
       return change({x:o.x-gap*Math.sin(o.yaw),z:o.z-gap*Math.cos(o.yaw),yaw:o.yaw+(o.yaw>0?-Math.PI:Math.PI)});
@@ -778,6 +844,7 @@ export function openAquarium(store,onExit){
     }
   }
   function keydown(e){
+    if(e.target===picker)return;
     if(document.querySelector('dialog[open]'))return;
     if(e.key==='Escape'){
       e.preventDefault();
@@ -819,9 +886,10 @@ export function openAquarium(store,onExit){
   }
   document.body.append(el);
   try{
-    gallery=createGallery(canvas,settings);refresh();
+    gallery=createGallery(canvas,settings,fishModels);refresh();
     on(el,'click',e=>{const button=e.target.closest('button');if(button)select(button);});
-    on(find('select'),'change',e=>{
+    on(picker,'change',()=>chooseFish(picker.value));
+    on(find('.aq-type select'),'change',e=>{
       const type=e.target.value,old=selected();
       if(Math.max(...bedValues(old))>sandLimit(sizes[type])){
         e.target.value=old.type;say('砂面超过新缸高度上限，请先降低底砂');return;

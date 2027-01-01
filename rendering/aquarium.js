@@ -7,6 +7,8 @@ import {buildCollectible} from './aquarium-collection.js';
 import {plantGeometry} from './aquarium-plants.js';
 import {riverbedGeometry} from './aquarium-riverbed.js';
 import {reefGeometry} from './aquarium-reef.js';
+import {residents} from '../aquarium-stock.js';
+import {habitat,swimmer} from '../aquarium-swim.js';
 import {isAnemone,isCoral,coralSeat,supportLift,anemoneOffset,showpieces,riverbed} from '../aquarium-layout.js';
 
 const tau=Math.PI*2;
@@ -750,7 +752,7 @@ function addContactShadow(g,type){
   shadow.name='contact-shadow';shadow.rotation.x=-Math.PI/2;
 }
 
-export function createGallery(canvas,settings){
+export function createGallery(canvas,settings,fishModels){
   const renderer=new T.WebGLRenderer({canvas,antialias:settings.quality!=='low',alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.025,22);
   const plan=new T.OrthographicCamera(-1,1,1,-1,.01,30),time={value:0};
@@ -759,6 +761,7 @@ export function createGallery(canvas,settings){
   const detail=settings.quality==='low'?.45:settings.quality==='medium'?.7:1;
   let room,width=0,height=0;
   function dispose(){
+    for(const node of objects.values())removeResident(node);
     litShade.dispose();
     scope.dispose();renderer.dispose();renderer.forceContextLoss();
   }
@@ -773,6 +776,19 @@ export function createGallery(canvas,settings){
       buildAquariumModel(g,type,time,detail,tiered,seat);
       if(!wallItem({type}))addContactShadow(g,type);
       g.userData.height=new T.Box3().setFromObject(g).max.y;
+      if(type==='rock'||type==='wood'){
+        // Measure the actual highest vertex once per template, in local space.
+        const v=new T.Vector3(),tip=new T.Vector3(0,-Infinity,0);
+        g.traverse(m=>{
+          if(!m.isMesh||m.name==='contact-shadow')return;
+          const p=m.geometry.attributes.position;
+          for(let i=0;i<p.count;i++){
+            v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);
+            if(v.y>tip.y)tip.copy(v);
+          }
+        });
+        g.userData.crest=tip.toArray();
+      }
       templates.set(key,g);
     }
     const root=templates.get(key).clone();parent.add(root);
@@ -816,6 +832,50 @@ export function createGallery(canvas,settings){
     uv.needsUpdate=true;
   }
   const animals=[];
+  function removeResident(node){
+    if(!node.fish)return;
+    node.fish.release();
+    node.fish.scope.dispose();
+    node.fish=null;
+  }
+  function syncResident(node,tank){
+    const ref=tank.resident;
+    if(node.fish&&node.fish.id!==ref?.id)removeResident(node);
+    if(!ref)return;
+    if(!node.fish){
+      const g=group(node.root),spec=residents[ref.name],model=fishModels.create(spec);
+      const shade=paint(96,48,(c,w,h)=>wash(c,w/2,h/2,w/2,h/2,'#132a25bf'));
+      const shadow=plane(g,spec.length*1.28,spec.length*.55,flat(0xffffff,{map:shade,transparent:true,depthWrite:false}));
+      shadow.rotation.order='YXZ';shadow.rotation.x=-Math.PI/2;
+      g.add(model.root);
+      node.fish={...model,shadow,g,id:ref.id,scope:createResourceScope(g)};
+    }
+    const fish=node.fish,key=JSON.stringify([tank.fill,tank.sculpt,tank.levels,tank.items]);
+    if(fish.key===key)return;
+    fish.key=key;
+    const crests=new Map();
+    for(const [id,{root}] of node.items)if(root.userData.crest){
+      root.updateMatrix();
+      const tip=new T.Vector3().fromArray(root.userData.crest).applyMatrix4(root.matrix);
+      tip.y-=STAND;crests.set(id,tip);
+    }
+    const pool=habitat(tank,crests);
+    fish.g.visible=!pool.error;
+    fish.swim=pool.error?null:swimmer(pool,tank.id*1337);
+    fish.pool=pool;fish.last=null;
+  }
+  function animateFish(f,seconds){
+    const q=f.swim.step(f.last==null?0:Math.min(.12,seconds-f.last));
+    f.last=seconds;
+    f.root.position.set(q.x,STAND+q.y,q.z);
+    f.root.rotation.set(0,q.yaw,-q.pitch,'YXZ');
+    f.animate(q);
+    const ground=f.pool.sand(q.x,q.z);
+    f.shadow.position.set(q.x,STAND+ground+.002,q.z);
+    f.shadow.rotation.y=q.yaw;
+    f.shadow.material.opacity=Math.max(0,.64-1.9*(q.y-ground));
+    f.shadow.visible=f.shadow.material.opacity>0;
+  }
   function sync(map,list,parent,inside){
     const byId=new Map(list.map(o=>[o.id,o]));
     const seats=new Map();
@@ -824,6 +884,7 @@ export function createGallery(canvas,settings){
       const o=byId.get(id);
       if(o&&node.type===o.type&&node.tiered===!!o.tier&&node.bed===o.bed&&node.seat===seats.get(id))continue;
       // Detach borrowed decorations before releasing the tank's unique resources.
+      removeResident(node);
       node.items?.forEach(child=>child.root.removeFromParent());
       node.face?.geometry.dispose();
       node.root.removeFromParent();node.scope?.dispose();map.delete(id);
@@ -870,6 +931,7 @@ export function createGallery(canvas,settings){
         node.setWater(o.fill??100,node.lowest);
         syncStones(node,o);
         sync(node.items,o.items,node.root,o);
+        syncResident(node,o);
       }
     }
   }
@@ -986,6 +1048,7 @@ export function createGallery(canvas,settings){
     for(const [id,node] of objects){
       node.root.visible=p.inspect?id===p.inspect:first||!parent||id===parent.id;
       if(node.lid)node.lid.visible=!top;
+      if(node.root.visible&&node.fish?.swim)animateFish(node.fish,seconds);
     }
     if(first){
       if(camera.zoom!==(p.zoom??1)){camera.zoom=p.zoom??1;camera.updateProjectionMatrix();}
@@ -1002,6 +1065,9 @@ export function createGallery(canvas,settings){
       }
       renderer.render(scene,camera);return;
     }
+    const fish=mode==='front'&&view.follow&&objects.get(parent.id)?.fish;
+    const target=fish?.swim&&fish.root.position;
+    if(target)scale=Math.min(canvas.clientWidth/(fish.pool.L*1.62),canvas.clientHeight/(fish.pool.L*1.22));
     const w=canvas.clientWidth/scale,h=canvas.clientHeight/scale;
     const above=Math.max(12,room.area.height+2);
     Object.assign(plan,{left:-w/2,right:w/2,top:h/2,bottom:-h/2,far:Math.max(40,above+5)});plan.updateProjectionMatrix();
@@ -1013,9 +1079,13 @@ export function createGallery(canvas,settings){
       plan.position.set(x+view.x*c+front*s,mid+above*Math.cos(tilt),z-view.x*s+front*c);
       plan.rotation.set(-Math.PI/2+tilt,yaw,0,'YXZ');
     }else{
-      const mid=(STAND+sizes[parent.type].height+.06)/2;
+      const mid=target?target.y:(STAND+sizes[parent.type].height+.06)/2;
       const distance=Math.max(4,sizes[parent.type].depth+2);
-      plan.position.set(x+Math.sin(yaw)*distance,mid+distance*.125,z+Math.cos(yaw)*distance);plan.lookAt(x,mid,z);
+      const tx=x+(target?target.x*Math.cos(yaw)+target.z*Math.sin(yaw):0);
+      const tz=z+(target?target.z*Math.cos(yaw)-target.x*Math.sin(yaw):0);
+      // Ease to eye level at the surface, so the near rim never hides the gulp.
+      const slope=target?Math.min(.125,Math.max(0,(STAND+fish.pool.water-mid-fish.pool.L*.52)/sizes[parent.type].depth)):.125;
+      plan.position.set(tx+Math.sin(yaw)*distance,mid+distance*slope,tz+Math.cos(yaw)*distance);plan.lookAt(tx,mid,tz);
     }
     renderer.render(scene,plan);
   }

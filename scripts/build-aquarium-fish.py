@@ -1,0 +1,459 @@
+"""Build the aquarium's two metre-scale, rigged fish in Blender 5.
+blender -b --factory-startup --python-exit-code 1 -P scripts/build-aquarium-fish.py
+The UV paintings are synthesized here in the .blend, independent of inventory art.
+"""
+from math import cos, exp, pi, sin, sqrt
+from pathlib import Path
+import sys
+
+import bpy
+import numpy as np
+from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from aquarium_surfaces import (FIN_UV, PLECO_EYE, TILAPIA_EYE, fin_atlas,
+                               iris_map, operculum, scale_tip, scute_tip, skin_maps)
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'aquarium-models'
+OUT.mkdir(exist_ok=True)
+SOURCE = ROOT / 'art' / 'aquarium'
+SOURCE.mkdir(exist_ok=True, parents=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.unit_settings.system = 'METRIC'
+scene.unit_settings.length_unit = 'CENTIMETERS'
+bpy.context.preferences.filepaths.save_version = 0
+
+# Station, dorsal line, ventral line, beam radius. Positive height is Blender Z.
+ARMOUR = [
+    (0,-.031,-.033,.001),(.003,-.018,-.043,.019),(.013,-.005,-.051,.037),
+    (.03,.009,-.057,.054),(.1,.051,-.061,.094),
+    (.17,.084,-.06,.112),(.26,.112,-.058,.119),(.36,.112,-.055,.107),
+    (.49,.084,-.048,.081),(.64,.05,-.039,.05),(.76,.036,-.03,.029),
+    (.825,.039,-.029,.016),(.85,0,-.011,.002)]
+CICHLID = [
+    (0,.004,-.019,.014),(.035,.032,-.054,.039),(.1,.083,-.098,.063),
+    (.17,.123,-.112,.083),(.27,.163,-.145,.101),(.39,.176,-.162,.106),
+    (.52,.158,-.148,.092),(.63,.123,-.117,.07),(.73,.073,-.068,.041),
+    (.79,.055,-.05,.023),(.835,.059,-.052,.014),(.85,.012,-.01,.002)]
+
+
+def mix(a,b,t):
+    return a+(b-a)*t
+
+
+def sections(path,x):
+    i=0
+    while i<len(path)-2 and x>path[i+1][0]:
+        i+=1
+    a,b=path[i:i+2]
+    prev,nxt=path[max(0,i-1)],path[min(len(path)-1,i+2)]
+    w=b[0]-a[0]
+    u=(x-a[0])/w
+    return [mix(a[k],b[k],u*u*(3-2*u))+w*u*(1-u)*(
+        (1-u)*(b[k]-prev[k])/(b[0]-prev[0])-u*(nxt[k]-a[k])/(nxt[0]-a[0])) for k in (1,2,3)]
+
+
+def material(name,armour,kind='Face'):
+    mat=bpy.data.materials.new(name+' '+kind)
+    mat.use_nodes=True
+    nodes,links=mat.node_tree.nodes,mat.node_tree.links
+    shader=nodes.get('Principled BSDF')
+    shader.inputs['Roughness'].default_value={'Eye':.17,'Face':.64 if armour else .48,
+                                               'Fins':.62 if armour else .52,'Skin':.53}[kind]
+
+    def texture(label,pixels,y=220,raw=False):
+        h,w,channels=pixels.shape
+        image=bpy.data.images.new(name+' '+label,w,h,alpha=channels==4)
+        if raw:
+            image.colorspace_settings.name='Non-Color'
+        rgba=np.ones((h,w,4),dtype=np.float32)
+        rgba[:,:,:channels]=np.clip(pixels,0,1)
+        image.pixels.foreach_set(rgba.ravel())
+        image.update()
+        image.pack()
+        tex=nodes.new('ShaderNodeTexImage')
+        tex.image=image
+        tex.location=(-920,y)
+        return tex.outputs
+
+    if kind=='Skin':
+        pigment,relief,orm=skin_maps(armour)
+        color=texture('Pigment',pigment)
+        normal=nodes.new('ShaderNodeNormalMap')
+        normal.location=(-526,-494)
+        normal.inputs['Strength'].default_value=1.14 if armour else .98
+        links.new(texture('Relief',relief,-500,True)['Color'],normal.inputs['Color'])
+        links.new(normal.outputs['Normal'],shader.inputs['Normal'])
+        split=nodes.new('ShaderNodeSeparateColor')
+        split.location=(-526,-150)
+        links.new(texture('Roughness Metal',orm,-140,True)['Color'],split.inputs['Color'])
+        for channel,key in [('Green','Roughness'),('Blue','Metallic')]:
+            links.new(split.outputs[channel],shader.inputs[key])
+    elif kind=='Eye':
+        color=texture('Iris',iris_map(armour))
+    elif kind=='Fins':
+        color=texture('Fin rays',fin_atlas(armour))
+        mat.surface_render_method='BLENDED'
+        links.new(color['Alpha'],shader.inputs['Alpha'])
+    else:
+        vertex=nodes.new('ShaderNodeVertexColor')
+        vertex.layer_name='Tint'
+        vertex.location=(-550,240)
+        color=vertex.outputs
+    links.new(color['Color'],shader.inputs['Base Color'])
+    return mat
+
+
+def rgb(value):
+    return Vector(tuple((((value>>k)&255)/255)**2.2 for k in (16,8,0)))
+
+
+def rig_for(group,point,armour):
+    data=bpy.data.armatures.new(group.name+' • anatomy')
+    arm=bpy.data.objects.new(group.name+' • swim',data)
+    group.objects.link(arm)
+    bpy.context.view_layer.objects.active=arm
+    arm.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    def joint(name,x,y=0,z=0,parent='Head'):
+        b=data.edit_bones.new(name)
+        # Local Z bends the spine sideways. Local Y pitches the fin rays.
+        b.head=point(x,y,z)
+        b.tail=point(x,y,z-.041)
+        if parent:
+            b.parent=data.edit_bones[parent]
+    joint('Head',.18,parent=None)
+    joint('Jaw',.06,-.047 if armour else -.015)
+    joint('Back',.46 if armour else .39)
+    joint('Peduncle',.64,parent='Back')
+    joint('Caudal',.809,parent='Peduncle')
+    joint('Dorsal',.36,.095 if armour else .142,parent='Back')
+    for side,k in [('L',1),('R',-1)]:
+        joint('Pectoral'+side,.23 if armour else .252,-.03,k*(.086 if armour else .097))
+        joint('Ventral'+side,.39 if armour else .315,-.043 if armour else -.113,k*.034)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    arm.data.display_type='STICK'
+    arm.show_in_front=True
+    arm.hide_render=True
+    return arm
+
+
+def spine(x,armour):
+    for a,b,start,end in [('Head','Back',.415 if armour else .28,.55),
+                          ('Back','Peduncle',.55,.732),('Peduncle','Caudal',.732,.86)]:
+        if x<end:
+            k=max(0,(x-start)/(end-start))
+            return {a:1-k,b:k}
+    return {'Caudal':1}
+
+
+def hinged(weights,bone,factor):
+    return {**{k:v*(1-factor) for k,v in weights.items()},bone:factor}
+
+
+class Mesh:
+    def __init__(self):
+        self.points,self.faces,self.weights,self.colors,self.uv=[],[],[],[],[]
+
+    def grid(self,n,m,fn,reverse=False,texcoord=None,projected=False):
+        start=len(self.points)
+        for i in range(n+1):
+            for j in range(m+1):
+                a=start+i*(m+1)+j
+                if projected:
+                    (pos,tint,weights),uv=fn(i/n,j/m)
+                else:
+                    pos,tint,weights=fn(i/n,j/m)
+                    uv=texcoord(i/n,j/m) if texcoord else (i/n,j/m)
+                self.points.append(pos)
+                if tint is not None:
+                    self.colors.append((*tint,1))
+                self.uv.append(uv)
+                self.weights.append(weights)
+                if i<n and j<m:
+                    face=(a,a+1,a+m+2,a+m+1)
+                    self.faces.append(face[::-1] if reverse else face)
+
+    def finish(self,rig,group,point,mat):
+        data=bpy.data.meshes.new(mat.name)
+        data.from_pydata([point(*p) for p in self.points],[],self.faces)
+        data.update()
+        for f in data.polygons:
+            f.use_smooth=True
+        if not mat.name.endswith('Face'):
+            uv=data.uv_layers.new(name='UVMap')
+            for loop in data.loops:
+                uv.data[loop.index].uv=self.uv[loop.vertex_index]
+        else:
+            color=data.color_attributes.new(name='Tint',domain='POINT',type='BYTE_COLOR')
+            for i,v in enumerate(self.colors):
+                color.data[i].color=v
+        obj=bpy.data.objects.new(mat.name,data)
+        group.objects.link(obj)
+        obj.data.materials.append(mat)
+        obj.parent=rig
+        mod=obj.modifiers.new('Swim','ARMATURE')
+        mod.object=rig
+        for bone in rig.data.bones:
+            vertex_group=obj.vertex_groups.new(name=bone.name)
+            for i,w in enumerate(self.weights):
+                if w.get(bone.name,0)>1e-6:
+                    vertex_group.add([i],w[bone.name],'REPLACE')
+        return obj
+
+
+
+def fins_for(armour,path):
+    fins=Mesh()
+    def fan(n,fn,kind='pair'):
+        x,y,w,h=FIN_UV[kind]
+        def ray(u,v):
+            ridge=max(0,cos(2*pi*u*n))**3
+            tooth=.068 if kind=='sail' and not armour else .026
+            pos,weights=fn(u,v*(1-tooth*(1-ridge)),ridge)
+            return pos,None,weights
+        def uv(u,v):
+            return ((x+3.5+u*(w-7))/512,(y+3.5+v*(h-7))/512)
+        fins.grid(n*4,16,ray,texcoord=uv)
+
+    def tail(u,v,r):
+        a=2*u-1
+        x=mix(.797,.957+.043*a*a if armour else 1-.047*a*a,v)
+        y=a*mix(.032 if armour else .048,(.078 if a<0 else .141) if armour else .145,v)+.008*sin(v*pi)
+        return (x,y,.004*(r-.5)*v),spine(x,armour)
+    fan(18,tail,'tail')
+
+    def dorsal(u,v,r):
+        base=.24+u*.39 if armour else .22+u*.48
+        y=sections(path,base)[0]-.014
+        h=(.17*(1-u**2.23)+.077*sin(u*pi)+.012 if armour else
+           (.03+.081*(1-exp(-14*u))+.012*sin(u*9))*(1-.56*u**6))
+        x=base+v*(.132-.088*u if armour else .029+.114*u)
+        return (x,y+h*v,.009*sin(u*6)*v+.004*r),hinged(spine(base,armour),'Dorsal',v*.94)
+    fan(13 if armour else 21,dorsal,'sail')
+
+    def anal(u,v,r):
+        x=.52+.18*u+v*(.116+.048*sin(u*pi))
+        y=sections(path,.52+.18*u)[1]+.012-v*(.038 if armour else .065+.052*sin(u*pi)-.022*u)
+        return (x,y,.004*sin(u*pi)*v+.002*r),spine(x,armour)
+    fan(9,anal)
+
+    if armour:
+        def adipose(u,v,r):
+            x=.68+.085*u+.013*v
+            return (x,sections(path,x)[0]-.006+.034*v*(1-u),.002*r),spine(x,True)
+        fan(4,adipose)
+    for side,k in [('L',1),('R',-1)]:
+        def pectoral(u,v,r):
+            t=sin(u*pi)
+            x=(.225 if armour else .252)+v*(.078+.175*u if armour else .157+.09*t-.045*u)
+            y=(-.026 if armour else -.018)-u*(.036 if armour else .032)
+            y+=v*(.004*u-.007 if armour else -.035*u+.03*t)+.003*r
+            z=k*((.094 if armour else .097)+v*(.153-.083*u if armour else .082+.039*t))
+            return (x,y,z),hinged({'Head':1},'Pectoral'+side,min(1,v*3))
+        fan(11,pectoral)
+
+        def ventral(u,v,r):
+            x=(.394 if armour else .315)+.075*u+v*(.083+.06*sin(pi*u))
+            y=(-.043 if armour else -.113)-v*(.021 if armour else .117-.063*u)
+            z=k*(.034+v*(.129-.064*u if armour else .046))
+            return (x,y,z),hinged(spine(x,armour),'Ventral'+side,min(1,v*3))
+        fan(7,ventral)
+    return fins
+
+
+def eye_pair(face,armour,path):
+    """Blend the outer socket into the cheek. Dome the iris towards the viewer."""
+    eyes=Mesh()
+    cx,cy,r,rim,_=PLECO_EYE if armour else TILAPIA_EYE
+    def flank(x,y):
+        top,low,beam=sections(path,x)
+        c=max(-1,min(1,(2*y-top-low)/(top-low)))
+        if armour and c<0:
+            c=(sqrt(1.61**2+2.44*c)-1.61)/1.22
+        return beam*sqrt(1-c*c)*(1-.16*c if armour else 1)
+
+    for sign in (-1,1):
+        def locus(u,t,depth):
+            a=2*pi*u
+            x,y=cx+cos(a)*t*r,cy+sin(a)*t*r*.958
+            return x,y,sign*(flank(x,y)+depth*r)
+
+        def cornea(u,v):
+            # A single convex surface carries the iris. The highlight comes from lighting.
+            return locus(u,v,.146+.492*(1-v*v)),None,{'Head':1}
+        eyes.grid(48,10,cornea,reverse=sign<0,
+                  texcoord=lambda u,v:(.5+.499*v*cos(2*pi*u),.5+.499*v*sin(2*pi*u)))
+
+        def socket(u,v):
+            angle=2*pi*u
+            fleck=sin(21*angle+v*3)*cos(38*angle-v*7)
+            t=.89+v*(rim/r-.89+.029*cos(2*angle)+.034*fleck)
+            depth=.189+.044*sin(v*pi*2)-.21*v*v+.013*v*fleck
+            color=rgb(0x1d1612 if armour else 0x10222a)
+            edge=rgb(0x604930 if armour else 0x658192)
+            shade=(.63-.29*sin(angle))*(.92+.19*cos(angle*25)+.21*cos(6*angle+5*v)+.36*fleck)
+            return locus(u,t,depth),color.lerp(edge,v**.75)*shade,{'Head':1}
+        face.grid(96,9,socket,reverse=sign<0)
+    return eyes
+
+
+def face_for(armour,path):
+    face=Mesh()
+
+    def oval(x,y,z,w,h,d,tint,bone='Head'):
+        def sphere(u,v):
+            t=pi*(v-.5)
+            return (x+w*cos(t)*cos(2*pi*u),y+h*sin(t),z+d*cos(t)*sin(2*pi*u)),rgb(tint),{bone:1}
+        face.grid(16,9,sphere)
+
+    for k in (-1,1):
+        if armour:
+            def barbel(u,v):
+                w=.0045*(1-.98*u)
+                x=.041-.022*u+.007*u*u+w*cos(2*pi*v)
+                y=-.047-.024*u-.003*sin(pi*u)+w*sin(2*pi*v)
+                z=k*(.039+.048*u)
+                return (x,y,z),rgb(0x98683d).lerp(rgb(0x3a291d),u),{'Jaw':1}
+            face.grid(12,8,barbel,reverse=k<0)
+        else:
+            oval(.054,.018,.045*k,.0045,.0028,.0017,0x34261a)
+    if armour:
+        def sucker(u,v):
+            a=2*pi*u
+            muscle=sin(v*pi)
+            r=.38+.62*v
+            y=-.056-.016*muscle+.0012*sin(52*a)*muscle
+            lip=rgb(0x3d281b).lerp(rgb(0xa57d52),muscle*(.86+.14*cos(52*a)))
+            return (.036+.038*cos(a)*r,y,.054*sin(a)*r),lip,{'Jaw':1}
+        face.grid(108,8,sucker)
+        oval(.036,-.055,0,.025,.004,.031,0x211817,'Jaw')
+    else:
+        # Taper the upper and lower labial folds into the cheek. The seam
+        # follows the corners of the mouth as the lower jaw opens.
+        oval(.006,-.012,0,.011,.009,.023,0x351f1d)
+        for sign in (1,-1):
+            def lip(u,v):
+                t=2*u-1
+                corner=abs(t)**1.84
+                width=1-.89*corner
+                a=2*pi*v
+                x=-.001+.053*corner-.008*cos(a)*width
+                y=-.009-.022*corner+sign*(.0068+.0067*sin(a))*width
+                z=.048*t+.006*t*cos(a)*width
+                outer=rgb(0x915e50 if sign>0 else 0xbb856d)
+                shade=outer.lerp(rgb(0x422525),(.58-.41*sin(a))*(1-.41*corner))
+                shade*=.91+.16*cos(81*t+.3*sin(a))+.09*sin(31*t-3*a)
+                return (x,y,z),shade,{'Head' if sign>0 else 'Jaw':1}
+            face.grid(84,14,lip,reverse=sign>0)
+    eyes=eye_pair(face,armour,path)
+    return face,eyes
+
+
+def body_plates(mesh,armour,surface):
+    """Sculpt each exposed edge and bind it to the same spine as the skin.
+    At both ends of each plate the membrane dives slightly into the underlying
+    flank. A raised posterior edge casts a narrow lip over the next root.
+    """
+    if armour:
+        columns=range(1,21)
+        rows=range(5)
+    else:
+        columns=range(9,37)
+        rows=range(1,16)
+
+    for side in (-1,1):
+        for row in rows:
+            for col in columns:
+                seed=sin(row*35.71+col*4.9+side*.22)
+                if armour:
+                    def position(t,b):
+                        # The chevron edge follows the longitudinal keel.
+                        x=.221+(col-.32*(row%2)+scute_tip(b)+t-.995)/34
+                        return x,(row+.5+b-.11*sin(7*x))/6.2+.078
+                else:
+                    def position(t,b):
+                        x=(col-.5*(row%2)+scale_tip(b)+t-.995)/45
+                        return x,(row+.5+b-.55*sin(6*x+.4))/17
+                    x,h=position(.5,0)
+                    if x<operculum(h)+.015 or x>.798:
+                        continue
+
+                def flap(u,v):
+                    b=(v-.5)*.994
+                    t=(.96 if armour else .97)*u
+                    x,h=position(t,b)
+                    if armour:
+                        breadth=.54+.46*cos(2*pi*b)
+                        height=(.0021+.0032*breadth)*sin(pi*u*.71)
+                        height+=.0026*breadth*u*u+.00049*seed
+                        height*=min(1,(.85-x)*9,.40+(x-.20)*13)
+                        height*=.28 if row==4 else .74 if row==0 else .9
+                    else:
+                        breadth=1-3.85*b*b
+                        height=.00246*(.95+.16*seed)*breadth*(u**1.4)
+                        height*=min(1,(.85-x)*11)
+                    if u==0 or v==0 or v==1:
+                        height=-.00049
+                    angle=.5*h if side>0 else 1-.5*h
+                    uv=(x/.85,angle)
+                    return surface(*uv,height),uv
+
+                mesh.grid(3,6 if armour else 4,flap,reverse=side<0,projected=True)
+
+
+def build(name,length,armour):
+    path=ARMOUR if armour else CICHLID
+    group=bpy.data.collections.new(name)
+    scene.collection.children.link(group)
+    def point(x,y,z):
+        return ((x-.5)*length,-z*length,y*length)
+    rig=rig_for(group,point,armour)
+    body=Mesh()
+
+    def ring(u,v,lift=0):
+        x=u*.85
+        a,b,r=sections(path,x)
+        c,s=cos(2*pi*v),sin(2*pi*v)
+        arch=c*(1.61+.61*c) if armour and c<0 else c
+        z=(r*(1-.16*c if armour else 1)+lift)*s
+        if not armour:
+            side=min(v,1-v)*2
+            d=x-operculum(side)
+            flare=.006*exp(-((d+.015)/.021)**2)-.002*exp(-(d/.008)**2)
+            z+=s*flare
+        return (x,(a+b+arch*(a-b))/2+c*lift,z),None,spine(x,armour)
+    body.grid(160 if armour else 96,48,ring)
+    body_plates(body,armour,ring)
+    face,eyes=face_for(armour,path)
+    for geo,kind in [(body,'Skin'),(fins_for(armour,path),'Fins'),(face,'Face'),(eyes,'Eye')]:
+        geo.finish(rig,group,point,material(name,armour,kind))
+    bpy.ops.object.select_all(action='DESELECT')
+    for obj in group.objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active=rig
+    bpy.context.view_layer.update()
+    bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',
+                              use_selection=True,export_animations=False,export_skins=True,
+                              export_yup=True,export_image_format='WEBP',export_image_quality=94,
+                              export_materials='EXPORT')
+    return rig
+
+
+tilapia=build('tilapia',.35,False)
+pleco=build('leopard-pleco',.42,True)
+tilapia.location.z=.132
+pleco.location.z=-.136
+bpy.ops.object.select_all(action='DESELECT')
+for area in bpy.context.screen.areas:
+    if area.type=='VIEW_3D':
+        space=area.spaces.active
+        space.overlay.show_overlays=False
+        space.shading.color_type='TEXTURE'
+        space.shading.type='MATERIAL'
+        space.region_3d.view_rotation=(sqrt(.5),sqrt(.5),0,0)
+        space.region_3d.view_perspective='ORTHO'
+        space.region_3d.view_distance=.64
+bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/'residents.blend'),compress=True)

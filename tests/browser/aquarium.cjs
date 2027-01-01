@@ -1,7 +1,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const root=path.resolve(__dirname,'../..'),out=path.join(root,'.qa/aquarium'),saveKey='fisher-realm-save-slots-v1';
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json',
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.glb':'model/gltf-binary',
   '.png':'image/png','.webp':'image/webp','.wav':'audio/wav','.mp3':'audio/mpeg'};
 const server=http.createServer((req,res)=>{
   try{
@@ -61,6 +61,10 @@ async function main(){
     await page.goto('http://127.0.0.1:'+server.address().port+'/');await ready();
     assert.ok(!requests.some(url=>url.includes('/aquarium.js')));
     let before=await save();
+    if(process.env.AQUARIUM_FISH_ONLY){
+      await require('./aquarium-fish.cjs')({page,room,enter,left,action,save,saveKey,ready,snap});
+      assert.deepEqual(errors,[]);return;
+    }
     if(process.env.AQUARIUM_EDITOR_ONLY){
       await require('./aquarium-editor.cjs')({page,room,enter,left,click,action,save});
       assert.deepEqual(errors,[]);return;

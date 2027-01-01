@@ -43,6 +43,10 @@ const server=http.createServer((req,res)=>{try{
       if(!await p.locator('#account-dialog').isVisible())await open(p);
       if(await p.locator('#account-change').isVisible())await p.locator('#account-change').click();
       await p.locator('#account-login-name').fill(name);await p.locator('#account-login-password').fill(password);
+      const field=p.locator('#account-login-password'),toggle=p.locator('#account-show-input');
+      assert.equal(await field.getAttribute('type'),'password');
+      await toggle.click();assert.equal(await field.getAttribute('type'),'text');
+      await toggle.click();assert.equal(await field.getAttribute('type'),'password');
       if(importLegacy)await p.locator('#account-import').check();
       await p.locator('#account-login-submit').click();
     }
@@ -52,7 +56,17 @@ const server=http.createServer((req,res)=>{try{
     await a.page.waitForFunction(()=>document.querySelector('#cloud-status').textContent.includes('已同步'));
     assert.match(await a.page.locator('#world-coins').textContent(),/2345/);
     await open(a.page);assert.equal(await a.page.locator('#account-name').textContent(),'小鱼');assert.equal(await a.page.locator('.account-slot').count(),1);
+    assert.equal(await a.page.locator('.account-secret').isVisible(),true);
+    assert.equal(await a.page.locator('#account-login-password').inputValue(),'');
+    assert.equal(await a.page.locator('#account-dialog').evaluate(d=>d.textContent.includes('001234')),false);
     await a.page.screenshot({path:path.join(output,'account-saves.png')});
+    await a.page.locator('#account-change').click();
+    assert.equal(await a.page.locator('.account-secret').isVisible(),false);
+    await a.page.locator('#account-login-password').fill('888888');
+    await a.page.locator('#account-show-input').click();
+    await a.page.locator('[data-close]').click();await open(a.page);
+    assert.equal(await a.page.locator('#account-login-password').inputValue(),'');
+    assert.equal(await a.page.locator('#account-login-password').getAttribute('type'),'password');
     await reloadAfter(a.page,()=>a.page.locator('#account-new-save').click());assert.match(await a.page.locator('#world-coins').textContent(),/^0 /);
     const aSession=await a.page.evaluate(k=>JSON.parse(localStorage.getItem(k)),sessionKey);
     const b=await context();await reloadAfter(b.page,()=>login(b.page,'小鱼'));
@@ -93,6 +107,9 @@ const server=http.createServer((req,res)=>{try{
     }
     // Another browser resumes the same cloud state after explicit takeover.
     const third=await context();await reloadAfter(third.page,()=>login(third.page,'小鱼'));await open(third.page);await reloadAfter(third.page,()=>third.page.locator('#account-takeover').click());assert.match(await third.page.locator('#world-coins').textContent(),/111/);
+    await open(third.page);await reloadAfter(third.page,()=>third.page.locator('#account-logout').click());
+    await open(third.page);assert.ok(await third.page.locator('.account-secret').isHidden());
+    assert.equal(await third.page.locator('#account-name').textContent(),'');
     const g=await context({cloud:false});await open(g.page);assert.equal(await g.page.locator('#account-login-submit').isDisabled(),true);assert.match(await g.page.locator('#account-error').textContent(),/尚未配置/);await g.page.screenshot({path:path.join(output,'guest-unconfigured.png')});await g.page.locator('[data-close]').click();
     // A missing cloud service never blocks the existing guest game.
     await require('./enter-lake.cjs')(g.page);assert.equal((await g.page.evaluate(()=>window.lakeside.getState())).storage.coins,0);

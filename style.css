@@ -449,3 +449,10 @@ body:has(#waiting-pond:is([data-state="book"],[data-state="catch"])) .pond-activ
 .fish-distance.snack-target,.net-spot.snack-target{background:#18302eed;color:#fff9de;border:1px solid #ffe490;border-radius:999px;font-weight:600}
 .fish-distance.snack-target::after{content:"";position:absolute;left:50%;top:calc(100% + 12px);transform:translate(-50%,-50%);width:7px;height:7px;background:#fff4a9;border:2px solid #18302e;border-radius:50%;box-shadow:0 0 0 2px #fff9de}
 .net-spot.snack-target{border-width:3px;box-shadow:0 0 0 4px #18302e80,0 3px 15px #0006}
+
+.account-top #account-name{margin:0 0 4px;overflow-wrap:anywhere}
+.account-secret{display:flex;align-items:center;gap:8px;font-size:12px;color:#53645c}
+.account-secret span{letter-spacing:2px;color:#30493f}
+.account-password-field{position:relative}
+.account-dialog .account-password-field input:not([type=checkbox]){padding-right:92px}
+.account-dialog #account-show-input{position:absolute;right:5px;top:50%;transform:translateY(-50%);margin:0;padding:7px 10px;background:#e5efea;color:#24493e;border:0;font-size:13px}

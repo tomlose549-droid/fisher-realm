@@ -11,3 +11,61 @@
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 
 .reward-form{display:grid;gap:12px;margin-top:26px;border-top:1px solid var(--line);padding-top:18px}.reward-form label{display:grid;gap:7px}.reward-form [hidden]{display:none}.reward-form select,.reward-form input{max-width:100%;width:100%}
+
+/* Terminal rain. Only the clipped strips move, never the directory rows. */
+.console-hero{position:relative;isolation:isolate}
+.console-hero .hero-glyph{
+  background:radial-gradient(ellipse,#06140efe 15%,#06160bcc 56%,transparent 82%);
+  color:#95ffc0;text-shadow:0 0 14px #49f88a99
+}
+.digit-rain{
+  position:relative;overflow:hidden;contain:strict;pointer-events:none;user-select:none;
+  mask-image:linear-gradient(transparent,#000 14%,#000 78%,transparent);
+}
+.console-hero>.digit-rain{
+  position:absolute;inset:0 0 0 24%;z-index:-1;
+  background:radial-gradient(ellipse at 72% 48%,#139d5030,transparent 66%);
+  mask-image:linear-gradient(transparent,#000 14%,#000 82%,transparent),
+    linear-gradient(90deg,transparent,#000 33%,#000 85%,#0008);
+  mask-composite:intersect;
+}
+.console-sidebar>.digit-rain{flex:1 1 0;min-height:0;margin-top:12px;opacity:.56}
+.digit-rain span{
+  position:absolute;bottom:100%;width:1em;white-space:pre;text-align:center;
+  font:600 12px/16px var(--mono);color:transparent;
+  background:linear-gradient(transparent,#09884999 32%,#28de77b8 78%,#6cff9f 92%,#e0fff3);
+  background-clip:text;transform:translateY(calc(100% + var(--start)));
+  animation:digit-descent linear infinite;
+}
+.digit-rain span:nth-child(3n){font-size:10px;line-height:14px;opacity:.58}
+.digit-rain span:nth-child(5n){background-image:linear-gradient(transparent,#10775580,#16daafcc 86%,#a8fff5)}
+.digit-rain span:nth-child(7n){font-size:14px;line-height:18px;filter:drop-shadow(0 0 4px #32fe8155)}
+@keyframes digit-descent{
+  from{transform:translateY(0)}
+  to{transform:translateY(calc(100% + 100cqh))}
+}
+.digit-rain{container-type:size}
+.digits-paused .digit-rain span,.digit-rain.offscreen span{animation-play-state:paused}
+#digit-toggle{
+  white-space:nowrap;font:12px/1.2 var(--mono);border-radius:3px;
+  color:#94ebba;border:1px solid #295b42;background:#07190f;padding:7px 11px;
+}
+#digit-toggle:hover,#digit-toggle:focus-visible{color:#d9ffe9;border-color:#56e583}
+@media(max-width:1000px){
+  .console-hero>.digit-rain{left:37%}
+  .digit-rain span:nth-child(3n){display:none}
+}
+@media(max-width:800px){
+  .console-sidebar>.digit-rain{display:none}
+  .console-hero>.digit-rain{left:45%}
+  .console-topbar{flex-wrap:wrap;gap:8px}
+}
+@media(max-width:600px){
+  .console-hero>.digit-rain{left:62%;opacity:.72}
+  .digit-rain span:not(:nth-child(4n+1)){display:none}
+  #digit-toggle{font-size:10px;padding:6px 8px}
+}
+@media(prefers-reduced-motion:reduce){
+  .digit-rain span{animation:none!important;transform:translateY(calc(100% + 50cqh + var(--start)))}
+  #digit-toggle{display:none}
+}

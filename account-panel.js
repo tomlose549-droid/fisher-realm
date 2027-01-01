@@ -11,12 +11,16 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
   dialog.innerHTML=`<header><div><p>FISHER REALM · ACCOUNT</p><h2>好友与账号</h2></div><button type="button" data-close aria-label="关闭账号界面">×</button></header>
     <p class="account-stage">好友与纯文字聊天已开放。好友赠礼已开放，礼物盒点击领取。</p>
     <p id="account-sync-status" role="status"></p><p id="account-error" role="alert"></p>
-    <section id="account-current" hidden><div class="account-top"><h3 id="account-name"></h3><button id="account-change" type="button">换账号</button></div><div id="social-root"></div>
+    <section id="account-current" hidden><div class="account-top"><div><h3 id="account-name"></h3>
+      <small class="account-secret">密码 <span aria-hidden="true">••••••••</span> 已隐藏</small></div>
+      <button id="account-change" type="button">换账号</button></div><div id="social-root"></div>
     <h4>云存档管理</h4><p>此账号最多3个独立存档，可在其他电脑登录继续游玩。</p><div id="account-slots"></div>
     <button id="account-new-save" type="button">新建存档</button><button id="account-logout" type="button">保存并返回游客</button></section>
     <form id="account-login"><h3>登录／创建账号</h3><p>新名字会创建账号；已有名字请填写原密码。一个浏览器累计最多创建2个账号。</p>
     <label>名字（最多10个字符）<input id="account-login-name" name="username" autocomplete="username" maxlength="40" required></label>
-    <label>密码（6–10位数字）<input id="account-login-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{6,10}" maxlength="10" required></label>
+    <label for="account-login-password">密码（6–10位数字）</label>
+    <div class="account-password-field"><input id="account-login-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{6,10}" maxlength="10" required>
+      <button id="account-show-input" type="button" aria-controls="account-login-password">显示密码</button></div>
     <label class="account-import"><input id="account-import" type="checkbox">将本机游客旧档一次性绑定到这个账号</label><p id="account-import-note">仅空白账号可以迁入。绑定后不能再迁给第二个账号；本机游客资料保留备份。</p>
     <button id="account-login-submit" type="submit">登录／创建账号</button></form>
     <footer><button id="account-retry" type="button">重试同步</button><button id="account-backup" type="button">导出本机备份</button><button id="account-takeover" type="button">在此设备接管，使用云端存档</button><button id="account-reload" type="button" hidden>重新加载</button></footer>`;
@@ -76,7 +80,14 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
       needsReload=true;if(!(await account.flush()))throw Error('变更已保留本机，请重试同步，勿重复创建。');reload();
     });
   }
-  form.addEventListener('submit',event=>{event.preventDefault();void run(async()=>{
+  const entry=find('account-login-password'),reveal=find('account-show-input');
+  function showEntry(visible){
+    entry.type=visible?'text':'password';
+    reveal.textContent=visible?'隐藏密码':'显示密码';
+  }
+  reveal.addEventListener('click',()=>showEntry(entry.type==='password'));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)showEntry(false);});
+  form.addEventListener('submit',event=>{event.preventDefault();showEntry(false);void run(async()=>{
     const name=find('account-login-name').value.trim().normalize('NFC'),password=find('account-login-password').value;
     if(Array.from(name).length<1||Array.from(name).length>10||!/^[0-9]{6,10}$/.test(password))throw new CloudError('INVALID_CREDENTIALS');
     await settle();await account.login({name,password,importLegacy:find('account-import').checked});find('account-login-password').value='';reload();
@@ -97,7 +108,7 @@ export function createAccountPanel({account,getRuntime=()=>null,reload=()=>locat
   find('account-reload').addEventListener('click',reload);
   dialog.querySelector('[data-close]').addEventListener('click',()=>{if(!busy)dialog.close();});
   dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
-  dialog.addEventListener('close',()=>{social.close();find('account-login-password').value='';getRuntime()?.accountClose();});
+  dialog.addEventListener('close',()=>{social.close();showEntry(false);entry.value='';getRuntime()?.accountClose();});
   badge.addEventListener('click',open);
   for(const id of ['friends-toggle','world-account'])document.querySelector('#'+id)?.addEventListener('click',open);
   account.subscribe(status);

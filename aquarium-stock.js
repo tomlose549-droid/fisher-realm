@@ -11,6 +11,15 @@ export const residents={
   '白鮰':{length:.46,image:'white-catfish',layer:'中下层至贴底',motion:'whitecat'},
   '玛雅慈鲷':{length:.30,image:'mayan-cichlid',layer:'中下层及浅滩',motion:'maya'},
   '黄鲶':{length:.32,image:'yellow-bullhead',layer:'贴底',motion:'bullhead'},
+  '斑点叉尾鮰':{length:0.53,image:'channel-catfish',layer:'中下层至底层',motion:'channel'},
+  '地图鱼':{length:0.31,image:'oscar',layer:'中层',motion:'oscar'},
+  '美洲鳗鲡':{length:0.61,image:'american-eel',layer:'近底及中下层',motion:'eel'},
+  '行走鲶':{length:0.37,image:'walking-catfish',layer:'贴底及浅滩',motion:'walking'},
+  '湖吸口鱼':{length:0.34,image:'lake-sucker',layer:'水底及草间',motion:'sucker'},
+  '金色闪光鲦':{length:0.14,image:'shiner',layer:'中上层',motion:'shiner'},
+  '大口黑鲈':{length:0.43,image:'largemouth-bass',layer:'中层及遮蔽物旁',motion:'bass'},
+  '弓鳍鱼':{length:0.5,image:'bowfin',layer:'中下层及草泽',motion:'bowfin'},
+  '非洲宝石慈鲷':{length:0.15,image:'african-jewel-cichlid',layer:'中下层及浅滩',motion:'jewel'},
   '豹纹翼甲鲶':{length:.42,image:'leopard-pleco',layer:'底层',bottom:true}
 };
 export const stockable=item=>item&&Object.hasOwn(residents,item.name)&&typeof item.id==='string'&&/^[1-9]\d*$/.test(item.id)&&Number.isSafeInteger(+item.id);

@@ -1,12 +1,14 @@
 """River collection. Section and fin coordinates are fractions of total length."""
 from math import sin, cos, pi
 import numpy as np
+import aquarium_backwater as lake
 
-CATS = {'white-catfish','yellow-bullhead'}
+CATS = {'white-catfish','yellow-bullhead',lake.CHANNEL,lake.WALK}
 # length in metres, transverse sections (station, crown, belly, half-beam),
 # eye (x, elevation, iris, socket, pupil), iris tint, caudal spread and fork,
 # dorsal / anal fins (start, end, height, sweep, ray count).
 RIVER = {
+    **lake.BACKWATER,
     'european-perch':(.32,[
         (0,.006,-.025,.012),(.1,.064,-.074,.052),(.28,.151,-.112,.087),
         (.43,.16,-.13,.087),(.62,.112,-.115,.066),(.76,.053,-.058,.035),(.85,.04,-.04,.018)],
@@ -46,6 +48,7 @@ RIVER = {
 
 # Back, flank, belly, fin membrane, fin rays
 PALETTES = {
+    **lake.COLORS,
     'european-perch':('333b25','baa24e','fff1d8','a32c0b','ffb239'),
     'redear':('3c3424','bc9952','ffa829','564024','d9b85c'),
     'grass-carp':('393826','aba182','eae4dd','554a38','c1b598'),
@@ -61,6 +64,8 @@ def palette(name):
 
 
 def river_skin(name,u,s,grain,noise,relief,rough,mix,smooth):
+    if name in lake.BACKWATER:
+        return lake.skin(name,u,s,grain,noise,relief,rough,mix,smooth,palette(name))
     back,flank,belly,_,_=palette(name)
     color=mix(back,flank,smooth(.03,.54,s))
     color=mix(color,belly,smooth(.45,.83,s))
@@ -98,6 +103,8 @@ def river_skin(name,u,s,grain,noise,relief,rough,mix,smooth):
 
 
 def river_fins(name,kind,u,v,ray,noise,weave,mix,smooth):
+    if name in lake.BACKWATER:
+        return lake.web(name,kind,u,v,ray,noise,weave,mix,smooth,palette(name))
     _,_,_,dark,light=palette(name)
     if name=='european-perch' and kind=='sail':
         dark,light=[.24,.219,.13],[.9,.792,.48]
@@ -110,7 +117,10 @@ def river_fins(name,kind,u,v,ray,noise,weave,mix,smooth):
 
 
 def river_fans(name,path,fan,sections,spine,hinged):
-    _,_,_,_,(spread,fork),fins=RIVER[name]
+    _,_,_,_,caudal,fins=RIVER[name]
+    spread,fork=caudal or (0,0)
+    def body(x):
+        return lake.chain_weight(x) if name in lake.FLEX else spine(x,False)
     # Use the longest exposed ray, allowing for rounded corners and the lips.
     taper=.034 if name in CATS or name in ('redear','bluegill') else .013
     def margin(a):
@@ -121,8 +131,11 @@ def river_fans(name,path,fan,sections,spine,hinged):
         edge=origin+margin(a)
         x=.792+(edge-.792)*v
         y=a*(.042+(spread-.042)*v)*(1-.12*v*abs(a)**8)
-        return (x,y,.004*v*r),spine(x,False)
-    fan(18,tail,'tail')
+        return (x,y,.004*v*r),body(x)
+    if name==lake.EEL:
+        lake.eel_fringe(fan,path,sections)
+    else:
+        fan(18,tail,'tail')
     for start,end,height,sweep,n in fins:
         def sail(u,v,r):
             root=start+(end-start)*u
@@ -132,19 +145,32 @@ def river_fans(name,path,fan,sections,spine,hinged):
             shape=(.12+.88*sin(pi*u)**.51) if not spiny else (.79+.28*sin(pi*u)-.32*u)
             if name in ('bluegill','redear') and start>.48:
                 shape=.16+.95*sin(pi*u)**.64+.16*u
+            if name=='oscar':
+                shape=.15+1.13*sin(pi*u)**.64+.37*u
             if name=='mayan-cichlid' and start>.4:
                 shape=.25+.83*u
             if spiny and name=='european-perch':
                 shape*=.72+.28*r*v+.28*(1-v)
             x=root+sweep*v*(.62+.65*u)
-            bones=spine(root,False)
-            if upper and start<.4:
+            if name=='oscar':
+                x+=.076*v*sin(pi*u)**2
+                y*=1-.27*v*u**4
+            bones=body(root)
+            if name in lake.RIBBONS and (upper or name=='oscar'):
+                bones=lake.ribbon(name,root,v,upper,bones)
+            elif name not in lake.FLEX and upper and start<.4:
                 bones=hinged(bones,'Dorsal',v*.98)
             return (x,y+height*shape*v,.003*r*v),bones
         fan(n,sail,'pair' if name=='european-perch' and height<0 else 'sail')
     for side,k in [('L',1),('R',-1)]:
         for pelvic in (False,True):
+            if pelvic and name in lake.FLEX:
+                continue
             x0=(.437 if name in CATS or name=='grass-carp' else .297) if pelvic else .254
+            if name==lake.EEL:
+                x0=.151
+            elif name in (lake.SUCKER,'shiner','bowfin') and pelvic:
+                x0=.412
             _,low,width=sections(path,x0)
             def pair(u,v,r):
                 wide=sin(pi*u)**.56
@@ -158,18 +184,29 @@ def river_fans(name,path,fan,sections,spine,hinged):
                     if name in CATS:
                         y=low*.48-.017*v-.061*u*v
                         z+=v*(u-.29)*.108
+                if name==lake.EEL:
+                    x=x0+.51*(x-x0)
+                    y*=.44
+                    z=width*.91+.45*(z-width*.91)
                 bone=('Ventral' if pelvic else 'Pectoral')+side
-                return (x,y,k*z),hinged(spine(x0,False),bone,min(1,v*1.4))
+                return (x,y,k*z),hinged(body(x0),bone,min(1,v*1.4))
             fan(11,pair)
 
 
-def barbels(face,k,rgb):
+def barbels(face,k,rgb,name):
     for i,(reach,drop,bend) in enumerate([(.126,.148,.102),(.061,.133,.004),(.035,.152,-.01),(.074,-.069,-.009)]):
         def filament(u,v):
             radius=.0044*(1-.953*u)
             x=.041+bend*u*u-.038*sin(pi*u)+radius*cos(2*pi*v)
             y=(-.029 if i!=3 else .013)-drop*u+.009*sin(pi*u)+radius*sin(2*pi*v)
             z=k*((.046 if i in (0,3) else .019*i)+reach*u)
+            if name in (lake.CHANNEL,lake.WALK):
+                # Long probing maxillary barbels, two shorter pairs below.
+                y*=.71 if name==lake.CHANNEL else .61
+                x+=.016*(1-u)
+                if name==lake.WALK:
+                    x-=.092*u if i==0 else .024*u
+                    z*=1+.46*u
             color=rgb(0xb99562 if i in (1,2) else 0x4c3826)
             return (x,y,z),color,{'Head':1-u,('WhiskerL' if k>0 else 'WhiskerR'):u}
         face.grid(24,8,filament,reverse=k<0)

@@ -5,6 +5,7 @@ import {createPlayerStorage} from '../player-storage.js';
 import {estateFrom,layoutFrom} from '../aquarium-layout.js';
 import {residents,stocked} from '../aquarium-stock.js';
 import {habitat,swimmer} from '../aquarium-swim.js';
+import {poseFish} from '../rendering/aquarium-fish.js';
 import {sandGrid} from '../aquarium-plots.js';
 import {readFileSync} from 'node:fs';
 
@@ -167,7 +168,7 @@ test('pleco aligns its mouth over a measured rock or wood crest and rests there'
 });
 
 test('freshwater fish keep the same physical IDs when moved into a tank and back',()=>{
-  for(const name of ['尼罗罗非鱼','普通鲤鱼','黑莓鲈']){
+  for(const name of Object.keys(residents)){
     const {room,storage,estate,tank,item}=session(name);
     assert.ok(room.save(estate).ok);
     const reload=createSaveSlots({storage});
@@ -255,6 +256,69 @@ test('river fish use distinct depth bands, coordinated strikes and directed hove
   assert.ok(patrol.some((q,i)=>i>0&&q.x===patrol[i-1].x&&Math.abs(q.yaw-patrol[i-1].yaw)>.045));
 });
 
+function observations(name,steps,items=[]){
+  const tank={...layoutFrom().objects[0],resident:{name,id:'8'},items};
+  const pool=habitat(tank),sim=swimmer(pool,1337);
+  return {pool,frames:Array.from({length:steps},()=>({...sim.step(.04)}))};
+}
+
+test('eel and bowfin reverse wave direction, with distinct spine and dorsal propulsion',()=>{
+  for(const name of ['美洲鳗鲡','弓鳍鱼']){
+    const spec=residents[name],{frames}=observations(name,1500);
+    assert.ok(frames.some((q,i)=>q.state==='reverse'&&q.wave<frames[i-1].wave));
+    const glide=frames.find((q,i)=>i>20&&q.state==='glide'&&q.drive>.13&&Math.abs(q.curve)<.05);
+    assert.ok(glide);
+    const bytes=readFileSync(new URL('../aquarium-models/'+spec.image+'.glb',import.meta.url));
+    const gltf=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+    const bones=gltf.skins[0].joints.map(i=>({
+      isBone:true,name:gltf.nodes[i].name,rotation:{},position:{x:0},scale:{}
+    }));
+    const actor=poseFish({traverse:fn=>bones.forEach(fn)},spec);
+    actor.animate(glide);
+    if(spec.motion==='eel'){
+      const waves=bones.filter(b=>b.name.startsWith('Wave')).sort((a,b)=>+a.name.slice(4)-b.name.slice(4));
+      const bends=waves.map(b=>b.rotation.z);
+      assert.ok(bends.filter((v,i)=>i&&v*bends[i-1]<0).length>=3);
+      assert.ok(Math.max(...bends.slice(-6).map(Math.abs))>Math.max(...bends.slice(0,5).map(Math.abs)));
+    }else{
+      const fan=bones.filter(b=>b.name.startsWith('Ribbon')).map(b=>b.rotation.x);
+      assert.ok(Math.min(...fan)<-.3&&Math.max(...fan)>.3);
+      assert.ok(Math.abs(bones.find(b=>b.name==='Back').rotation.z)<.025);
+    }
+  }
+});
+
+test('air breathers touch the surface and return, and avoid shallow-water lunges',()=>{
+  for(const name of ['行走鲶','弓鳍鱼']){
+    const {pool,frames}=observations(name,2000);
+    const peak=frames.findIndex(q=>q.state==='surface'&&q.gulp>.95);
+    assert.ok(peak>0);
+    const q=frames[peak];
+    assert.ok(Math.abs(pool.water-q.y-.504*pool.L*Math.sin(q.pitch))<.013);
+    assert.ok(frames.slice(peak).some(q=>q.pitch<-.9));
+    assert.ok(frames.slice(peak).some(q=>q.state==='glide'&&q.y<pool.water*.59));
+    const tank={...layoutFrom().objects[0],items:[],fill:44,resident:{name,id:'4'}};
+    const sim=swimmer(habitat(tank));
+    for(let i=0;i<990;i++)assert.notEqual(sim.step(.04).state,'surface');
+  }
+});
+
+test('sucker pulses at the sand, bass stalks before opening its mouth, catfish travels far',()=>{
+  const {frames,pool}=observations('湖吸口鱼',80);
+  const pulses=frames.filter(q=>q.feed>.99&&q.gulp>.95);
+  assert.ok(pulses.length>=2);
+  for(const q of pulses){
+    const disc=q.y-pool.L*(.465*Math.sin(-q.pitch)+.065*Math.cos(q.pitch));
+    assert.ok(Math.abs(disc-pool.sand(q.x,q.z))<.002);
+  }
+  const bass=observations('大口黑鲈',1000).frames;
+  const p=bass.findIndex(q=>q.state==='sprint');
+  assert.ok(p>24&&bass[p-24].state==='stalk');
+  assert.ok(bass.slice(p,p+15).some(q=>q.gulp>.7));
+  const cat=observations('斑点叉尾鮰',700);
+  assert.ok(cat.frames.some(q=>Math.abs(q.x-cat.pool.start.x)>2*cat.pool.L));
+});
+
 for(const [name,spec] of Object.entries(residents)){
   test(name+' ships a metre-scale Blender rig with textured skin, eyes and translucent fins',()=>{
     const bytes=readFileSync(new URL('../aquarium-models/'+spec.image+'.glb',import.meta.url));
@@ -272,12 +336,17 @@ for(const [name,spec] of Object.entries(residents)){
     const iris=gltf.accessors[cornea.primitives[0].attributes.POSITION];
     const diameter=(iris.max[0]-iris.min[0])/spec.length;
     const eyeWidth={tilapia:74/1477,'leopard-pleco':40/1445,'common-carp':.026,'nile-tilapia':.042,blackberry:.05,
-      'european-perch':.042,redear:.048,'grass-carp':.022,bluegill:.058,'white-catfish':.024,'mayan-cichlid':.052,'yellow-bullhead':.03};
+      'european-perch':.042,redear:.048,'grass-carp':.022,bluegill:.058,'white-catfish':.024,'mayan-cichlid':.052,'yellow-bullhead':.03,
+      'channel-catfish':.028,oscar:.056,'american-eel':.017,'walking-catfish':.022,'lake-sucker':.03,
+      shiner:.044,'largemouth-bass':.036,bowfin:.024,'african-jewel-cichlid':.054};
     assert.ok(Math.abs(diameter-eyeWidth[spec.image])<.0001);
     assert.equal(surface('Fins').alphaMode,'BLEND');
     assert.ok(surface('Fins').pbrMetallicRoughness.baseColorTexture);
     const joints=gltf.skins[0].joints.map(i=>gltf.nodes[i].name);
-    if(['whitecat','bullhead'].includes(spec.motion))assert.ok(joints.includes('WhiskerL')&&joints.includes('WhiskerR'));
+    if(['eel','walking'].includes(spec.motion))for(let i=1;i<=17;i++)assert.ok(joints.includes('Wave'+i));
+    if(spec.motion==='bowfin')for(let i=0;i<13;i++)assert.ok(joints.includes('Ribbon'+i));
+    if(spec.motion==='oscar')for(let i=0;i<7;i++)assert.ok(joints.includes('Skirt'+i)&&joints.includes('Ribbon'+i));
+    if(['whitecat','bullhead','walking','channel'].includes(spec.motion))assert.ok(joints.includes('WhiskerL')&&joints.includes('WhiskerR'));
     if(spec.motion==='crappie')for(const label of ['Sail','Anal']){
       for(let i=0;i<3;i++)assert.ok(joints.includes(label+i));
     }
@@ -296,7 +365,7 @@ for(const [name,spec] of Object.entries(residents)){
     const tank=layoutFrom().objects[0];
     tank.resident={name,id:'1'};
     assert.ok(habitat({...tank,fill:5}).error);
-    assert.equal(!habitat({...tank,type:'nano',items:[]}).error,['crappie','redear','bluegill','maya'].includes(spec.motion));
+    assert.equal(!habitat({...tank,type:'nano',items:[]}).error,['crappie','redear','bluegill','maya','oscar','shiner','jewel'].includes(spec.motion));
     const pool=habitat(tank),sim=swimmer(pool,1337),states=new Set();
     let fold=0,maxHeight=0;
     for(let i=0;i<2500;i++){
@@ -307,14 +376,19 @@ for(const [name,spec] of Object.entries(residents)){
       assert.ok(q.y>=pool.floor(q.x,q.z).y+pool.belly-1e-6);
     }
     const expected=new Set(['rest','turn','glide']);
-    if(spec.motion!=='whitecat')expected.add(spec.bottom?'surface':spec.motion==='carp'?'feed':'sprint');
+    if(spec.motion==='eel')expected.add('reverse');
+    else if(spec.motion==='walking')expected.add('surface');
+    else if(spec.motion!=='whitecat')expected.add(spec.bottom?'surface':spec.motion==='carp'?'feed':'sprint');
+    if(spec.motion==='sucker')expected.add('feed');
+    if(spec.motion==='bass')expected.add('stalk');
+    if(spec.motion==='bowfin')expected.add('surface').add('reverse');
     if(spec.motion==='perch')expected.add('lock');
     if(spec.motion==='bluegill')expected.add('reverse').add('spin');
     assert.deepEqual(states,expected);
     if(spec.bottom){
       assert.ok(maxHeight>pool.water-.51*pool.L);
       assert.ok(Math.abs(pool.start.y-.075-pool.belly)<1e-5);
-    }else if(!['carp','whitecat'].includes(spec.motion))assert.ok(fold>.7);
+    }else if(!['carp','whitecat','walking','eel'].includes(spec.motion))assert.ok(fold>.7);
     const round=habitat({...tank,type:'round',items:[]}),loop=swimmer(round);
     for(let i=0;i<1200;i++){
       const p=loop.step(.08);

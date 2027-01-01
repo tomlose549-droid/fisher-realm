@@ -355,6 +355,37 @@ function foliageMesh(g,time,{positions,colors,motion,indices}){
   };
   mesh(g,geo,mat);
 }
+// A single small, deterministic spray at the carp's lips. No writes to the
+// sculpted substrate, and no per-frame particle allocations.
+function foragingSand(g){
+  const geo=new T.BufferGeometry(),r=seed(433),p=[];
+  for(let i=0;i<68;i++)p.push(r(),r(),r());
+  geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  const material=new T.ShaderMaterial({
+    uniforms:{phase:{value:0},strength:{value:0}},transparent:true,depthWrite:false,
+    vertexShader:`
+      uniform float phase, strength;
+      varying float opacity;
+      void main(){
+        float age=fract(position.x+phase*(1.1+.4*position.z));
+        float a=6.283*position.y;
+        float radial=(.01+age*.068)*(.43+position.z);
+        vec3 grain=vec3(cos(a)*radial,4.*age*(1.-age)*(.008+.035*position.z),sin(a)*radial);
+        vec4 mv=modelViewMatrix*vec4(grain,1.);
+        gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp((7.+position.z*14.)/max(.1,-mv.z),1.,6.);
+        opacity=strength*age*(1.-age)*1.9;
+      }`,
+    fragmentShader:`
+      varying float opacity;
+      void main(){
+        gl_FragColor=vec4(.84,.735,.52,opacity*(1.-smoothstep(.13,.5,distance(gl_PointCoord,vec2(.5)))));
+      }`});
+  const points=new T.Points(geo,material);
+  points.frustumCulled=false;
+  g.add(points);
+  return points;
+}
 function bubbles(g,w,d,r,time){
   const geo=new T.BufferGeometry(),p=[];
   for(let i=0;i<(w<1?14:w>=10?180:45);i++)p.push(w*(i%2?.28:-.28)+(r()-.5)*Math.min(w*.08,w>=10?.38:.06),r(),d*(.04+r()*.12));
@@ -846,6 +877,9 @@ export function createGallery(canvas,settings,fishModels){
       const g=group(node.root),spec=residents[ref.name],model=fishModels.create(spec);
       const shade=paint(128,64,(c,w,h)=>{
         wash(c,w/2,h/2,w/2,h/2,'#132a25bf');
+        if(spec.motion==='bullhead'||spec.motion==='whitecat'){
+          wash(c,w*.43,h*.5,w*.34,h*.35,'#251d11ea');
+        }
         if(spec.bottom){
           wash(c,w*.33,h*.5,w*.32,h*.36,'#19170ff5');
           wash(c,w*.145,h*.5,w*.09,h*.16,'#120e08fa');
@@ -855,7 +889,8 @@ export function createGallery(canvas,settings,fishModels){
         flat(0xffffff,{map:shade,transparent:true,depthWrite:false}));
       shadow.rotation.order='YXZ';shadow.rotation.x=-Math.PI/2;
       g.add(model.root);
-      node.fish={...model,shadow,g,id:ref.id,scope:createResourceScope(g)};
+      const silt=spec.motion==='carp'?foragingSand(g):null;
+      node.fish={...model,shadow,g,silt,id:ref.id,scope:createResourceScope(g)};
     }
     const fish=node.fish,key=JSON.stringify([tank.fill,tank.sculpt,tank.levels,tank.items]);
     if(fish.key===key)return;
@@ -878,6 +913,16 @@ export function createGallery(canvas,settings,fishModels){
     f.root.position.set(q.x,STAND+q.y,q.z);
     f.root.rotation.set(q.bank,q.yaw,-q.pitch,'YZX');
     f.animate(q);
+    if(f.silt){
+      f.silt.visible=q.feed>.9;
+      if(f.silt.visible){
+        const reach=f.pool.L*(.512*Math.cos(q.pitch)+.03*Math.sin(q.pitch));
+        const x=q.x-reach*Math.cos(q.yaw),z=q.z+reach*Math.sin(q.yaw);
+        f.silt.position.set(x,STAND+f.pool.sand(x,z),z);
+        f.silt.material.uniforms.phase.value=seconds;
+        f.silt.material.uniforms.strength.value=(q.feed-.9)*10*(.47+3.4*q.jaw);
+      }
+    }
     // The follow camera should not cancel the fish's fine hovering motions.
     if(!f.focus)f.focus=f.root.position.clone();
     const follow=1-Math.exp(-dt/.15),limit=f.pool.L*.11;
@@ -890,7 +935,8 @@ export function createGallery(canvas,settings,fishModels){
     f.shadow.position.set(q.x,STAND+ground+.002,q.z);
     f.shadow.rotation.y=q.yaw;
     const gap=Math.max(0,q.y-ground-f.pool.belly);
-    f.shadow.material.opacity=f.pool.bottom?.86*Math.exp(-gap*19):Math.max(0,.64-1.9*(q.y-ground));
+    const nearBed=f.pool.bottom||f.pool.motion==='bullhead'||f.pool.motion==='whitecat';
+    f.shadow.material.opacity=nearBed?.86*Math.exp(-gap*19):Math.max(0,.64-1.9*(q.y-ground));
     f.shadow.visible=f.shadow.material.opacity>0;
     if(!f.shadow.visible)return;
     const last=f.shadowPose;

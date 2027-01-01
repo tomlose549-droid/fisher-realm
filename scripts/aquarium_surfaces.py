@@ -1,5 +1,6 @@
 """Procedural surface maps for the Blender aquarium rigs. RGB is in display space."""
 import numpy as np
+from aquarium_river import RIVER, river_skin, river_fins
 
 PI = np.pi
 
@@ -166,7 +167,31 @@ def pleco(u, side, mottling, grain):
     return body, relief, roughness
 
 
-def skin_maps(armour):
+def freshwater_skin(name, color, side, u, v, grain, blotches):
+    # Retain the same UV space for the raised scales and painted pattern.
+    tone=color.mean(axis=2)
+    flank=smooth(.15,.29,u)*(1-smooth(.7,.94,side))
+    if name=='common-carp':
+        body=mix([.135,.084,.051],[.984,.694,.312],tone)
+        belly=smooth(.52,.92,side)
+        body=mix(body, tone[...,None]*[1.19,1.09,.86],belly)
+        line=np.exp(-((side-.467+.031*np.sin(7*u))/.012)**2)
+        return body-(.14*flank*line)[...,None]+.045*grain[...,None]+[.035,.038,.012]
+    if name=='nile-tilapia':
+        bars=(.5+.5*np.sin(86*u+1.3*side+.71*blotches))**2
+        body=mix([.058,.092,.113],[1.06,1.035,.921],tone)
+        body+=flank[...,None]*(.069-.193*bars+.052*grain)[...,None]
+        return body+(.065*np.sin(41*u+11*side)*flank)[...,None]*[.95,.73,-.13]
+    # Broken ink-black patches over gold and silver, smaller flecks on the back.
+    spots=field(u,v,46,53)+.41*field(u,v,79,54)+.25*blotches+.18*grain
+    mask=smooth(.015,.39,spots)*smooth(.11,.32,u)*(1-smooth(.63,.8,side))
+    mask+=.8*np.exp(-((u-.228+.09*(side-.33))/.017)**2-((side-.37)/.116)**2)
+    body=mix([.196,.195,.123],[1.45,1.34,.69],tone)
+    body=mix(body,tone[...,None]*[1.21,1.18,1.07],smooth(.45,.79,side))
+    return mix(body,[.04,.043,.055],np.clip(mask*.96,0,.96))+.067*grain[...,None]
+
+
+def skin_maps(armour,name=None):
     ny,nx = 768,1536
     v, u = np.mgrid[0:ny,0:nx]
     u, v = u/(nx-1)*.85, v/(ny-1)
@@ -175,7 +200,11 @@ def skin_maps(armour):
     grain = field(u,v,440,94)+.55*field(u,v,265,41)
     color, relief, roughness = (pleco if armour else tilapia)(u,side,blotches,grain)
     # Contact shading under the orbital rim, with no painted pupil or catchlight.
-    x,_,_,r,_ = PLECO_EYE if armour else TILAPIA_EYE
+    if name in RIVER:
+        color, relief, roughness = river_skin(name,u,side,grain,blotches,relief,roughness,mix,smooth)
+    elif name in EYES:
+        color=freshwater_skin(name,color,side,u,v,grain,blotches)
+    x,_,_,r,_ = EYES.get(name,PLECO_EYE if armour else TILAPIA_EYE)
     y = .294 if armour else .363
     orbit = np.hypot((u-x)/r, (side-y)*(.293 if armour else .315)/r)
     color *= (1-.49*np.exp(-1.87*(orbit-.69)**2))[...,None]
@@ -197,9 +226,17 @@ TILAPIA_EYE = (.118, .036, 37/1477, 47/1477, 19/1477)
 PLECO_EYE = (.140, .043, 20/1445, 24/1445, 9.5/1445)
 
 
-def iris_map(armour):
+EYES = {
+    **{name:spec[2] for name,spec in RIVER.items()},
+    'nile-tilapia':(.117,.039,.021,.027,.0125),
+    'common-carp':(.098,.031,.013,.017,.007),
+    'blackberry':(.121,.027,.025,.032,.014),
+}
+
+
+def iris_map(armour,name=None):
     y,x = np.mgrid[-1:1:256j,-1:1:256j]
-    _,_,iris,_,pupil = PLECO_EYE if armour else TILAPIA_EYE
+    _,_,iris,_,pupil = EYES.get(name,PLECO_EYE if armour else TILAPIA_EYE)
     radius = np.hypot(x,y)
     angle = np.arctan2(y,x)
     phase = angle+.024*np.sin(7*angle+radius*14)
@@ -207,7 +244,13 @@ def iris_map(armour):
     grain = field(x,y,63,131)
     aperture = radius-pupil/iris
     ring = np.exp(-((aperture-.045)/.036)**2)
-    if armour:
+    if name in EYES:
+        hue=RIVER[name][3] if name in RIVER else {'nile-tilapia':[.68,.59,.42],'common-carp':[1,.76,.36],
+             'blackberry':[.98,.69,.136]}[name]
+        tone=mix([.068,.07,.05],hue,.6-.32*y+.37*fibers+.139*grain)
+        tone*=1-.48*np.exp(-((radius-.82)/.058)**2)[...,None]
+        tone+=ring[...,None]*[.48,.35,.128]
+    elif armour:
         # A small round pupil and narrow gold annulus on a dark flecked iris.
         tone = mix([.084,.063,.058],[.434,.351,.244],.36-.26*y+.45*fibers+.22*grain)
         tone += np.exp(-((radius-.81)/.075)**2)[...,None]*[.101,.094,.083]
@@ -227,7 +270,7 @@ def iris_map(armour):
 FIN_UV = {'sail':(0,0,512,256),'tail':(0,256,256,256),'pair':(256,256,256,256)}
 
 
-def fin_atlas(armour):
+def fin_atlas(armour,name=None):
     rgba = np.zeros((512,512,4))
     for kind,(x,y,w,h) in FIN_UV.items():
         v,u = np.mgrid[:h,:w]
@@ -253,6 +296,22 @@ def fin_atlas(armour):
             tone += (.427*ray+.056*noise+weave)[...,None]
             rim = smooth(.91,.996,v+.023*np.cos(lane*5))
             tone = mix(tone,[.884,.243,.156],rim*(.83 if kind=='tail' else .43))
+        if name in RIVER:
+            tone=river_fins(name,kind,u,v,ray,noise,weave,mix,smooth)
+        elif name=='common-carp':
+            tone=mix([.30,.152,.08],[.94,.664,.35],.28+.29*v+ray*.38+noise*.12+weave)
+            tone-=.12*np.sin(u*PI)[...,None]
+        elif name=='blackberry':
+            dots=smooth(.31,.57,np.sin(PI*lane)**2*np.sin(PI*along)**2+.16*noise)
+            if kind=='pair':
+                dots*=.25
+            tone=mix([.82,.715,.38 if kind=='pair' else .51],[.04,.055,.067],dots)
+            tone+=(.18*ray+.13*noise+weave-.145*v)[...,None]
+        elif name=='nile-tilapia':
+            bars=.27*np.cos(2*PI*along) if kind!='pair' else .04*np.cos(2*PI*along)
+            tone=mix([.122,.118,.106],[.744,.692,.558],.41+bars+.12*noise+.23*ray)
+            if kind=='tail':
+                tone+=smooth(.78,1,v)[...,None]*[.25,.072,.039]
         if kind=='pair':
             socket = 1-smooth(.0,.18,v+.024*noise)
             tone = mix(tone,[.085,.058,.055],socket*.78)

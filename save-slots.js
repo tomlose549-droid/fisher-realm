@@ -1,6 +1,8 @@
 import {PLAYER_STORAGE_KEY} from './player-storage.js';
 import {DISCOVERIES_KEY} from './fish-discoveries.js';
 import {START,FULL,validMask} from './aquarium-plots.js';
+import {availableStock,transferStock} from './aquarium-stock.js';
+import {returnFromTank,PlayerStorage} from './storage-rules.js';
 
 export const SAVE_SLOTS_KEY='fisher-realm-save-slots-v1',MAX_SAVE_SLOTS=3;
 const fields={[PLAYER_STORAGE_KEY]:'inventory',[DISCOVERIES_KEY]:'discoveries'};
@@ -46,6 +48,7 @@ export function createSaveSlots({storage=localStorage,now=()=>new Date().toISOSt
   }
   function action(fn){try{return fn();}catch(error){return {ok:false,error:error.message.includes('存档已')?error.message:'存档保存失败，本次操作未执行；请释放浏览器存储空间后重试。'};}}
   const adapter={
+    bindInventory(client){this.inventoryClient=client;},
     getItem(key){if(!Object.hasOwn(fields,key))throw Error('不支持的存档字段');const field=fields[key];return JSON.stringify(activeSlot()?.data[field]??null);},
     setItem(key,text){
       if(!Object.hasOwn(fields,key))throw Error('不支持的存档字段');const field=fields[key];
@@ -58,6 +61,7 @@ export function createSaveSlots({storage=localStorage,now=()=>new Date().toISOSt
     get activeId(){return state.activeId;},
     snapshot:()=>structuredClone(state),
     aquarium:{
+      stock:()=>availableStock(activeSlot().data.inventory.storage),
       get unlocked(){return activeSlot()?.data.inventory.storage?.redemptions?.codes?.includes('LAND_LORD')===true;},
       read:()=>structuredClone(activeSlot()?.data.aquarium),
       save(layout){return action(()=>{
@@ -73,8 +77,15 @@ export function createSaveSlots({storage=localStorage,now=()=>new Date().toISOSt
           }
         }
         const next=structuredClone(state);
-        next.slots.find(s=>s.id===sessionId).data.aquarium=structuredClone(layout);
+        const data=next.slots.find(s=>s.id===sessionId).data;
+        const result=transferStock(data.inventory.storage,layout,returnFromTank);
+        if(!result.ok)return result;
+        const client=adapter.inventoryClient;
+        if(result.changed&&client?.dirty())return {ok:false,error:'仓库还有未保存的变更，请稍后重试。'};
+        const model=result.changed&&client?new PlayerStorage(data.inventory):null;
+        data.aquarium=structuredClone(layout);
         commit(next);
+        if(model)client.replace(model);
         return {ok:true};
       });}
     },

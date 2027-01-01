@@ -1,6 +1,6 @@
 {
   "name": "lakeside-fishing",
-  "version": "0.128.0",
+  "version": "0.129.0",
   "private": true,
   "type": "module",
   "description": "湖畔慢时光：第一人称 3D 钓鱼场景",
@@ -76,6 +76,9 @@
       "aquarium.js",
       "aquarium-furniture.js",
       "aquarium-layout.js",
+      "aquarium-stock.js",
+      "aquarium-swim.js",
+      "rendering/aquarium-fish.js",
       "aquarium-plots.js",
       "aquarium-land-ui.js",
       "rendering/aquarium.js",

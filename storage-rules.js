@@ -17,12 +17,26 @@ const overlaps=(items,item,x,y)=>items.some(other=>{
   return x<other.x+b.w&&x+a.w>other.x&&y<other.y+b.h&&y+a.h>other.y;
 });
 
+export function returnFromTank(boxes,item,home){
+  function tryCell(box,x,y){
+    if(!box?.unlocked||!fits(item,x,y,BOX_SIZE,BOX_SIZE)||overlaps(box.items,item,x,y))return false;
+    box.items.push({...item,x,y});return true;
+  }
+  if(tryCell(boxes[home],item.x,item.y))return true;
+  for(const box of [boxes[home],...boxes.filter((b,i)=>b?.unlocked&&i!==home)]){
+    if(!box?.unlocked)continue;
+    for(let y=0;y<BOX_SIZE;y++)for(let x=0;x<BOX_SIZE;x++)if(tryCell(box,x,y))return true;
+  }
+  return false;
+}
+
 // Bag, pile, coins and all boxes form one transaction and one browser save.
 export class PlayerStorage{
   constructor(saved){
     this.inventory=new FishInventory({version:1,backpackLevel:saved?.version===1?saved.backpackLevel:undefined,items:[]});this.coins=0;this.activeBox=0;this.equipment={line:null,reel:null};this.pendingCast=null;this.castSequence=0;
     this.boxes=Array.from({length:BOX_COUNT},(_,i)=>({unlocked:i===0,items:[]}));
-    const used=new Set();let next=1;
+    this.aquariumFish=structuredClone(saved?.version===1?saved.storage?.aquariumFish??[]:[]);
+    const used=new Set(this.aquariumFish.map(i=>i.id));let next=1;
     const restore=raw=>{
       if(!known(raw))return null;
       let id=typeof raw.id==='string'&&/^[1-9]\d*$/.test(raw.id)&&Number.isSafeInteger(Number(raw.id))?raw.id:null;
@@ -68,13 +82,13 @@ export class PlayerStorage{
     while(used.has(String(next)))next++;this.inventory.nextId=next;
   }
   clone(){
-    const copy=Object.assign(Object.create(PlayerStorage.prototype),structuredClone({rodUpgraded:this.rodUpgraded,coins:this.coins,activeBox:this.activeBox,boxes:this.boxes,equipment:this.equipment,pendingCast:this.pendingCast,castSequence:this.castSequence,quests:this.quests,redemptions:this.redemptions}));
+    const copy=Object.assign(Object.create(PlayerStorage.prototype),structuredClone({aquariumFish:this.aquariumFish,rodUpgraded:this.rodUpgraded,coins:this.coins,activeBox:this.activeBox,boxes:this.boxes,equipment:this.equipment,pendingCast:this.pendingCast,castSequence:this.castSequence,quests:this.quests,redemptions:this.redemptions}));
     copy.inventory=Object.assign(Object.create(FishInventory.prototype),structuredClone(this.inventory));return copy;
   }
   addFish(name){
     if(!isCatchName(name))return {ok:false,error:'未知鱼种'};
     // Find the next unused ID across bag and boxes after migrating older saves.
-    const ids=new Set([...this.inventory.items,...this.boxes.flatMap(b=>b.items),...Object.values(this.equipment).filter(Boolean)].map(i=>i.id));
+    const ids=new Set([...this.aquariumFish,...this.inventory.items,...this.boxes.flatMap(b=>b.items),...Object.values(this.equipment).filter(Boolean)].map(i=>i.id));
     while(ids.has(String(this.inventory.nextId)))this.inventory.nextId++;
     const item=this.inventory.add(name);return item?{ok:true,item}:{ok:false,error:'未知鱼种'};
   }
@@ -85,7 +99,7 @@ export class PlayerStorage{
   receiveCatch(name){
     if(!isCatchName(name))return {ok:false,error:'无法识别这份礼物，请更新游戏后再试。'};
     const order=[this.activeBox,...this.boxes.map((_,i)=>i).filter(i=>i!==this.activeBox)].filter(i=>this.boxes[i].unlocked);
-    const ids=new Set([...this.inventory.items,...this.boxes.flatMap(b=>b.items),...Object.values(this.equipment).filter(Boolean)].map(i=>i.id));
+    const ids=new Set([...this.aquariumFish,...this.inventory.items,...this.boxes.flatMap(b=>b.items),...Object.values(this.equipment).filter(Boolean)].map(i=>i.id));
     for(const index of order)for(let y=0;y<BOX_SIZE;y++)for(let x=0;x<BOX_SIZE;x++){
       const probe={id:'',name};if(!fits(probe,x,y,BOX_SIZE,BOX_SIZE)||overlaps(this.boxes[index].items,probe,x,y))continue;
       let next=this.inventory.nextId;while(ids.has(String(next)))next++;
@@ -153,7 +167,7 @@ export class PlayerStorage{
     const meta=ITEMS[name];
     const boxes=structuredClone(this.boxes),order=[this.activeBox,...boxes.map((_,i)=>i).filter(i=>i!==this.activeBox)].filter(i=>boxes[i].unlocked);
     let remaining=quantity,nextId=this.inventory.nextId;
-    const ids=new Set([...this.inventory.items,...boxes.flatMap(box=>box.items),...Object.values(this.equipment).filter(Boolean)].map(item=>item.id));
+    const ids=new Set([...this.aquariumFish,...this.inventory.items,...boxes.flatMap(box=>box.items),...Object.values(this.equipment).filter(Boolean)].map(item=>item.id));
     if(meta.stackLimit>1)for(const index of order)for(const item of boxes[index].items){
       if(item.name!==name)continue;const moved=Math.min(remaining,meta.stackLimit-quantityOf(item));item.quantity=quantityOf(item)+moved;remaining-=moved;
     }
@@ -334,5 +348,5 @@ export class PlayerStorage{
   payMapEntry(cost){if(!validCoins(cost))return {ok:false,error:'入场费无效。'};if(this.coins<cost)return {ok:false,error:`金币不足，需要 ${cost} 金币。`};this.coins-=cost;return {ok:true,cost};}
   setCoins(value){if(!validCoins(value))return {ok:false,error:'请输入非负整数，且不超过 9007199254740991。'};this.coins=value;return {ok:true};}
   clearAll(){const removed=this.inventory.items.reduce((sum,item)=>sum+quantityOf(item),0);this.inventory.items=[];this.coins=0;this.rodUpgraded=false;return {ok:true,removed};}
-  serialize(){return {...this.inventory.serialize(),storage:{version:1,...(this.rodUpgraded?{rodUpgraded:true}:{}),...(this.redemptions.codes.length?{redemptions:structuredClone(this.redemptions)}:{}),...(hasQuestProgress(this.quests)?{quests:structuredClone(this.quests)}:{}),coins:this.coins,activeBox:this.activeBox,boxes:structuredClone(this.boxes),...((this.equipment.line||this.equipment.reel||this.equipment.seaReel||this.castSequence)?{equipment:structuredClone(this.equipment),castSequence:this.castSequence,pendingCast:this.pendingCast?{...this.pendingCast}:null}:{})}};}
+  serialize(){return {...this.inventory.serialize(),storage:{version:1,...(this.aquariumFish.length?{aquariumFish:structuredClone(this.aquariumFish)}:{}),...(this.rodUpgraded?{rodUpgraded:true}:{}),...(this.redemptions.codes.length?{redemptions:structuredClone(this.redemptions)}:{}),...(hasQuestProgress(this.quests)?{quests:structuredClone(this.quests)}:{}),coins:this.coins,activeBox:this.activeBox,boxes:structuredClone(this.boxes),...((this.equipment.line||this.equipment.reel||this.equipment.seaReel||this.castSequence)?{equipment:structuredClone(this.equipment),castSequence:this.castSequence,pendingCast:this.pendingCast?{...this.pendingCast}:null}:{})}};}
 }

@@ -179,14 +179,19 @@ async function run(action){
   try{
     if(action==='aquarium'){
       select(null);preload(null);
-      const {openAquarium}=await import('./aquarium.js');
+      const {openAquarium,loadFishModels}=await import('./aquarium.js');
       if(!cloudAccount.status().canPlay||document.querySelector('dialog[open]'))return;
       // Reuse an existing runtime's slot adapter so later inventory writes see the new revision.
       const store=game?.aquarium??createSaveSlots({storage:cloudAccount.storage}).aquarium;
-      aquarium=openAquarium(store,error=>{
-        aquarium=null;showWorld();aquariumButton.focus({preventScroll:true});
-        if(error)say(error);
-      });
+      const fishModels=await loadFishModels(store.stock());
+      if(!cloudAccount.status().canPlay||document.querySelector('dialog[open]')){fishModels?.dispose();return;}
+      try{
+        aquarium=openAquarium(store,error=>{
+          fishModels?.dispose();
+          aquarium=null;showWorld();aquariumButton.focus({preventScroll:true});
+          if(error)say(error);
+        },fishModels);
+      }catch(error){fishModels?.dispose();throw error;}
       root.hidden=true;
       return;
     }

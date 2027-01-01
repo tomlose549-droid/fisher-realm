@@ -7,6 +7,9 @@ export function createPlayerStorage({storage=localStorage,getMapId=()=>null,onSa
   let model=new PlayerStorage(saved),dirty=false;const listeners=new Set();
   function persist(next){try{storage.setItem(PLAYER_STORAGE_KEY,JSON.stringify(next.serialize()));return true;}catch{onSaveError();return false;}}
   function publish(){for(const listener of listeners)listener(model);}
+  // Aquarium swaps share one slot commit with the layout. Update the live
+  // warehouse only after that commit so the next catch cannot restore a copy.
+  storage.bindInventory?.({dirty:()=>dirty,replace(next){model=next;publish();}});
   return {
     get water(){return waterForMap(getMapId());},
     get model(){return model;},

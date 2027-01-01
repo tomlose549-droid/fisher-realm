@@ -1,0 +1,48 @@
+// Stored references are per physical item, never a species unlock.
+export const residents={
+  '罗非鱼':{length:.35,image:'tilapia',layer:'中下层'},
+  '豹纹翼甲鲶':{length:.42,image:'leopard-pleco',layer:'底层',bottom:true}
+};
+export const stockable=item=>item&&Object.hasOwn(residents,item.name)&&typeof item.id==='string'&&/^[1-9]\d*$/.test(item.id)&&Number.isSafeInteger(+item.id);
+export function stocked(layout){
+  return (layout?.plots??[layout]).flatMap(p=>(p?.objects??[]).filter(o=>o?.resident).map(o=>o.resident));
+}
+
+export function availableStock(storage){
+  const result=[];
+  for(const [box,b] of (storage?.boxes??[]).entries()){
+    if(!b?.unlocked||!Array.isArray(b.items))continue;
+    for(const item of b.items)if(stockable(item))result.push({...item,box});
+  }
+  return result.concat(structuredClone(storage?.aquariumFish??[]));
+}
+
+// Work on a cloned slot, releasing outgoing warehouse spaces before any
+// returns. Preserve the entire item, including gift origin and original cell.
+export function transferStock(storage,layout,place){
+  const desired=stocked(layout),previous=storage?.aquariumFish??[];
+  if(!desired.length&&!previous.length)return {ok:true,changed:false};
+  const available=new Map();
+  for(const item of availableStock(storage)){
+    if(!stockable(item)||available.has(item.id))return {ok:false,error:'仓库鱼只记录异常，已停止保存以保护存档。'};
+    available.set(item.id,item);
+  }
+  const next=[];
+  for(const ref of desired){
+    const item=available.get(ref.id);
+    if(!stockable(ref)||!item||item.name!==ref.name)return {ok:false,error:'这条鱼已被使用或不在仓库，请重新选择。'};
+    next.push(item);available.delete(ref.id);
+  }
+  const ids=new Set(next.map(item=>item.id));
+  if(previous.length===ids.size&&previous.every(item=>ids.has(item.id)))return {ok:true,changed:false};
+  for(const box of storage.boxes)if(box?.unlocked)box.items=box.items.filter(i=>!ids.has(i.id));
+  const returns=previous.filter(item=>!ids.has(item.id));
+  // The deeper pleco needs two rows. Reserve those spaces before single rows.
+  returns.sort((a,b)=>residents[b.name].length-residents[a.name].length);
+  for(const {box,...item} of returns){
+    if(!place(storage.boxes,item,box))return {ok:false,error:'仓库没有足够的连续空格，鱼仍在原缸。请整理仓库后再试。'};
+  }
+  if(next.length)storage.aquariumFish=next;
+  else delete storage.aquariumFish;
+  return {ok:true,changed:true};
+}

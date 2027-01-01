@@ -5,6 +5,7 @@ import {createPlayerStorage} from '../player-storage.js';
 import {estateFrom,layoutFrom} from '../aquarium-layout.js';
 import {residents,stocked} from '../aquarium-stock.js';
 import {habitat,swimmer} from '../aquarium-swim.js';
+import {sandGrid} from '../aquarium-plots.js';
 import {readFileSync} from 'node:fs';
 
 function session(name='罗非鱼'){
@@ -97,6 +98,56 @@ test('full warehouse blocks removal or tank deletion until a contiguous space is
   assert.deepEqual(store.model.boxes[0].items.at(-1),item);
 });
 
+test('tilapia coasts into a living pause and bends through the next turn',()=>{
+  const tank=layoutFrom().objects[0];
+  tank.resident={id:'7',name:'罗非鱼'};
+  const pool=habitat(tank),s=swimmer(pool,1337);
+  const rest=[];
+  let prev={...s.pose},curve=0;
+  for(let i=0;i<1300;i++){
+    const q=s.step(.01);
+    if(i>100&&q.state==='rest'&&i<750)rest.push({...q});
+    if(q.state==='turn')curve=Math.max(curve,Math.abs(q.curve));
+    assert.ok(Math.abs(q.yaw-prev.yaw)<.09&&Math.abs(q.pitch-prev.pitch)<.035);
+    assert.ok(Math.abs(q.y-prev.y)<.008&&Math.abs(q.amplitude-prev.amplitude)<.03);
+    assert.ok(q.tail>prev.tail&&q.stroke>prev.stroke);
+    prev={...q};
+  }
+  assert.ok(rest.length>70&&curve>.55);
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  assert.ok(distance(rest[0],rest[40])>.009);
+  assert.ok(distance(rest[50],rest.at(-1))<.001);
+  const span=k=>Math.max(...rest.map(q=>q[k]))-Math.min(...rest.map(q=>q[k]));
+  assert.ok(span('pitch')>.01&&span('bank')>.01&&span('y')>.001);
+  assert.ok(span('y')<.016&&span('yaw')<.16);
+});
+
+test('pleco rests on the substrate, including an inclined sand bed, never a plant clearance volume',()=>{
+  for(const slope of [false,true]){
+    const tank=layoutFrom().objects[0];
+    tank.resident={id:'9',name:'豹纹翼甲鲶'};
+    if(slope){
+      tank.items=[];
+      const {cols,rows}=sandGrid(tank);
+      tank.sculpt=Array.from({length:cols*rows},(_,i)=>6+.36*(i%cols)+.34*Math.floor(i/cols));
+    }else tank.items=tank.items.filter(i=>i.type==='meadow');
+    const pool=habitat(tank),s=swimmer(pool,1337);
+    let rests=0;
+    for(let i=0;i<1200;i++){
+      const q=s.step(.04);
+      if(q.state!=='rest')continue;
+      rests++;
+      const lip=pool.L*.464,depth=pool.L*.072;
+      const ahead=lip*Math.cos(q.pitch)+depth*Math.sin(q.pitch);
+      const atMouth=pool.sand(q.x-ahead*Math.cos(q.yaw),q.z+ahead*Math.sin(q.yaw));
+      const gap=q.y+lip*Math.sin(q.pitch)-depth*Math.cos(q.pitch)-atMouth;
+      assert.ok(Math.abs(gap)<.002,'lip gap '+gap);
+      assert.equal(pool.floor(q.x,q.z).obstacle,null);
+    }
+    assert.ok(rests>75);
+  }
+});
+
 test('pleco aligns its mouth over a measured rock or wood crest and rests there',()=>{
   for(const type of ['rock','wood']){
     const tank=layoutFrom().objects[0];
@@ -108,7 +159,7 @@ test('pleco aligns its mouth over a measured rock or wood crest and rests there'
     for(let i=0;i<2000;i++){
       const q=fish.step(.04);
       if(q.state!=='rest'||Math.abs(q.y-pool.belly-tip.y)>.001)continue;
-      const mouthX=q.x-.45*pool.L*Math.cos(q.yaw),mouthZ=q.z+.45*pool.L*Math.sin(q.yaw);
+      const mouthX=q.x-.464*pool.L*Math.cos(q.yaw),mouthZ=q.z+.464*pool.L*Math.sin(q.yaw);
       if(Math.hypot(mouthX-tip.x,mouthZ-tip.z)<.01)frames++;
     }
     assert.ok(frames>50,type);

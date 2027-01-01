@@ -40,20 +40,37 @@ export function poseFish(root,spec){
   const {Back,Peduncle,Caudal,Dorsal,Jaw,PectoralL,PectoralR,VentralL,VentralR}=bones;
   const home=Dorsal.position.x,flat=spec.bottom;
   function animate(q){
-    const a=q.amplitude,t=q.tail;
-    Back.rotation.z=a*(flat?.23:.37)*Math.sin(t);
-    Peduncle.rotation.z=a*.82*Math.sin(t-.82);
-    Caudal.rotation.z=a*.92*Math.sin(t-1.69);
+    const a=q.amplitude,t=q.tail,bend=q.curve;
+    // A turning fish leads with its head. The plates restrict movement in
+    // the pleco's trunk, so most of the trailing curve is in its peduncle.
+    Back.rotation.z=a*(flat?.18:.39)*Math.sin(t)-bend*(flat?.095:.31);
+    Peduncle.rotation.z=a*.82*Math.sin(t-.82)-bend*(flat?.39:.32);
+    Caudal.rotation.z=a*.92*Math.sin(t-1.69)-bend*.23;
+    Peduncle.rotation.y=flat?-.043-.019*Math.sin(t*.61):.026*Math.sin(t*.76);
     Dorsal.scale.z=1-.8*q.fold;
+    Dorsal.rotation.x=.032*Math.sin(t-.57)+.085*bend;
     Dorsal.position.x=home+spec.length*q.fold*.084;
-    const left=Math.sin(q.stroke-.37),right=Math.sin(q.stroke+.37);
-    PectoralL.rotation.z=-(flat?.061:.38)*left;
-    PectoralR.rotation.z=(flat?.061:.38)*right;
-    PectoralL.rotation.x=(flat?.023:.117)*Math.cos(q.stroke);
-    PectoralR.rotation.x=-PectoralL.rotation.x;
+    const spread=flat?.047+.18*q.drive:.29+.09*q.settle-.14*q.drive;
+    const offset=.37+.19*Math.sin(t*.48);
+    const left=Math.sin(q.stroke-offset),right=Math.sin(q.stroke+offset);
+    const flare=flat?0:.11*q.settle-.095*q.drive;
+    PectoralL.rotation.z=-(flare+spread*left)+.13*bend;
+    PectoralR.rotation.z=flare+spread*right+.13*bend;
+    if(flat){
+      // Brace the paired fins against the substrate, then lift them on the
+      // power stroke. The jaw stays sealed until the fish pushes off.
+      const brace=.052*q.settle-.095*q.drive;
+      PectoralL.rotation.x=brace+.016*Math.cos(q.stroke-offset);
+      PectoralR.rotation.x=-brace-.016*Math.cos(q.stroke+offset);
+      VentralL.rotation.x=.036*q.settle-.06*q.drive;
+      VentralR.rotation.x=-VentralL.rotation.x;
+    }else{
+      PectoralL.rotation.x=.14*Math.cos(q.stroke-offset)+.052*bend;
+      PectoralR.rotation.x=-.14*Math.cos(q.stroke+offset)+.052*bend;
+    }
     VentralL.rotation.z=-.06*left;
     VentralR.rotation.z=.06*right;
-    Jaw.rotation.y=q.gulp?-.17:-(flat?.018:.059)*(.5+.5*Math.sin(q.stroke*1.27));
+    Jaw.rotation.y=-.17*q.gulp-(flat?.014*(1-q.settle):.066)*(.5+.5*q.breathing);
   }
   return {root,animate,release(){
     root.removeFromParent();

@@ -844,8 +844,15 @@ export function createGallery(canvas,settings,fishModels){
     if(!ref)return;
     if(!node.fish){
       const g=group(node.root),spec=residents[ref.name],model=fishModels.create(spec);
-      const shade=paint(96,48,(c,w,h)=>wash(c,w/2,h/2,w/2,h/2,'#132a25bf'));
-      const shadow=plane(g,spec.length*1.28,spec.length*.55,flat(0xffffff,{map:shade,transparent:true,depthWrite:false}));
+      const shade=paint(128,64,(c,w,h)=>{
+        wash(c,w/2,h/2,w/2,h/2,'#132a25bf');
+        if(spec.bottom){
+          wash(c,w*.33,h*.5,w*.32,h*.36,'#19170ff5');
+          wash(c,w*.145,h*.5,w*.09,h*.16,'#120e08fa');
+        }
+      });
+      const shadow=mesh(g,new T.PlaneGeometry(spec.length*1.28,spec.length*.55,12,6),
+        flat(0xffffff,{map:shade,transparent:true,depthWrite:false}));
       shadow.rotation.order='YXZ';shadow.rotation.x=-Math.PI/2;
       g.add(model.root);
       node.fish={...model,shadow,g,id:ref.id,scope:createResourceScope(g)};
@@ -862,19 +869,41 @@ export function createGallery(canvas,settings,fishModels){
     const pool=habitat(tank,crests);
     fish.g.visible=!pool.error;
     fish.swim=pool.error?null:swimmer(pool,tank.id*1337);
-    fish.pool=pool;fish.last=null;
+    fish.pool=pool;fish.last=null;fish.focus=null;fish.shadowPose=null;
   }
   function animateFish(f,seconds){
-    const q=f.swim.step(f.last==null?0:Math.min(.12,seconds-f.last));
+    const dt=f.last==null?0:Math.max(0,Math.min(.12,seconds-f.last));
+    const q=f.swim.step(dt);
     f.last=seconds;
     f.root.position.set(q.x,STAND+q.y,q.z);
-    f.root.rotation.set(0,q.yaw,-q.pitch,'YXZ');
+    f.root.rotation.set(q.bank,q.yaw,-q.pitch,'YZX');
     f.animate(q);
+    // The follow camera should not cancel the fish's fine hovering motions.
+    if(!f.focus)f.focus=f.root.position.clone();
+    const follow=1-Math.exp(-dt/.15),limit=f.pool.L*.11;
+    for(const axis of ['x','y','z']){
+      const p=f.root.position[axis];
+      const extent=axis==='y'?(f.pool.bottom?0:limit*.4):limit;
+      f.focus[axis]=p+T.MathUtils.clamp((f.focus[axis]-p)*(1-follow),-extent,extent);
+    }
     const ground=f.pool.sand(q.x,q.z);
     f.shadow.position.set(q.x,STAND+ground+.002,q.z);
     f.shadow.rotation.y=q.yaw;
-    f.shadow.material.opacity=Math.max(0,.64-1.9*(q.y-ground));
+    const gap=Math.max(0,q.y-ground-f.pool.belly);
+    f.shadow.material.opacity=f.pool.bottom?.86*Math.exp(-gap*19):Math.max(0,.64-1.9*(q.y-ground));
     f.shadow.visible=f.shadow.material.opacity>0;
+    if(!f.shadow.visible)return;
+    const last=f.shadowPose;
+    if(last&&(!f.pool.uneven||last.x===q.x&&last.z===q.z&&last.yaw===q.yaw))return;
+    // Bend the contact shadow over sculpted sand instead of projecting it
+    // onto a horizontal plane that can cut through or float above a slope.
+    const p=f.shadow.geometry.attributes.position,c=Math.cos(q.yaw),s=Math.sin(q.yaw);
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=-p.getY(i);
+      p.setZ(i,f.pool.uneven?f.pool.sand(q.x+x*c+z*s,q.z-x*s+z*c)-ground:0);
+    }
+    p.needsUpdate=true;
+    f.shadowPose=Object.assign(last??{},{x:q.x,z:q.z,yaw:q.yaw});
   }
   function sync(map,list,parent,inside){
     const byId=new Map(list.map(o=>[o.id,o]));
@@ -1066,7 +1095,7 @@ export function createGallery(canvas,settings,fishModels){
       renderer.render(scene,camera);return;
     }
     const fish=mode==='front'&&view.follow&&objects.get(parent.id)?.fish;
-    const target=fish?.swim&&fish.root.position;
+    const target=fish?.swim&&fish.focus;
     if(target)scale=Math.min(canvas.clientWidth/(fish.pool.L*1.62),canvas.clientHeight/(fish.pool.L*1.22));
     const w=canvas.clientWidth/scale,h=canvas.clientHeight/scale;
     const above=Math.max(12,room.area.height+2);

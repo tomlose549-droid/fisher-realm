@@ -68,15 +68,42 @@ function finishFish(mesh,spec,renderer,time,targets){
   let m=mesh.material;
   const part=m.name.split(' ').at(-1);
   const skin=part==='Skin',face=part==='Face',fins=part==='Fins';
+  const photo=m.userData.photoProjection===true;
   const coat=skin&&!spec.bottom;
+  if(photo){
+    if(m.map)m.map.anisotropy=Math.min(8,renderer?.capabilities.getMaxAnisotropy()??1);
+    // The pupil is recessed geometry under a separate glossy dome.
+    if(part==='Cornea'){
+      m.depthWrite=false;m.envMapIntensity=.55;
+      m.onBeforeCompile=s=>{
+        s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+          float edge=1.-abs(dot(normal,isOrthographic?vec3(0.,0.,1.):normalize(vViewPosition)));
+          float glint=length(reflectedLight.directSpecular+reflectedLight.indirectSpecular);
+          diffuseColor.a=.008+.23*pow(edge,3.)+.78*smoothstep(.16,.72,glint);
+          #include <opaque_fragment>`);
+      };
+      return;
+    }
+    if(part==='Eye'){
+      m.roughness=.46;m.envMapIntensity=.035;
+      m.onBeforeCompile=s=>{
+        s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+          outgoingLight*=smoothstep(.001,.04,length(diffuseColor.rgb));
+          #include <opaque_fragment>`);
+      };
+      return;
+    }
+    if(fins)m.depthWrite=false;
+  }
   if(coat){
     const physical=new T.MeshPhysicalMaterial();
     T.MeshStandardMaterial.prototype.copy.call(physical,m);
     physical.defines={STANDARD:'',PHYSICAL:''};
     const gar=spec.motion==='florida'||spec.motion==='longnose';
     const smooth=['channel','bullhead','whitecat','walking','eel'].includes(spec.motion);
-    physical.clearcoat=gar?.19:smooth?.32:.44;
-    physical.clearcoatRoughness=gar?.34:smooth?.295:.21;
+    physical.clearcoat=photo?.18:gar?.19:smooth?.32:.44;
+    physical.clearcoatRoughness=photo?.315:gar?.34:smooth?.295:.21;
+    if(photo)physical.envMapIntensity=.57;
     physical.clearcoatNormalMap=m.normalMap;
     physical.clearcoatNormalScale.copy(m.normalScale).multiplyScalar(.29);
     m.dispose();m=mesh.material=physical;
@@ -85,7 +112,7 @@ function finishFish(mesh,spec,renderer,time,targets){
   if(fins)m.forceSinglePass=true;
   if(face)m.roughness=spec.bottom?.54:.37;
   if(part==='Eye'){cornea(m);return;}
-  m.customProgramCacheKey=()=>['gallery',part,coat,packed].join('-');
+  m.customProgramCacheKey=()=>['gallery',part,coat,packed,photo].join('-');
   m.onBeforeCompile=shader=>{
     shader.uniforms.rippleTime=time;
     const varying='varying vec3 waterPoint; varying vec3 restPoint;\n';
@@ -118,7 +145,7 @@ function finishFish(mesh,spec,renderer,time,targets){
         float back=max(0.,-dot(normal,directionalLights[0].direction));
         // The atlas' alpha tapers towards the free margin. Compensate for
         // that taper to keep the supporting rays opaque all the way out.
-        float tip=fract(2.*(1.-vMapUv.y));
+        float tip=${photo?'0.':'fract(2.*(1.-vMapUv.y))'};
         float web=1.-smoothstep(.885,.971,diffuseColor.a+.195*tip);
         outgoingLight+=directionalLights[0].color*diffuseColor.rgb*web*(.08+.59*back);
         diffuseColor.a=mix(.985,diffuseColor.a*(.91-.18*back),web);
@@ -135,6 +162,23 @@ function finishFish(mesh,spec,renderer,time,targets){
         outgoingLight*=1.+(line-.19)*weight*.34*vec3(.72,.97,1.);
       #endif
       #include <opaque_fragment>`);
+    if(photo){
+      // The gallery itself is untone-mapped. Apply Three's ACES curve only
+      // to these de-lit textures, before the renderer's sRGB conversion.
+      shader.uniforms.toneMappingExposure={value:1};
+      if(skin)fs=fs.replace('#include <opaque_fragment>',`
+        // Limit the reflected veil over the low-albedo ocelli and bars.
+        outgoingLight*=mix(.52,1.,smoothstep(.012,.20,length(diffuseColor.rgb)));
+        #include <opaque_fragment>`);
+      fs='#ifndef TONE_MAPPING\n#include <tonemapping_pars_fragment>\n#endif\n'+fs;
+      fs=fs.replace('#include <tonemapping_fragment>',`
+        #ifdef TONE_MAPPING
+          #include <tonemapping_fragment>
+        #else
+          vec3 aces=ACESFilmicToneMapping(gl_FragColor.rgb*1.05);
+          gl_FragColor.rgb=max(vec3(0.),mix(vec3(dot(aces,vec3(.213,.715,.072))),aces,1.13));
+        #endif`);
+    }
     shader.fragmentShader=fs;
   };
 }

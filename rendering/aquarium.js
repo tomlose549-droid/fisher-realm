@@ -949,7 +949,7 @@ export function createGallery(canvas,settings,fishModels){
   function syncResident(node,tank){
     const ref=tank.resident;
     if(node.fish&&node.fish.id!==ref?.id)removeResident(node);
-    if(!ref)return;
+    if(!ref||!fishModels.has(ref.name))return;
     if(!node.fish){
       const g=group(node.root),spec=residents[ref.name],model=fishModels.create(spec,renderer,time);
       const shade=paint(128,64,(c,w,h)=>{

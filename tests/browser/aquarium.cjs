@@ -318,8 +318,11 @@ async function main(){
     await page.keyboard.down('w');
     await page.waitForFunction(()=>worldMap.getState().aquarium.position.z<2.1);
     await page.keyboard.up('w');
+    const startLook=(await room()).position;
     await page.mouse.move(380,400);await page.mouse.down();await page.mouse.move(460,450);await page.mouse.up();
-    assert.ok((await room()).position.yaw<-.2);
+    await page.waitForFunction(yaw=>worldMap.getState().aquarium.position.yaw<yaw-.31,startLook.yaw);
+    const look=(await room()).position;
+    assert.ok(look.yaw>=startLook.yaw-.321&&Math.abs(look.pitch-startLook.pitch+.2)<.012);
     await action('edit');await add('bench');
     await drag(await item(),-2.33,.35);await action('left');
     const bench=await item();assert.ok(Math.abs(bench.x+2.33)<.02&&bench.yaw>0);

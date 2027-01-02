@@ -1,6 +1,7 @@
 """Build the aquarium's metre-scale, rigged fish in Blender 5.
 blender -b --factory-startup --python-exit-code 1 -P scripts/build-aquarium-fish.py
-Append -- --pilot for tilapia only, -- --ambush for pickerels, cichlids and gars, -- --nine for backwater species,
+Build the photo-based peacock bass separately with aquarium_photo.py.
+Append -- --pilot for tilapia only, -- --ambush for pickerels, Jack Dempsey and gars, -- --nine for backwater species,
 -- --seven for the river collection, -- --trio for Nile tilapia, carp and black crappie.
 The UV paintings are synthesized here in the .blend, independent of inventory art.
 """
@@ -718,6 +719,8 @@ if pilot:
     build('tilapia',.35,False)
 elif six:
     for i,(name,spec) in enumerate(ambush.AMBUSH.items()):
+        if name==ambush.BASS:
+            continue  # Keep the photographic reconstruction intact.
         rig=build(name,spec[0],False)
         rig.location=(.48*(2*(i%2)-1),0,.29-.29*(i//2))
 elif nine:
@@ -748,7 +751,8 @@ for area in bpy.context.screen.areas:
 if pilot:
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE/'tilapia-pilot.blend'),compress=True)
 elif six:
-    lake.save_sources(bpy,SOURCE,[('ambush',list(ambush.AMBUSH)[:4]),('gars',ambush.GARS)])
+    legacy=[n for n in ambush.AMBUSH if n!=ambush.BASS and n not in ambush.GARS]
+    lake.save_sources(bpy,SOURCE,[('ambush',legacy),('gars',ambush.GARS)])
 elif nine:
     lake.save_sources(bpy,SOURCE)
 else:

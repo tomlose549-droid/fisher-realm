@@ -29,7 +29,8 @@ module.exports=async function({page,save,saveKey,ready,enter,room,action,click,s
       const seat=await room();
       assert.ok(seat.interaction.seated&&seat.position.eye<1.3);
       await page.mouse.move(600,350);await page.mouse.down();await page.mouse.move(660,334);await page.mouse.up();
-      assert.notEqual((await room()).position.yaw,seat.position.yaw);
+      await page.waitForFunction(yaw=>worldMap.getState().aquarium.position.yaw<yaw-.23,seat.position.yaw);
+      assert.ok(Math.abs((await room()).position.yaw-seat.position.yaw+.24)<.011);
       if(type==='bench')await snap('seat119');
       await page.keyboard.press('Escape');assert.deepEqual((await room()).position,standing.position);
     }else if(['radio','lantern'].includes(type)){

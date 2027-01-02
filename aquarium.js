@@ -6,6 +6,7 @@ import {assetUrl} from './release-assets.js';
 import {bedGrid,bedValues,brushSand,hangings,paintings,plot,resizeBed,sampleSand,sandHeight,sandLimit,setZone,wallArt,wallItem} from './aquarium-plots.js';
 import {createRenderSettings,nextFrameTime} from './render-settings.js';
 import {createGallery} from './rendering/aquarium.js';
+import {createFishLibrary} from './rendering/aquarium-fish.js';
 import {furnitureControls} from './aquarium-furniture.js';
 import {STAND,capacity,contains,decor,decorTiers,door,exhibits,finishes,footprintOf,freePlace,furniture,headroom,isTank,estateFrom,openEntrance,problem,safePosition,seascapes,riverbed,shape,sizes,spawn,tanks,walk,isStone,stackingStones,stonePile,limits,nextPartition,aquaticPlants,reefLife,reefSize} from './aquarium-layout.js';
 
@@ -190,8 +191,7 @@ function drawGuides(el,area,parent,list,selected,p,scale,w,h,error,snapStep,view
     ${selected?outline(footprintOf(selected),'#17383daa','none',6)+outline(footprintOf(selected),error?'#ff655c':'#7cffdf',error?'#ff503c59':'#5fffce20',3,true):''}</g></g>`;
 }
 
-export {loadFishModels} from './rendering/aquarium-fish.js';
-export function openAquarium(store,onExit,fishModels){
+export function openAquarium(store,onExit){
   const el=createPanel(),find=s=>el.querySelector(s),canvas=find('canvas'),panel=find('aside'),message=find('[role=status]');
   const settings=createRenderSettings().value,keys=new Set(),events=new AbortController();
   const on=(target,type,fn)=>target.addEventListener(type,fn,{signal:events.signal});
@@ -246,8 +246,24 @@ export function openAquarium(store,onExit,fishModels){
     view.z=Math.max(-s.depth/2,Math.min(s.depth/2,view.z));
   }
   let gallery,request,notice,disposed=false,next=0,last=0,time=0;
+  // Hold only outstanding pointer travel, so starting a second drag while
+  // the first settles never pulls the view back to the previous heading.
+  let yawLeft=0,pitchLeft=0,turnSpeed=0;
+  function resetLook(){yawLeft=pitchLeft=turnSpeed=0;}
+  function turnView(dt,direction){
+    const target=1.7*direction,decay=direction?.09:.055;
+    const delta=(target-turnSpeed)*-Math.expm1(-dt/decay);
+    const keyboard=target*dt-delta*decay;
+    turnSpeed+=delta;
+    const blend=-Math.expm1(-dt/.045);
+    const fraction=Math.min(blend,8*dt/Math.max(.00001,Math.hypot(yawLeft,pitchLeft)));
+    const yaw=yawLeft*fraction,pitch=pitchLeft*fraction;
+    p.yaw+=keyboard+yaw;
+    p.pitch=Math.max(-1.4,Math.min(1.4,p.pitch+pitch));
+    yawLeft-=yaw;pitchLeft-=pitch;
+  }
   const furnitureUI=furnitureControls(el,{name:o=>sizes[o.type].name,pose:()=>p,edit,say,focus,
-    view:position=>{keys.clear();p=position;if(!disposed)draw();},light:id=>gallery?.illuminate(id)});
+    view:position=>{keys.clear();resetLook();p=position;if(!disposed)draw();},light:id=>gallery?.illuminate(id)});
   const parent=()=>layout.objects.find(o=>o.id===tankId);
   const list=()=>parent()?.items??layout.objects;
   const selected=()=>list().find(o=>o.id===selectedId);
@@ -255,6 +271,24 @@ export function openAquarium(store,onExit,fishModels){
   const currentTank=()=>parent()??(isTank(selected())?selected():null);
   const viewTank=()=>mode==='front'?currentTank():parent();
   const picker=find('.aq-stock select');
+  const fishModels=createFishLibrary(),loading=new Set(),failed=new Set();
+  let selection=0;
+  // Show the hall immediately. A completed request can only redraw the
+  // current layout, never restore an old placement or change inventory.
+  async function displayResident(name){
+    loading.add(name);failed.delete(name);
+    try{
+      await fishModels.load(name);
+    }catch{
+      if(disposed)return;
+      failed.add(name);
+    }finally{loading.delete(name);}
+    if(disposed||!stocked(layout).some(f=>f.name===name))return;
+    if(failed.has(name))say(name+'加载失败，选中鱼缸后可重试。');
+    else layoutDirty=planDirty=true;
+    const tank=currentTank();
+    if(tank?.resident?.name===name)showStock(tank,habitat(tank));
+  }
   function showStock(t,pool){
     const ref=t.resident;
     const taken=new Set(estate.plots.flatMap((plot,i)=>stocked(i===estate.active?layout:plot).map(f=>f.id)));
@@ -274,6 +308,13 @@ export function openAquarium(store,onExit,fishModels){
       btn('watch').textContent=view.follow&&mode==='front'?'查看全缸':'观察游姿';
     }
     const error=pool?.error;
+    if(ref&&!fishModels.has(ref.name)){
+      const retry=failed.has(ref.name);
+      btn('watch').textContent=retry?'重新加载':'模型加载中…';
+      btn('watch').disabled=!retry;
+      find('.aq-stock p').textContent=retry?'加载失败，鱼仍保留在缸中。':'正在加载'+ref.name+'…';
+      return;
+    }
     btn('watch').disabled=!!error;
     find('.aq-stock p').textContent=error||(ref?'保存后生效，取出时归还仓库。':
       choices.length?'每缸一条，保存后从仓库移入。':'请先在仓库存入可饲养的鱼。支持'+Object.keys(residents).join('、')+'。');
@@ -314,13 +355,18 @@ export function openAquarium(store,onExit,fishModels){
     try{gallery?.dispose();}finally{el.remove();onExit(error);}
   }
   function resetInput(){
-    keys.clear();last=0;canvas.removeAttribute('data-target');
+    keys.clear();resetLook();last=0;canvas.removeAttribute('data-target');
     const old=drag?.old??rotation;
     drag=rotation=activeSlider=null;
     if(old){layout=old.layout;layoutDirty=true;refresh();}
   }
   function draw(){
-    if(layoutDirty){gallery.apply(layout);layoutDirty=false;}
+    if(layoutDirty){
+      for(const {name} of stocked(layout)){
+        if(!fishModels.has(name)&&!loading.has(name)&&!failed.has(name))void displayResident(name);
+      }
+      gallery.apply(layout);layoutDirty=false;
+    }
     gallery.render(p,mode,viewTank(),scale,time,view,sculpting()?brush:null);
   }
   function placementError(o){
@@ -424,6 +470,8 @@ export function openAquarium(store,onExit,fishModels){
     visibleTab=tab;
   }
   function refresh(){
+    selection++;
+    btn('save').disabled=false;
     if(seatMode)setSurface('');
     brush=hover=null;
     const area=plot(layout.mask);
@@ -595,17 +643,33 @@ export function openAquarium(store,onExit,fishModels){
     if(input===water){record(old);refresh();}
     else change({},old);
   }
-  function chooseFish(id){
+  async function chooseFish(id){
     const t=currentTank();
     if(!t||drag||rotation||!['edit','front'].includes(mode))return;
-    const old=frame();
+    const token=++selection;
+    btn('save').disabled=false;
+    let ref;
     if(id){
       const fish=store.stock().find(f=>f.id===id);
       if(!fish||t.resident)return;
-      t.resident={id,name:fish.name};
-      const {error}=habitat(t);
-      if(error){delete t.resident;picker.value='';say(error);return;}
-    }else delete t.resident;
+      ref={id,name:fish.name};
+      const {error}=habitat({...t,resident:ref});
+      if(error){picker.value='';say(error);return;}
+      if(!fishModels.has(ref.name)){
+        btn('save').disabled=true;
+        say('正在加载'+ref.name+'…');
+        try{await fishModels.load(ref.name);}
+        catch{
+          if(!disposed&&token===selection){picker.value='';say('模型加载失败，鱼仍在仓库，请重新选择。');}
+          return;
+        }finally{if(!disposed&&token===selection)btn('save').disabled=false;}
+        if(disposed||token!==selection||currentTank()!==t||t.resident||drag||rotation)return;
+        failed.delete(ref.name);
+      }
+    }
+    const old=frame();
+    if(ref)t.resident=ref;
+    else delete t.resident;
     view.follow=false;
     record(old);refresh();focus();
     say(id?'已放入'+t.resident.name+'，保存布置后移出仓库':'保存布置后将鱼放回仓库');
@@ -633,6 +697,10 @@ export function openAquarium(store,onExit,fishModels){
     if(action==='preview')return preview();
     if(action==='returnFish')return chooseFish('');
     if(action==='watch'){
+      const t=currentTank();
+      if(t?.resident&&!fishModels.has(t.resident.name)){
+        void displayResident(t.resident.name);showStock(t,habitat(t));return;
+      }
       message.hidden=true;
       if(mode==='edit')preview(true);
       view.follow=!view.follow;refresh();focus();return;
@@ -753,7 +821,7 @@ export function openAquarium(store,onExit,fishModels){
     const dt=last?Math.min((now-last)/1000,.1):0;last=now;time+=dt;
     if(mode==='walk'||mode==='preview'){
       const pressed=(...codes)=>Number(codes.some(k=>keys.has(k)));
-      p.yaw+=(pressed('ArrowLeft')-pressed('ArrowRight'))*dt*1.7;
+      turnView(dt,pressed('ArrowLeft')-pressed('ArrowRight'));
       if(!furnitureUI.locked)walk(p,pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown'),pressed('KeyD')-pressed('KeyA'),dt,layout);
     }
     draw();
@@ -859,7 +927,9 @@ export function openAquarium(store,onExit,fishModels){
       }
       update();
     }else{
-      p.yaw=drag.yaw-dx*.004;p.pitch=Math.max(-1.4,Math.min(1.4,drag.pitch-dy*.004));
+      yawLeft-=(dx-drag.dx)*.004;
+      pitchLeft=Math.max(-1.4,Math.min(1.4,p.pitch+pitchLeft-(dy-drag.dy)*.004))-p.pitch;
+      drag.dx=dx;drag.dy=dy;
     }
   }
   function keydown(e){
@@ -980,7 +1050,7 @@ export function openAquarium(store,onExit,fishModels){
         selectedId=pointer(e).id;refresh();
         const o=selected();if(!o)return;
         drag={old:frame(),ox:o.x,oz:o.z,yaw:o.yaw,support:o.support,nest:o.nest};
-      }else drag={yaw:p.yaw,pitch:p.pitch};
+      }else drag={dx:0,dy:0};
       canvas.setPointerCapture(e.pointerId);
       Object.assign(drag,{id:e.pointerId,x:e.clientX,y:e.clientY,moved:false});
     });
@@ -1004,7 +1074,7 @@ export function openAquarium(store,onExit,fishModels){
     on(window,'pagehide',()=>close());
     focus();request=requestAnimationFrame(step);
   }catch(error){
-    events.abort();gallery?.dispose();el.remove();throw error;
+    events.abort();disposed=true;gallery?.dispose();fishModels.dispose();el.remove();throw error;
   }
   return {close,snapshot:()=>({position:{...p},interaction:furnitureUI.state(),mode,tankId,selectedId,scale,active:estate.active,count:estate.plots.length,unlocked:store.unlocked,layout:structuredClone(layout)})};
 }

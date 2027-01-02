@@ -10,7 +10,10 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
   const select=async()=>{
     await action('edit');await page.mouse.click(480,110);assert.equal((await room()).selectedId,1);
   };
-  const choose=id=>page.selectOption('.aq-stock select',id);
+  const choose=async id=>{
+    await page.selectOption('.aq-stock select',id);
+    await page.waitForFunction(id=>worldMap.getState().aquarium.layout.objects[0].resident?.id===id,id);
+  };
   const current=async()=>(await room()).layout.objects[0].resident;
   const saved=async()=>(await save()).slots[0].data.inventory.storage;
   const models=[];
@@ -18,14 +21,29 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
   await page.reload();await ready();
   assert.equal(models.length,0);
   await page.route('**/aquarium-models/tilapia.glb*',r=>r.fulfill({status:503,body:''}),{times:1});
-  await page.click('#world-aquarium');await ready();
-  assert.equal(await page.locator('#aquarium').count(),0);
-  assert.deepEqual(await save(),slot);
-  models.length=0;
   await enter();
-  assert.equal(models.length,2);
+  assert.equal(models.length,0);
+  await select();await page.selectOption('.aq-stock select','7');
+  await page.getByText(/模型加载失败，鱼仍在仓库/).waitFor();
+  assert.equal(await current(),undefined);
+  assert.deepEqual(await save(),slot);
+  // Cancel an edit with a slow model in flight. It must not come back
+  // into an empty tank, and a second selection reuses the same request.
+  let resume;
+  const blocked=new Promise(resolve=>{resume=resolve;});
+  await page.route('**/aquarium-models/tilapia.glb*',async route=>{
+    await blocked;await route.continue();
+  },{times:1});
+  models.length=0;
+  const requested=page.waitForRequest('**/aquarium-models/tilapia.glb*');
+  await page.selectOption('.aq-stock select','7');await requested;
+  assert.ok(await page.locator('#aquarium [data-action="save"]').isDisabled());
+  await action('cancel');await select();
+  assert.equal(await current(),undefined);
+  await page.selectOption('.aq-stock select','7');resume();
+  await page.waitForFunction(()=>worldMap.getState().aquarium.layout.objects[0].resident?.id==='7');
+  assert.equal(models.length,1);
   assert.ok(models.every(url=>url.searchParams.has('v')));
-  await select();await choose('7');
   await action('copy');
   const tanks=(await room()).layout.objects.filter(o=>o.type==='wide');
   assert.equal(tanks.length,2);
@@ -51,7 +69,27 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
   assert.equal((await saved()).boxes[0].items.length,1);
   assert.equal((await saved()).aquariumFish[0].giftOrigin,'fixture');
   assert.equal(models.length,2);
-  await action('exit');await left();await open();assert.equal((await current()).id,'9');
+  await action('exit');await left();
+  // A failed resident download cannot block entry or erase a saved fish.
+  const stored=await save();
+  let unblock;
+  const delayed=new Promise(resolve=>{unblock=resolve;});
+  await page.route('**/aquarium-models/leopard-pleco.glb*',async r=>{
+    await delayed;await r.continue();
+  },{times:1});
+  const pending=page.waitForRequest('**/aquarium-models/leopard-pleco.glb*');
+  await open();await pending;
+  await action('exit');await left();unblock();
+  assert.deepEqual(await save(),stored);
+  await page.route('**/aquarium-models/leopard-pleco.glb*',r=>r.fulfill({status:503,body:''}),{times:1});
+  models.length=0;
+  await open();assert.equal((await current()).id,'9');
+  await select();await page.getByRole('button',{name:'重新加载',exact:true}).click();
+  await page.getByRole('button',{name:'观察游姿',exact:true}).waitFor();
+  assert.equal(models.length,2);
+  assert.ok(models.every(url=>url.pathname.endsWith('/leopard-pleco.glb')));
+  assert.deepEqual(await save(),stored);
+  await action('cancel');
   await select();await action('returnFish');await choose('7');
   await page.locator('.aq-water input').press('Home');
   await action('save');
@@ -95,12 +133,12 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
     await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify(s)),[saveKey,slot]);
     models.length=0;
     await open();
-    assert.equal(models.length,batch.length);
+    assert.equal(models.length,0);
     for(const [i,[name,image]] of batch.entries()){
-      assert.ok(models.some(url=>url.pathname.endsWith('/'+image+'.glb')));
       await select();
       if(i)await action('returnFish');
       await choose(stock[i].id);
+      assert.ok(models.some(url=>url.pathname.endsWith('/'+image+'.glb')));
       await action('watch');
       await page.waitForTimeout(image==='common-carp'?2100:670);
       assert.equal((await current()).name,name);
@@ -108,7 +146,10 @@ module.exports=async function({page,room,enter,left,action,save,saveKey,ready,sn
       await snap('fish-'+image);
       await action('save');
       assert.equal((await saved()).boxes[0].items.length,batch.length-1);
-      await action('exit');await left();await open();
+      await action('exit');await left();models.length=0;await open();
+      await page.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>e.name.includes('/aquarium-models/')));
+      assert.equal(models.length,1);
+      assert.ok(models[0].pathname.endsWith('/'+image+'.glb'));
       assert.deepEqual(await current(),{id:stock[i].id,name});
     }
     await select();await action('returnFish');await action('save');

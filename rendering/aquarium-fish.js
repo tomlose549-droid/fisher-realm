@@ -180,7 +180,7 @@ export function poseFish(root,spec){
   const strikeShape=[-.41,-.68,-.84,-.87,-.79,-.62];
   function animate(q){
     const a=q.amplitude,t=q.tail,bend=q.curve;
-    const trail=q.trailing??bend,brake=q.brake??0;
+    const mid=q.midBend??bend,trail=q.trailing??bend,brake=q.brake??0;
     if(!spine){
       let previous=0;
       for(let i=0;i<axis.length;i++){
@@ -190,7 +190,8 @@ export function poseFish(root,spec){
         const wave=Math.sin(phase)+.083*Math.sin(2*phase+.34*q.stroke);
         // Each rotation is relative to the previous tangent. Interpolating
         // steering separately lets the tail finish a turn after the head.
-        let heading=a*sweep[j]*wave-flex[j]*(bend+u*(trail-bend));
+        const steering=(1-u)*(1-u)*bend+2*u*(1-u)*mid+u*u*trail;
+        let heading=a*sweep[j]*wave-flex[j]*steering;
         if(pike)heading+=q.coil*coilShape[j];
         if(gar)heading+=q.snap*strikeShape[j];
         if(bow)heading*=.67;
@@ -212,7 +213,8 @@ export function poseFish(root,spec){
       for(let i=0;i<spine.length;i++){
         const u=(i+1)/spine.length;
         const gain=eel?.53+.85*q.drive:.28+.62*q.drive;
-        const heading=gain*(.13+.87*u)*Math.sin(q.wave-u*(eel?13.3:9.1))-1.26*u*(bend+u*(trail-bend));
+        const steering=(1-u)*(1-u)*bend+2*u*(1-u)*mid+u*u*trail;
+        const heading=gain*(.13+.87*u)*Math.sin(q.wave-u*(eel?13.3:9.1))-1.26*u*steering;
         spine[i].rotation.z=heading-previous;
         previous=heading;
       }
@@ -307,46 +309,86 @@ export function poseFish(root,spec){
   }};
 }
 
-// Load at aquarium entry only for species in the active warehouse or tank.
-// Instances own their skeletons. One set of geometry, images and materials
-// lives until the gallery closes, including while a transfer is undone.
-export async function loadFishModels(stock){
-  const files=new Set(stock.map(item=>residents[item.name]?.image).filter(Boolean));
-  if(!files.size)return null;
-  const [{GLTFLoader},{clone}]=await Promise.all([
-    import('../vendor/addons/loaders/GLTFLoader.js'),
-    import('../vendor/addons/utils/SkeletonUtils.js')
-  ]);
-  const templates=new Map(),loader=new GLTFLoader(),finished=new Set();
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
-  function dispose(){
-    for(const {model,targets} of templates.values()){
-      model.traverse(o=>{
-        if(!o.isSkinnedMesh)return;
-        o.skeleton.dispose();
-        const m=o.material;
-        for(const map of new Set([m.map,m.normalMap,m.roughnessMap,m.metalnessMap,m.aoMap]))map?.image?.close?.();
-      });
-      createResourceScope(model,{targets}).dispose();
-    }
-    templates.clear();finished.clear();
+// One cache per visit. Inventory entries are metadata only. Start the loader
+// and download a species only for a visible resident or a placement request.
+export function createFishLibrary(){
+  const templates=new Map(),pending=new Map(),controllers=new Set(),queue=[];
+  let closed=false,addons;
+  function release({model,targets}){
+    model.traverse(o=>{
+      if(!o.isSkinnedMesh)return;
+      o.skeleton.dispose();
+      const m=o.material;
+      for(const map of new Set([m.map,m.normalMap,m.roughnessMap,m.metalnessMap,m.aoMap]))map?.image?.close?.();
+    });
+    createResourceScope(model,{targets}).dispose();
   }
-  try{
-    const results=await Promise.allSettled([...files].map(async file=>{
-      const response=await fetch(assetUrl('aquarium-models/'+file+'.glb'),{signal:controller.signal});
+  async function fetchModel(file){
+    const controller=new AbortController(),{signal}=controller;
+    controllers.add(controller);
+    const timer=setTimeout(()=>controller.abort(),20000);
+    try{
+      addons??=Promise.all([
+        import('../vendor/addons/loaders/GLTFLoader.js'),
+        import('../vendor/addons/utils/SkeletonUtils.js')
+      ]);
+      const [response,[{GLTFLoader},{clone}]]=await Promise.all([
+        fetch(assetUrl('aquarium-models/'+file+'.glb'),{signal}),addons
+      ]);
       if(!response.ok)throw Error('鱼只模型加载失败');
-      const {scene}=await loader.parseAsync(await response.arrayBuffer(),'');
-      templates.set(file,{model:scene,targets:[]});
-    }));
-    if(results.some(r=>r.status==='rejected'))throw Error('水族馆鱼只模型加载失败，请重试。');
-    return {create(spec,renderer,time={value:0}){
-      const {model,targets}=templates.get(spec.image);
-      if(!finished.has(model)){
+      const buffer=await response.arrayBuffer();
+      signal.throwIfAborted();
+      const {scene:model}=await new GLTFLoader().parseAsync(buffer,'');
+      const template={model,clone,targets:[],finished:false};
+      // Image decoding and GLTF parsing cannot be interrupted by abort().
+      if(signal.aborted){release(template);signal.throwIfAborted();}
+      templates.set(file,template);
+    }finally{
+      clearTimeout(timer);controllers.delete(controller);
+    }
+  }
+  function pump(){
+    while(!closed&&controllers.size<2&&queue.length){
+      const {file,resolve,reject}=queue.shift();
+      fetchModel(file).finally(()=>{pending.delete(file);pump();}).then(resolve,reject);
+    }
+  }
+  function load(name){
+    const file=residents[name].image;
+    if(closed)return Promise.reject(new DOMException('Gallery closed','AbortError'));
+    if(templates.has(file))return Promise.resolve();
+    if(!pending.has(file)){
+      pending.set(file,new Promise((resolve,reject)=>queue.push({file,resolve,reject})));
+      pump();
+    }
+    return pending.get(file);
+  }
+  function dispose(){
+    if(closed)return;
+    closed=true;
+    for(const c of controllers)c.abort();
+    for(const job of queue)job.reject(new DOMException('Gallery closed','AbortError'));
+    queue.length=0;pending.clear();
+    for(const template of templates.values())release(template);
+    templates.clear();
+  }
+  return {load,has:name=>templates.has(residents[name].image),dispose,
+    create(spec,renderer,time={value:0}){
+      const template=templates.get(spec.image);
+      const {model,targets,clone}=template;
+      if(!template.finished){
         model.traverse(o=>{if(o.isSkinnedMesh)finishFish(o,spec,renderer,time,targets);});
-        finished.add(model);
+        template.finished=true;
       }
       return poseFish(clone(model),spec);
-    },dispose};
-  }catch(error){dispose();throw error;}
-  finally{clearTimeout(timer);}
+    }};
+}
+
+// Explicit batch loading for the model viewer and animation checks.
+export async function loadFishModels(stock){
+  const names=stock.map(item=>item.name).filter(name=>Object.hasOwn(residents,name));
+  if(!names.length)return null;
+  const models=createFishLibrary();
+  try{await Promise.all(names.map(models.load));return models;}
+  catch(error){models.dispose();throw error;}
 }

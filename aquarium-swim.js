@@ -251,22 +251,26 @@ export function swimmer(pool,seed=1){
   function roundTurn(path){
     const {a,d,yaw,angle,arc}=path;
     if(path.air||path.reverse||Math.abs(angle)<.07||bottom&&path.end.obstacle)return;
-    const extent=gar?.32:grass||channel||nile?.245:blue||perch||jack?.143:pike?.135:.19;
-    const radius=Math.min(extent*L,d*.24);
+    const extent=gar?.48:grass||channel||nile?.38:blue||perch||jack?.21:pike?.19:bottom?.2:.31;
+    const cramped=halfD<.2*L||halfW<.2*L;
+    const radius=Math.min(extent*L,d*.34,Math.min(halfD,halfW)*1.45);
     const sign=Math.sign(angle);
-    for(const k of [1,.56,.29,-.32,.12,-.12,.052]){
+    // A long gar in a narrow tank can back the tail into the open side.
+    // In open water prefer a forward arc.
+    for(const k of cramped?[1,.65,.4,-.55,.24,-.28,.12]:[1,.72,.46,.27,.13,.06]){
       const r=sign*radius*k;
       const cx=a.x+r*sin(yaw),cz=a.z+r*cos(yaw);
       const tx=path.x-cx,tz=path.z-cz;
       const chord=Math.hypot(tx,tz);
       const delta=angle+turn(Math.atan2(tz,-tx)+Math.asin(r*cos(path.tangent)/chord)+path.tangent-yaw-angle);
       const samples=Math.ceil(Math.abs(r*delta)/.02)+1,pad=Math.abs(r*delta)/(2*samples);
-      let safe=true;
+      let safe=true,turnFloor=path.origin.y;
       for(let j=1;j<=samples;j++){
         const heading=yaw+delta*(j-.5)/samples;
         const x=cx-r*sin(heading),z=cz-r*cos(heading);
+        turnFloor=Math.max(turnFloor,floor(x,z,pad).y);
         if((circle?hypot(x,z)+pad>halfW:Math.abs(x)+pad>halfW||Math.abs(z)+pad>halfD)||
-          floor(x,z,pad).y+belly>a.y+1e-6){safe=false;break;}
+          turnFloor+belly>a.y+1e-6){safe=false;break;}
       }
       if(!safe)continue;
       const x=cx-r*sin(yaw+delta),z=cz-r*cos(yaw+delta);
@@ -284,7 +288,7 @@ export function swimmer(pool,seed=1){
         if(steps-1-j<Math.ceil(steps*.22)&&f.y>path.end.y)clearEnd=false;
       }
       if(!safe)continue;
-      Object.assign(path,{pivot:{cx,cz,r},a:{x,z,y:a.y},angle:delta,
+      Object.assign(path,{pivot:{cx,cz,r,turnFloor},a:{x,z,y:a.y},angle:delta,
         arc:curve,d:distance,origin,clearStart,clearEnd});
       return;
     }
@@ -313,7 +317,7 @@ export function swimmer(pool,seed=1){
       return distance>.54*L&&distance<1.9*L&&b.top+belly<ceiling;
     });
     const confined=nearBed||channel||sucker||bottom;
-    const tight=confined&&!origin.obstacle&&floor(a.x,a.z,.023).obstacle;
+    const tight=confined&&floor(a.x,a.z,.023).y>origin.y;
     let best=-Infinity,chosen;
     for(let i=0;i<24;i++){
       const target=i===0&&climb?.perch;
@@ -375,7 +379,7 @@ export function swimmer(pool,seed=1){
       const explore=(!air&&!sprint&&count>0)?(spacious?1.45:.85)*advance:0;
       const approach=seekAir&&water-end.y>L*1.1?6:0;
       const shortStep=confined&&!air?Math.max(0,.4-d/L):0;
-      const pocket=confined&&!air&&!end.obstacle&&floor(x,z,.023).obstacle;
+      const pocket=confined&&!air&&floor(x,z,.023).y>end.y;
       const score=reverse||target||home?100:d/L+explore+approach-2*shortStep-(pocket?2:0)
         -(grass?.43:carp?.41:.18)*Math.abs(angle)
         -climbCost-detour+(cover&&!(pike&&sprint)?(style?.cover??.82):0)-(cat&&!onSand?1.35:0)
@@ -434,7 +438,9 @@ export function swimmer(pool,seed=1){
     if(air)breath=32+28*rnd();
     const rate=style?.turn??(bottom?.43:carp?.36:nile?.30:.21);
     pose.state='turn';
-    duration=.105+.46*rate+Math.abs(leg.angle)*Math.max(.335,rate*1.17);
+    // Larger fish need time to carry the tail around, even on a tight turn.
+    const sweepRate=gar?.55:grass||channel||carp||nile?.46:pike||perch||peacock?.35:.399;
+    duration=.11+.46*rate+Math.abs(leg.angle)*Math.max(sweepRate,rate*1.17);
   }
   let feedingHeight=0,lastFeed=-4;
   function forage(){
@@ -560,14 +566,19 @@ export function swimmer(pool,seed=1){
       effort=.022*(1-s);
     }else if(state==='turn'){
       // Ramp angular acceleration in and out. The spine trails the head.
-      const smooth=mix(s,u*u*u*(10+u*(-15+6*u)),.38);
+      // Initiate with the head, peak just before mid-turn and ease out as
+      // the peduncle catches up. Match thrust to the angular velocity.
+      const lead=u+.32*u*u*(1-u)*(1-u);
+      const smooth=ease(lead);
       pose.yaw=leg.yaw+smooth*leg.angle;
       if(leg.pivot){
         const {cx,cz,r}=leg.pivot;
+        floorY=leg.pivot.turnFloor;
         pose.x=cx-r*sin(pose.yaw);
         pose.z=cz-r*cos(pose.yaw);
       }
-      bend=clamp(leg.angle,-1,1)*4*s*(1-s);
+      const load=sin(PI*Math.min(1,u*1.14))**2;
+      bend=Math.tanh(leg.angle*1.13)*load;
       effort=(gar?.19:pike?.21:bow?.12:bottom?.35:.37)*Math.abs(bend);
       lift=.024*Math.abs(bend);
     }else if(state==='surface'){
@@ -635,7 +646,7 @@ export function swimmer(pool,seed=1){
     // frames. Keep breathing and fin phases continuous across every state.
     clock+=dt;
     drive=mix(drive,effort,1-Math.exp(-dt/(effort>drive?.068:.19)));
-    curve=mix(curve,bend,1-Math.exp(-dt/(gar?.14:.089)));
+    curve=mix(curve,bend,1-Math.exp(-dt/(gar?.112:.068)));
     settle=mix(settle,state==='rest'?1:0,1-Math.exp(-dt/.24));
     const t=clock+phase,breathing=sin(t*(bottom?3.25:4.2)+.31*sin(.89*t));
     const pulse=.5+.5*sin(2.42*t+.63*sin(1.61*t));
@@ -678,7 +689,11 @@ export function swimmer(pool,seed=1){
     const brake=state==='glide'?ease(clamp((u-.68)/.32,0,1)):
       state==='sprint'?ease(clamp((u-.55)/.45,0,1)):0;
     view.brake=mix(view.brake??0,brake,1-Math.exp(-dt/(brake?.07:.23)));
-    view.trailing=mix(view.trailing??0,curve,1-Math.exp(-dt/(gar?.18:.118)));
+    // Steering passes along the trunk before reaching the tail. Two time
+    // constants preserve the bend through the exit without snapping straight.
+    const delay=gar?.137:eel||walking?.116:blue||perch?.068:.09;
+    view.midBend=mix(view.midBend??0,curve,1-Math.exp(-dt/delay));
+    view.trailing=mix(view.trailing??0,view.midBend,1-Math.exp(-dt/delay));
     Object.assign(view,pose,{drive,curve,settle,breathing,bank:0,feed,jaw});
     if(bottom){
       if(pool.uneven&&bedWeight>0){

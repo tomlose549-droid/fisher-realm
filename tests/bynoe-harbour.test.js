@@ -14,7 +14,7 @@ import {readFile} from 'node:fs/promises';
 import {Scene,Color,Fog,Matrix4,Vector3} from '../vendor/three.module.js';
 
 const id='bynoe-harbour',context=getMapContext(id);
-test('Bynoe is immediately free and has a separate, equal four-species pool',()=>{
+test('Bynoe is immediately free and has a separate eight-species pool',()=>{
  const loc=WORLD_LOCATIONS.find(m=>m.id===id);
  assert.equal(loc.name,context.name);
  assert.deepEqual([loc.latitude,loc.longitude],[-12.6821,130.5582]);
@@ -22,7 +22,8 @@ test('Bynoe is immediately free and has a separate, equal four-species pool',()=
  assert.equal(mapUnlocked(undefined,id),true);
  assert.equal(loc.entryFee,0);assert.equal(context.entryFee,0);
  assert.notEqual(context.encounters,getMapContext('summer-pond').encounters);
- assert.deepEqual(context.fishPool.map(f=>f.name),['黑棘鲷','红树林笛鲷','王马鲅','金目鲈']);
+ assert.deepEqual(context.fishPool.map(f=>f.name),['黑棘鲷','红树林笛鲷','王马鲅','金目鲈',
+   '银大眼鲳','斑带射水鱼','斑点金钱鱼','绿斑河豚']);
  assert.equal(new Set(WORLD_LOCATIONS.map(l=>l.markerId)).size,WORLD_LOCATIONS.length);
 });
 test('Bynoe banks meet water level, remain navigable and allow the initial 23 m cast',()=>{

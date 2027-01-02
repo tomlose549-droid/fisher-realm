@@ -2,9 +2,37 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 import {MAP,PROFILES,elevation,isSummerPondWater} from '../rendering/config.js';
-import {ResourceScope} from '../rendering/resources.js';
-import {habitat} from '../rendering/lake-habitat.js';
+import {ResourceScope,ownTree} from '../rendering/resources.js';
+import {habitat,shoal} from '../rendering/lake-habitat.js';
 import {createWater} from '../rendering/water.js';
+
+test('baitfish use one textured refraction batch per habitat and release its atlas once',()=>{
+ const skins=new Set();
+ for(const kind of ['pond','river','forest','cenote','estuary','island']){
+   for(const high of [true,false]){
+     const scope=new ResourceScope();
+     const fish=ownTree(scope,shoal(high,{value:0},kind));
+     const {geometry:g,material:m}=fish;
+     const tris=g.index.count/3;
+     assert.ok(tris>=200&&tris<=350);
+     assert.equal(fish.count,high?12:6);
+     assert.equal(fish.layers.mask,2);
+     assert.ok(fish.isInstancedMesh&&m.transparent&&m.forceSinglePass&&m.depthWrite);
+     assert.equal(g.attributes.position.count,g.attributes.uv.count);
+     assert.ok(g.attributes.paddle.array.some(a=>a<0)&&g.attributes.paddle.array.some(a=>a>0));
+     const {data,width,height}=m.map.image;
+     assert.equal(data.length,width*height*4);
+     assert.ok(data[3]>0&&data[3]<255);
+     assert.equal(data[data.length-1],255);
+     skins.add(data.slice((width*80+141)*4,(width*80+141)*4+3).join(','));
+     const calls=[0,0,0,0];
+     [fish,g,m,m.map].forEach((obj,i)=>obj.addEventListener('dispose',()=>calls[i]++));
+     scope.dispose();scope.dispose();
+     assert.deepEqual(calls,[1,1,1,1]);
+   }
+ }
+ assert.equal(skins.size,6);
+});
 
 test('visible water boundary and refraction depth use the playable shore',()=>{
  const scope=new ResourceScope();

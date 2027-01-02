@@ -162,41 +162,48 @@ export function poseFish(root,spec){
   const ribbon=bow||oscar?Array.from({length:bow?13:7},(_,i)=>bones['Ribbon'+i]):null;
   const skirt=oscar?Array.from({length:7},(_,i)=>bones['Skirt'+i]):null;
   const fans=crappie?[0,1,2].map(i=>[bones['Sail'+i],bones['Anal'+i]]):null;
+  const axis=Loin?[Back,Loin,Peduncle,Wrist,Caudal,FanTip]:[Back,Peduncle,Caudal];
+  const stations=Loin?[0,1,2,3,4,5]:[1,3,5];
+  // Tangent envelopes from shoulder to caudal margin. The front of a gar
+  // stays stiff, while catfish send a longer S wave through the trunk.
+  const sweep=gar?[.025,.09,.35,.98,1.76,2.24]:
+    flat?[.08,.21,.58,1.04,1.56,1.9]:
+    pike?[.35,.56,.94,1.46,2.02,2.46]:
+    cat||channel?[.48,.87,1.22,1.51,1.76,2.1]:
+    grass||carp?[.29,.56,.91,1.36,1.84,2.13]:
+    motion==='dempsey'||motion==='peacock'||bass?[.13,.38,.81,1.26,1.92,2.46]:
+    [.16,.39,.73,1.19,1.69,2.02];
+  const flex=gar?[.042,.13,.29,.56,.86,1.04]:
+    flat?[.065,.16,.4,.66,.92,1.09]:[.24,.48,.71,.92,1.09,1.18];
+  const lag=cat||channel?4.35:pike?3.6:gar?2.34:grass?3.24:2.91;
+  const coilShape=[.62,.73,-.12,-.61,-.16,.32];
+  const strikeShape=[-.41,-.68,-.84,-.87,-.79,-.62];
   function animate(q){
     const a=q.amplitude,t=q.tail,bend=q.curve;
-    // A turning fish leads with its head. The plates restrict movement in
-    // the pleco's trunk, so most of the trailing curve is in its peduncle.
-    Back.rotation.z=a*(flat?.18:carp?.51:nile?.24:.39)*Math.sin(t)-bend*(flat?.095:.31);
-    Peduncle.rotation.z=a*.82*Math.sin(t-.82)-bend*(flat?.39:.32);
-    Caudal.rotation.z=a*.92*Math.sin(t-1.69)-bend*.23;
-    if(pike){
-      const c=q.coil;
-      Back.rotation.z=.72*c+.51*a*Math.sin(t)-.22*bend;
-      Peduncle.rotation.z=-1.32*c+1.14*a*Math.sin(t-1.2)-.37*bend;
-      Caudal.rotation.z=.92*c+1.2*a*Math.sin(t-2.4)-.27*bend;
-    }else if(gar){
-      Back.rotation.z=-.62*q.snap-.12*bend+.049*a*Math.sin(t);
-      Peduncle.rotation.z=-.33*q.snap-.31*bend+.84*a*Math.sin(t-.67);
-      Caudal.rotation.z=.29*q.snap-.33*bend+1.26*a*Math.sin(t-1.73);
-    }else if(motion==='dempsey'||motion==='peacock'){
-      Back.rotation.z=.19*a*Math.sin(t)-.24*bend;
-      Peduncle.rotation.z=a*Math.sin(t-.99)-.37*bend;
-      Caudal.rotation.z=1.17*a*Math.sin(t-2.13)-.28*bend;
-    }else if(cat||channel){
-      // A long travelling S, from the shoulder to the tail. Each pair
-      // of barbels trails the head, with a small independent probing stroke.
-      Back.rotation.z=a*(channel?.41:.79)*Math.sin(t)-bend*.22;
-      Peduncle.rotation.z=a*1.19*Math.sin(t-1.83)-bend*.34;
-      Caudal.rotation.z=a*1.13*Math.sin(t-3.38)-bend*.25;
-      const sweep=.088*Math.sin(q.stroke*1.17)+.09*bend;
-      bones.WhiskerL.rotation.z=sweep+.047*Math.sin(t*.8);
-      bones.WhiskerR.rotation.z=sweep-.047*Math.sin(t*.8+.66);
+    const trail=q.trailing??bend,brake=q.brake??0;
+    if(!spine){
+      let previous=0;
+      for(let i=0;i<axis.length;i++){
+        const j=stations[i];
+        const u=j/5;
+        const phase=t-lag*u-.24*u*u;
+        const wave=Math.sin(phase)+.083*Math.sin(2*phase+.34*q.stroke);
+        // Each rotation is relative to the previous tangent. Interpolating
+        // steering separately lets the tail finish a turn after the head.
+        let heading=a*sweep[j]*wave-flex[j]*(bend+u*(trail-bend));
+        if(pike)heading+=q.coil*coilShape[j];
+        if(gar)heading+=q.snap*strikeShape[j];
+        if(bow)heading*=.67;
+        axis[i].rotation.z=heading-previous;
+        previous=heading;
+      }
+    }
+    if(cat||channel){
+      const probe=.088*Math.sin(q.stroke*1.17)+.09*bend;
+      bones.WhiskerL.rotation.z=probe+.047*Math.sin(t*.8);
+      bones.WhiskerR.rotation.z=probe-.047*Math.sin(t*.8+.66);
       bones.WhiskerL.rotation.x=.031*Math.sin(q.stroke);
       bones.WhiskerR.rotation.x=.031*Math.cos(q.stroke);
-    }else if(disc||grass||spec.motion==='perch'){
-      Back.rotation.z=a*(grass?.46:.12)*Math.sin(t)-bend*.21;
-      Peduncle.rotation.z=a*(grass?1.14:.94)*Math.sin(t-1.15)-bend*.34;
-      Caudal.rotation.z=a*1.18*Math.sin(t-2.3)-bend*.26;
     }
     if(spine){
       // The local rotations are differences of adjacent tangent headings.
@@ -205,7 +212,7 @@ export function poseFish(root,spec){
       for(let i=0;i<spine.length;i++){
         const u=(i+1)/spine.length;
         const gain=eel?.53+.85*q.drive:.28+.62*q.drive;
-        const heading=gain*(.13+.87*u)*Math.sin(q.wave-u*(eel?13.3:9.1))-.72*bend*u;
+        const heading=gain*(.13+.87*u)*Math.sin(q.wave-u*(eel?13.3:9.1))-1.26*u*(bend+u*(trail-bend));
         spine[i].rotation.z=heading-previous;
         previous=heading;
       }
@@ -223,16 +230,16 @@ export function poseFish(root,spec){
         ribbon[i].scale.z=1+(bow?.23:.066)*Math.cos(phase);
         if(skirt)skirt[i].rotation.x=-.18*Math.sin(phase+.65);
       }
-      if(bow){
-        Back.rotation.z*=.42;
-        Peduncle.rotation.z*=.73;
-        Caudal.rotation.z*=.79;
-      }
     }
-    Peduncle.rotation.y=flat?-.043-.019*Math.sin(t*.61):.026*Math.sin(t*.76);
-    Dorsal.scale.z=1-.8*q.fold;
+    // Small pitch at the wrist exposes a different part of the fin on
+    // each sweep. Keep the armoured fish's lower tail off the substrate.
+    Peduncle.rotation.y=flat?-.043-.019*Math.sin(t*.61):
+      (pike||gar?.009:.021)*Math.sin(t*.76)+a*.115*Math.sin(t-1.23);
+    if(Wrist)Wrist.rotation.y=.088*a*Math.sin(t-2.2);
+    if(FanTip)FanTip.rotation.x=.12*a*Math.sin(t-2.75);
+    Dorsal.scale.z=1-.66*q.fold;
     Dorsal.rotation.x=.032*Math.sin(t-.57)+.085*bend;
-    Dorsal.position.x=home+spec.length*q.fold*.084;
+    Dorsal.position.x=home+spec.length*q.fold*.049;
     // Pass a small travelling wave from the leading rays to both fan edges.
     if(fans)for(let i=0;i<fans.length;i++){
       const [upper,lower]=fans[i],phase=q.stroke*2.7-i*1.39;
@@ -242,10 +249,15 @@ export function poseFish(root,spec){
     }
     const spread=cat||channel||walking||sucker?.071:eel?.092:bass?.139:oscar?.214:grass?.134:disc?.36-.19*q.drive:spec.motion==='perch'?.165:flat?.047+.18*q.drive:crappie?.11:carp?.15:nile?.23:.29+.09*q.settle-.14*q.drive;
     const offset=blue?.73+.73*Math.sin(t*.63):.37+.19*Math.sin(t*.48);
-    const left=Math.sin(q.stroke-offset),right=Math.sin(q.stroke+offset);
-    const flare=cat?.031:flat?0:carp?.18:crappie?.09:.11*q.settle-.095*q.drive;
-    PectoralL.rotation.z=-(flare+spread*left)+.13*bend;
-    PectoralR.rotation.z=flare+spread*right+.13*bend;
+    // The recovery stroke folds close to the flank. Both fins cup out to
+    // brake, but only the inside fin opens widely when steering.
+    const l=q.stroke-offset,r=q.stroke+offset;
+    const left=Math.sin(l+.24*Math.sin(l)),right=Math.sin(r+.24*Math.sin(r));
+    const flare=(cat?.031:flat?0:carp?.18:crappie?.09:.11*q.settle-.095*q.drive)
+      +brake*(flat?.043:disc?.31:.23);
+    const rudder=flat?.08:disc?.26:.18;
+    PectoralL.rotation.z=-(flare+spread*left)+rudder*bend;
+    PectoralR.rotation.z=flare+spread*right+rudder*bend;
     if(flat){
       // Brace the paired fins against the substrate, then lift them on the
       // power stroke. The jaw stays sealed until the fish pushes off.
@@ -256,8 +268,8 @@ export function poseFish(root,spec){
       VentralR.rotation.x=-VentralL.rotation.x;
     }else{
       const lift=cat||channel||walking||sucker?.037:disc?.235:crappie?.048:carp?.078:nile?.11:.14;
-      PectoralL.rotation.x=lift*Math.cos(q.stroke-offset)+.052*bend;
-      PectoralR.rotation.x=-lift*Math.cos(q.stroke+offset)+.052*bend;
+      PectoralL.rotation.x=lift*Math.cos(l)+.052*bend+.086*brake;
+      PectoralR.rotation.x=-lift*Math.cos(r)+.052*bend-.086*brake;
     }
     VentralL.rotation.z=-.06*left;
     VentralR.rotation.z=.06*right;
@@ -282,23 +294,11 @@ export function poseFish(root,spec){
       const open=(flat?.025:gar?.037:.079)*pump;
       GillL.rotation.z=-open;
       GillR.rotation.z=open;
-      const softness=flat||pike||gar?.045:.24;
+      const softness=flat||pike||gar?.11:.34;
       PectoralLTip.rotation.z=softness*spread*(left-Math.sin(q.stroke-offset-.84));
       PectoralRTip.rotation.z=softness*spread*(Math.sin(q.stroke+offset-.84)-right);
       PectoralLTip.rotation.x=.048*softness*Math.sin(q.stroke-1.1);
       PectoralRTip.rotation.x=-.048*softness*Math.sin(q.stroke-.42);
-      if(!spine){
-        // Distribute the existing species-specific bend over six joints.
-        // Preserve total turning angle and send the recoil into the fin tip.
-        const back=Back.rotation.z,tail=Peduncle.rotation.z,fan=Caudal.rotation.z;
-        const lag=a*(flat?.072:.16)*Math.cos(t-1.58);
-        Back.rotation.z=.69*back;
-        Loin.rotation.z=.31*back+.22*tail;
-        Peduncle.rotation.z=.56*tail;
-        Wrist.rotation.z=.22*tail+.15*fan+lag;
-        Caudal.rotation.z=.62*fan;
-        FanTip.rotation.z=.23*fan-lag+.15*a*Math.sin(t-2.77);
-      }
     }
   }
   return {root,animate,release(){

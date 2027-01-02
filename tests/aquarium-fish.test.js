@@ -253,7 +253,7 @@ test('Nile tilapia arcs then sprints straight, crappie hovers with a raised head
   assert.ok(Math.abs((mid.x-start.x)*(end.z-start.z)-(mid.z-start.z)*(end.x-start.x))<1e-6);
   const {pool,frames}=run('黑莓鲈');
   const hover=frames.filter(p=>p.state==='rest'&&p.settle>.9);
-  assert.ok(hover.length>300&&hover.some(q=>q.pitch>.1&&q.amplitude<.02));
+  assert.ok(hover.length>95&&hover.length<270&&hover.some(q=>q.pitch>.1&&q.amplitude<.02));
   assert.ok(hover.some(q=>!pool.floor(q.x,q.z).obstacle&&pool.floor(q.x,q.z,.46*pool.L).obstacle));
   assert.ok(frames.some(q=>q.state==='sprint'&&q.drive>.6));
 });
@@ -357,11 +357,77 @@ test('sucker pulses at the sand, bass stalks before opening its mouth, catfish t
   assert.ok(cat.frames.some(q=>Math.abs(q.x-cat.pool.start.x)>2*cat.pool.L));
 });
 
+test('all residents steer through water and keep their fin, gill and spine animation continuous',()=>{
+  for(const [name,spec] of Object.entries(residents)){
+    const bytes=readFileSync(new URL('../aquarium-models/'+spec.image+'.glb',import.meta.url));
+    const gltf=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+    const bones={};
+    for(const i of gltf.skins[0].joints){
+      const key=gltf.nodes[i].name;
+      bones[key]={name:key,isBone:true,rotation:{x:0,y:0,z:0},position:{x:0},scale:{z:1}};
+    }
+    const actor=poseFish({traverse:fn=>Object.values(bones).forEach(fn)},spec);
+    const tank={...layoutFrom().objects[0],resident:{name,id:'7'}};
+    const pool=habitat(tank),sim=swimmer(pool,1337);
+    let prev={...sim.pose},steering=0,carving=0,flutter=0,flex=0,open=0;
+    for(let i=0;i<3000;i++){
+      const q=sim.step(.04);
+      actor.animate(q);
+      if(q.state==='turn'&&prev.state==='turn'&&Math.abs(q.yaw-prev.yaw)>.033){
+        steering++;
+        if(Math.hypot(q.x-prev.x,q.z-prev.z)>.001*pool.L)carving++;
+      }
+      assert.ok(pool.inside(q.x,q.z)&&Math.abs(q.yaw-prev.yaw)<.24,name+' turns');
+      assert.ok(Math.abs(q.pitch-prev.pitch)<.24,name+' pitch');
+      assert.ok(Math.abs(bones.GillL.rotation.z+bones.GillR.rotation.z)<1e-7);
+      open=Math.max(open,Math.abs(bones.GillL.rotation.z));
+      flutter=Math.max(flutter,Math.abs(bones.PectoralLTip.rotation.x));
+      flex=Math.max(flex,Math.abs((bones.Wave17??bones.FanTip).rotation.z));
+      prev={...q};
+    }
+    assert.ok(steering>0&&carving>steering*.5,name+' moves through the turn');
+    assert.ok(open>.005&&flutter>.001&&flex>.01,name+' articulates');
+  }
+});
+
+test('residents spend time swimming, including bottom dwellers between plants',()=>{
+  // Measure actual travel, excluding in-place fin strokes, breathing and yaw.
+  // Each floor is the mean over a planted and an open tank, not a timer quota.
+  const floors={
+    tilapia:80,nile:80,carp:60,crappie:65,perch:75,redear:70,grass:85,
+    bluegill:75,whitecat:68,maya:76,bullhead:70,channel:77,oscar:70,
+    eel:78,walking:75,sucker:58,shiner:89,bass:57,bowfin:70,jewel:85,
+    pleco:43,redfin:45,dempsey:70,peacock:86,chain:47,florida:59,longnose:57
+  };
+  const dt=.04,frames=4500;
+  for(const [name,spec] of Object.entries(residents)){
+    const motion=spec.motion??(spec.bottom?'pleco':'tilapia');
+    let active=0;
+    const tanks=[layoutFrom().objects[0],{type:'vista',items:[]}],seeds=[1337,2674,4011];
+    for(const tank of tanks)for(const seed of seeds){
+      const pool=habitat({...tank,resident:{name,id:'1'}});
+      const sim=swimmer(pool,seed);
+      let {x,z}=sim.pose,still=0;
+      for(let i=0;i<frames;i++){
+        const q=sim.step(dt);
+        if(Math.hypot(q.x-x,q.z-z)>.06*pool.L*dt){
+          active++;
+          still=0;
+        }else still++;
+        assert.ok(still*dt<12,name+' stuck in '+tank.type);
+        assert.ok(q.y>=pool.floor(q.x,q.z).y+pool.belly-1e-6,name+' clears plants');
+        x=q.x;z=q.z;
+      }
+    }
+    assert.ok(100*active/(tanks.length*seeds.length*frames)>=floors[motion],name+' swimming time');
+  }
+});
+
 test('pickerels hold still, counter-bend the peduncle and release into a straight strike',()=>{
   for(const name of ['红鳍狗鱼','链纹狗鱼']){
     const {frames,pool}=observations(name,1800);
     const hold=frames.filter(q=>q.state==='rest'&&q.settle>.97);
-    assert.ok(hold.length>500&&hold.some(q=>q.amplitude<.003));
+    assert.ok(hold.length>250&&hold.length<630&&hold.some(q=>q.amplitude<.003));
     const i=frames.findIndex(q=>q.state==='sprint');
     assert.ok(i>3&&frames[i-2].state==='coil');
     const loaded=frames.slice(i-4,i+2).sort((a,b)=>Math.abs(b.coil)-Math.abs(a.coil))[0];

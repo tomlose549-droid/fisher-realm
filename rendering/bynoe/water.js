@@ -31,12 +31,7 @@ export function createWater(scope,profile){
 }
 
 export function habitat(root,scope,high,time){
- const fish=ownTree(scope,shoal(high,time,true)),o=new T.Object3D(),rand=rng(661);
- const colors=fish.geometry.attributes.color;
- for(let i=0;i<colors.count;i++){
-   const l=colors.getY(i);
-   colors.setXYZ(i,.93*l,1.08*l,1.03*l);
- }
+ const fish=ownTree(scope,shoal(high,time,'estuary')),o=new T.Object3D(),rand=rng(661);
  const spots=Array.from({length:fish.count},(_,i)=>({
    u:i*.49, speed:.22+rand()*.07,size:.106+rand()*.082,offset:rand()*.62
  }));

@@ -81,7 +81,7 @@ export function riverLife(map,root,scope,high,time){
    o.position.set(x,elevation(x,z,map)-.012,z);o.scale.set(r*1.3,r*.57,r);o.rotation.set(random()*.4,random()*6,.1);
    o.updateMatrix();gravel.setMatrixAt(i,o.matrix);gravel.setColorAt(i,new T.Color().setHSL(.064+random()*.071,.17+random()*.28,.032+random()*.14));
  }
- const fish=shoal(high,time,true);
+ const fish=shoal(high,time,flood?'forest':'river');
  group.add(gravel,pads(map,high,time,random),grass,fish);root.add(ownTree(scope,group));
  const paths=Array.from({length:fish.count},()=>({offset:random()*.86,phase:random()*2.1,size:.105+random()*.079}));
  return t=>{

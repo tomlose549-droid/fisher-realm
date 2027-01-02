@@ -982,7 +982,7 @@ export function createGallery(canvas,settings,fishModels){
     const pool=habitat(tank,crests);
     fish.g.visible=!pool.error;
     fish.swim=pool.error?null:swimmer(pool,tank.id*1337);
-    fish.pool=pool;fish.last=null;fish.focus=null;fish.shadowPose=null;
+    fish.pool=pool;fish.last=null;fish.focus=null;fish.lead=0;fish.shadowPose=null;
   }
   function animateFish(f,seconds){
     const dt=f.last==null?0:Math.max(0,Math.min(.12,seconds-f.last));
@@ -1002,13 +1002,19 @@ export function createGallery(canvas,settings,fishModels){
         f.silt.material.uniforms.strength.value=(q.feed-.9)*10*(.47+3.4*q.jaw);
       }
     }
-    // The follow camera should not cancel the fish's fine hovering motions.
+    // Keep a little space ahead of a cruising fish. Leave room for a burst
+    // inside the frame before the camera catches up, without a hard stop.
     if(!f.focus)f.focus=f.root.position.clone();
-    const follow=1-Math.exp(-dt/.15),limit=f.pool.L*.11;
+    const L=f.pool.L;
+    const framing=1-Math.exp(-dt/.41);
+    const lead=(q.state==='reverse'?-1:1)*(.055+.064*q.settle);
+    f.lead+=framing*(lead*Math.cos(q.yaw)-f.lead);
     for(const axis of ['x','y','z']){
       const p=f.root.position[axis];
-      const extent=axis==='y'?(f.pool.bottom?0:limit*.4):limit;
-      f.focus[axis]=p+T.MathUtils.clamp((f.focus[axis]-p)*(1-follow),-extent,extent);
+      const vertical=axis==='y',target=axis==='x'?p-L*f.lead:p;
+      const lag=(f.focus[axis]-target)*Math.exp(-dt/(vertical?.21:.36));
+      const extent=L*(vertical?.082:.305);
+      f.focus[axis]=p+T.MathUtils.clamp(target+lag-p,-extent,extent);
     }
     const ground=f.pool.sand(q.x,q.z);
     f.shadow.position.set(q.x,STAND+ground+.002,q.z);
@@ -1220,7 +1226,7 @@ export function createGallery(canvas,settings,fishModels){
     }
     const fish=mode==='front'&&view.follow&&objects.get(parent.id)?.fish;
     const target=fish?.swim&&fish.focus;
-    if(target)scale=Math.min(canvas.clientWidth/(fish.pool.L*1.62),canvas.clientHeight/(fish.pool.L*1.22));
+    if(target)scale=Math.min(canvas.clientWidth/(fish.pool.L*1.92),canvas.clientHeight/(fish.pool.L*1.31));
     const w=canvas.clientWidth/scale,h=canvas.clientHeight/scale;
     const above=Math.max(12,room.area.height+2);
     Object.assign(plan,{left:-w/2,right:w/2,top:h/2,bottom:-h/2,far:Math.max(40,above+5)});plan.updateProjectionMatrix();
@@ -1232,7 +1238,7 @@ export function createGallery(canvas,settings,fishModels){
       plan.position.set(x+view.x*c+front*s,mid+above*Math.cos(tilt),z-view.x*s+front*c);
       plan.rotation.set(-Math.PI/2+tilt,yaw,0,'YXZ');
     }else{
-      const mid=target?target.y:(STAND+sizes[parent.type].height+.06)/2;
+      const mid=target?Math.min(target.y,STAND+fish.pool.water-fish.pool.L*.39):(STAND+sizes[parent.type].height+.06)/2;
       const distance=Math.max(4,sizes[parent.type].depth+2);
       const tx=x+(target?target.x*Math.cos(yaw)+target.z*Math.sin(yaw):0);
       const tz=z+(target?target.z*Math.cos(yaw)-target.x*Math.sin(yaw):0);
@@ -1240,17 +1246,17 @@ export function createGallery(canvas,settings,fishModels){
       let slope=.125;
       if(target){
         const {motion,L,water}=fish.pool;
-          const pike=motion==='redfin'||motion==='chain';
-          const flex=motion==='eel'||motion==='walking'||pike;
+        const pike=motion==='redfin'||motion==='chain';
+        const flex=motion==='eel'||motion==='walking'||pike;
         const depth=sizes[parent.type].depth;
         const surfacing=motion==='walking'||motion==='bowfin';
         // Reserve the raised snout and the vertical follow-camera lag before
         // pitching down. The long eel stays submerged and needs less space.
-          const clearance=STAND+water-mid-L*(surfacing?.61:pike?.24:flex?.2:.52);
+        const clearance=STAND+water-mid-L*(surfacing?.61:pike?.24:flex?.2:.44);
         // A diagonal viewing angle reveals lateral undulation. Lower the
         // camera before an air gulp so the glass rim stays out of the way.
         const reach=flex||surfacing?Math.max(L*.64,depth*.5-target.z+L*.55):depth;
-        slope=Math.min(flex?.69:.125,Math.max(0,clearance/reach));
+        slope=Math.min(flex?.59:.32,Math.max(0,clearance/reach));
       }
       plan.position.set(tx+Math.sin(yaw)*distance,mid+distance*slope,tz+Math.cos(yaw)*distance);plan.lookAt(tx,mid,tz);
     }

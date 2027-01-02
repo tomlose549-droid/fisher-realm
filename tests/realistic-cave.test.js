@@ -115,6 +115,6 @@ test('ambient minnows stay in the refraction pass with clearance above the bed a
          assert.ok(y>rock.y+rock.scale*.7+.06);
      }
    }
-   fish.dispose();fish.geometry.dispose();fish.material.dispose();
+   fish.dispose();fish.geometry.dispose();fish.material.map.dispose();fish.material.dispose();
  }
 });

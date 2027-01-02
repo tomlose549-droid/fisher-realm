@@ -64,12 +64,7 @@ export function gravel(scope,profile){
  return ownTree(scope,stones);
 }
 export function habitat(root,scope,high,time){
- const fish=ownTree(scope,shoal(high,time)),o=new T.Object3D();
- const c=fish.geometry.attributes.color;
- for(let i=0;i<c.count;i++){
-   const l=c.getY(i);
-   c.setXYZ(i,l*.79,l*1.03,l*1.14);
- }
+ const fish=ownTree(scope,shoal(high,time,'island')),o=new T.Object3D();
  root.add(fish);
  return t=>{
    for(let i=0;i<fish.count;i++){
